@@ -99,6 +99,17 @@ A rounded container's radius equals its inner control's radius plus the space be
 - Docked and inline elements have no shadow. Use `shadow-xl` for anchored popups, `shadow-lg` for small floating buttons, `shadow-md` for brief notices and lifted drag items, and `shadow-sm` for the active floating tab.
 - Use tokens instead of literal colors. Popups follow the rules below.
 
+### Cards on a canvas or gradient
+
+Nodes in a graph and cards placed directly on a canvas or gradient background use a translucent fill, so they keep the background's hue:
+
+| Theme | Fill | Border |
+| --- | --- | --- |
+| Light | `bg-surface-deep/75`, a bright tint of the theme background | `edge-strong` |
+| Dark | `bg-surface/75` | `edge-strong` |
+
+Do not use the opaque `surface-solid` tokens for these cards in light themes; they look gray against a tinted background. Mark a selected node with an `accent` border, not a different fill.
+
 ## Popups
 
 Popups are translucent over a blurred view of the screen behind them. Dark themes use a dark tint and light themes use a tint of the theme background, whether the theme is solid or a gradient.
@@ -108,7 +119,7 @@ Popups are translucent over a blurred view of the screen behind them. Dark theme
 | Backdrop popup | Conversations, pickers, search, settings, and other content that takes over a panel or screen | One layer over the whole area: `bg-(--agent-popup-scrim) backdrop-blur-[6px]`. Content sits directly on it, without an outer box, border, corner radius, or shadow |
 | Anchored popup | Menus, selection lists, tooltips, and small detail popups | 75% tint with a 6px blur through `mew-overlay-surface`, an `edge-bright` border, an 8px radius, and `shadow-xl` |
 
-`--agent-popup-scrim` is black at 40% in dark themes and `surface-deep` at 80% in light themes.
+The scrim is black at 55% in dark themes and `surface-deep` at 80% in light themes. `--agent-popup-scrim` still uses 40% in dark themes; change that variable so the agent popup and every other backdrop popup move together.
 
 Elements inside a popup are slightly translucent too:
 
@@ -119,7 +130,7 @@ Elements inside a popup are slightly translucent too:
 | Pill tab | `bg-surface-deep/90`; selected `bg-surface-raised/95` |
 | Search field | `bg-ink/5` |
 | List | No fill; see [Lists and search](#lists-and-search) |
-| Hovered row or icon button | `bg-ink/10` |
+| Hovered row or icon button | `bg-ink/10`; rows use an 8px radius |
 
 - Blur once, on the outer layer. Inner elements use a translucent fill without their own `backdrop-filter`.
 - Keep text, icons, and the filled primary button opaque. Never set `opacity` on a container to make it translucent.
@@ -137,7 +148,7 @@ Lists of sessions, files, results, and other items share one pattern: a pill sea
 | Column | Up to 576px wide and centered when it is the main content; 8px between the search field and the list; `text-xs` |
 | Search field | 36px high, `rounded-full bg-ink/5 px-0.5`, no border; transparent input with an `ink-secondary` placeholder |
 | Search buttons | 32px round buttons with 16px icons; search on the left, clear on the right only when there is text. The search icon turns `accent` when there is text; hover uses `bg-accent/10 text-accent` |
-| Row | Full width, 10px side and 8px vertical inset, 2px between lines, no card, fill, or border |
+| Row | Full width, 10px side and 8px vertical inset, 2px between lines, no card, fill, or border. In a backdrop popup, the hover fill has an 8px radius (`rounded-lg`) |
 | Row content | Optional icon and one-line title in `ink`; optional preview of up to two lines in `ink-secondary`; time or metadata in `ink-muted` |
 | No results | Centered `ink-muted` text with a 12px vertical inset |
 | Error | 4px radius, `border-danger/40 bg-surface/90 text-danger`, above the list |
@@ -163,18 +174,18 @@ Every filled accent button, including icon buttons such as Send, has a slight ve
 
 | Theme | Top | Bottom |
 | --- | --- | --- |
-| Light | Accent mixed with 8% white | Accent |
-| Dark | Accent | Accent mixed with 8% black |
+| Light | Accent mixed with 12% white | Accent |
+| Dark | Accent | Accent mixed with 12% black |
 
 ```css
 /* Light */
-background: linear-gradient(to bottom, color-mix(in srgb, var(--color-accent) 92%, white), var(--color-accent));
+background: linear-gradient(to bottom, color-mix(in srgb, var(--color-accent) 88%, white), var(--color-accent));
 /* Dark */
-background: linear-gradient(to bottom, var(--color-accent), color-mix(in srgb, var(--color-accent) 92%, black));
+background: linear-gradient(to bottom, var(--color-accent), color-mix(in srgb, var(--color-accent) 88%, black));
 ```
 
 - On hover, replace `--color-accent` with `--color-accent-strong` in the same gradient.
-- Keep the mix at 8%. All eight presets keep button text at 4.5:1 or higher; at 10%, Paper falls below it.
+- Mix 12%. Contrast behind centered 12px text must stay at 4.5:1 or higher; seven of the eight presets meet this in buttons 24–36px high. Paper falls to about 4.4:1, so use 8% there and for any custom theme that misses the limit.
 - Leave toggles, selected options, tags, progress bars, status dots, and danger buttons flat.
 - Define the gradient once in shared CSS and reuse it. Existing buttons still use flat `bg-accent` until that style is added.
 
