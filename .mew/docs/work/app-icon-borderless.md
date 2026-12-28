@@ -1,8 +1,8 @@
 ---
 title: "Remove the square border from installable app icons"
-description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers the return of framed direct-host launch icons, mark sizing, local verification, and deployment status."
+description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers rounded black direct-host launch icons, mark sizing, local verification, and deployment status."
 created: "2026-10-28"
-updated: "2026-12-27"
+updated: "2026-12-28"
 ---
 
 ## Purpose and results
@@ -50,3 +50,7 @@ A pixel regression detected the larger mark before the change and passed for the
 ## 2026-12-27 direct host launch screen
 
 The [direct host manifest](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) now requests a black background and framed white icons to remove the colored tile at launch. The browser may still show the app name. All 12 manifest and Chromium pixel checks passed locally, including the maskable frame bounds. No build, deployment, Mewlink change or Android device verification took place.
+
+## 2026-12-28 rounded black launch icons
+
+Removed the white frame and restored the favicon’s mark proportions on black. Regular icons have rounded corners. Android can apply its own mask to the opaque version. All 12 local manifest and pixel checks passed. No build, deployment or Android device check took place.

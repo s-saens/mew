@@ -6,7 +6,7 @@ import { domBrowserExecutable } from './browser-dom-executable.ts'
 
 const root = new URL('../', import.meta.url)
 
-test('workspace icons retain Midnight artwork and launch icons show a white frame on black', { skip: !domBrowserExecutable(), timeout: 15_000 }, async t => {
+test('workspace icons retain Midnight artwork and launch icons show a borderless white mark on black', { skip: !domBrowserExecutable(), timeout: 15_000 }, async t => {
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -45,8 +45,6 @@ test('workspace icons retain Midnight artwork and launch icons show a white fram
           if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > size * 0.4) outerInk++
         }
         return {
-          launchMark: pixel(0.5, 0.4), background: pixel(0.5, 0.5),
-          frame: [pixel(0.14, 0.5), pixel(0.24, 0.5)],
           transparent, outerInk, size, markBounds,
           corners: [pixel(0, 0), pixel(1, 0), pixel(0, 1), pixel(1, 1)].map(rgba => rgba[3]),
           topEdge: pixel(0.15, 0)[3],
@@ -54,15 +52,6 @@ test('workspace icons retain Midnight artwork and launch icons show a white fram
         }
       }, `data:${mime};base64,${bytes.toString('base64')}`)
       const maskable = file.includes('maskable')
-      if (file.startsWith('launch-')) {
-        assert.equal(pixels.transparent, 0)
-        assert.deepEqual(pixels.background, [0, 0, 0, 255])
-        assert.deepEqual(pixels.teal, [0, 0, 0, 255])
-        assert.deepEqual(pixels.launchMark, [255, 255, 255, 255])
-        assert.deepEqual(pixels.frame[maskable ? 1 : 0], [255, 255, 255, 255])
-        if (maskable) assert.equal(pixels.outerInk, 0)
-        return
-      }
       assert.deepEqual(pixels.corners, Array(4).fill(maskable ? 255 : 0))
       if (maskable) assert.equal(pixels.transparent, 0)
       assert.equal(pixels.topEdge, 255, 'rounding stays within the outer 15% of the tile')
@@ -71,6 +60,12 @@ test('workspace icons retain Midnight artwork and launch icons show a white fram
       const expectedBounds = [17.6, 14, 46.4, 50].map(edge => edge * pixels.size / 64)
       expectedBounds.forEach((edge, i) => assert.ok(Math.abs(pixels.markBounds[i] - edge) <= 1,
         `expected mark bounds ${expectedBounds}, got ${pixels.markBounds}`))
+      if (file.startsWith('launch-')) {
+        assert.deepEqual(pixels.mark, [255, 255, 255, 255])
+        assert.deepEqual(pixels.teal, [0, 0, 0, 255])
+        assert.deepEqual(pixels.purple, [0, 0, 0, 255])
+        return
+      }
       assert.deepEqual(pixels.mark, [219, 231, 245, 255])
       for (const [actual, expected] of [[pixels.teal, [18, 56, 65, 255]], [pixels.purple, [48, 38, 76, 255]]]) {
         assert.ok(actual.every((v, i) => Math.abs(v - expected[i]) <= 2), `Midnight gradient: ${actual}`)
