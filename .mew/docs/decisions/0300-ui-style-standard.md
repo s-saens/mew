@@ -18,6 +18,7 @@ The shared guidance covered density in broad ranges (8–12px padding and 4–8p
 - Make [UI style standard](../development/ui-style.md) the owner of spacing, sizes, type, corners, surfaces, accent use, states, and motion. It replaces the density section in UI foundations.
 - Take the values from the agent screen as of 2026-12-28: its panel, tabs, conversation, composer, session grid, and settings. State them as rules that stand without opening that code. Where the screen varied, keep the dominant value and leave exceptions out.
 - Make popups translucent over a 6px blur in every theme, following the agent conversation popup, and use the agent history search field and rows for lists. The user chose both on 2026-12-28.
+- Give filled accent buttons a slight gradient, toward a lighter accent in light themes and a darker one in dark themes, as the user requested on 2026-12-28. This departs from the flat buttons on the agent screen.
 - Keep color derivation, tooltips, scrollbars, copy, and shared overlay components with their current owners.
 - Apply the standard to new UI and to the parts being changed. Do not restyle existing screens in bulk.
 

@@ -1,6 +1,6 @@
 ---
 title: "UI style standard"
-description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, translucent blurred popups, borders, shadows, accent and status colors, interaction states, motion, and recipes for bars, search fields, lists, cards, and forms. Read before creating or restyling UI."
+description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, translucent blurred popups, borders, shadows, accent and status colors, primary button gradients, interaction states, motion, and recipes for bars, search fields, lists, cards, and forms. Read before creating or restyling UI."
 created: "2026-12-28"
 updated: "2026-12-28"
 상위파일: "ui-contracts.md"
@@ -148,7 +148,7 @@ Use a one-line row with a 6px vertical inset in menus and dense sidebars. Use a 
 
 Use the accent for:
 
-- The primary action: `bg-accent text-ink-on-accent hover:bg-accent-strong`. Show one per view or decision.
+- The primary action: a filled button with the [accent gradient](#primary-button-gradient) and `text-ink-on-accent`. Show one per view or decision.
 - An enabled toggle or selected option: `text-accent`, with `bg-accent/15` when it needs a fill.
 - An item being edited, a reply reference, or a drop target: a 5–10% accent fill, with a dashed accent border for the drop target.
 - Progress and keyboard focus.
@@ -156,6 +156,27 @@ Use the accent for:
 Do not use it for headings, decoration, ordinary icons, or neutral hover.
 
 Show status with a 5–6px dot, and add a text or accessible label. `BUBBLE_DOT` in `src/components/agent-bubble-state.ts` owns the shared mapping: orange for waiting on approval, blue for running, `danger` for failed, `ink-muted` for canceled, and `success` for done. Use `danger` text for errors and destructive actions; reserve filled danger buttons for the final confirmation.
+
+### Primary button gradient
+
+Every filled accent button, including icon buttons such as Send, has a slight vertical gradient. The top is always the lighter end.
+
+| Theme | Top | Bottom |
+| --- | --- | --- |
+| Light | Accent mixed with 8% white | Accent |
+| Dark | Accent | Accent mixed with 8% black |
+
+```css
+/* Light */
+background: linear-gradient(to bottom, color-mix(in srgb, var(--color-accent) 92%, white), var(--color-accent));
+/* Dark */
+background: linear-gradient(to bottom, var(--color-accent), color-mix(in srgb, var(--color-accent) 92%, black));
+```
+
+- On hover, replace `--color-accent` with `--color-accent-strong` in the same gradient.
+- Keep the mix at 8%. All eight presets keep button text at 4.5:1 or higher; at 10%, Paper falls below it.
+- Leave toggles, selected options, tags, progress bars, status dots, and danger buttons flat.
+- Define the gradient once in shared CSS and reuse it. Existing buttons still use flat `bg-accent` until that style is added.
 
 ## Interaction states
 
