@@ -33,7 +33,7 @@ canvas.toBlob(blob=>{const files=[new File([blob],'input.png',{type:'image/png'}
     const history = toolbar.locator('.drawing-bottom-left button')
     const view = toolbar.locator('.drawing-bottom-right button')
     assert.equal(await history.count(), 2)
-    assert.equal(await view.count(), 7)
+    assert.equal(await view.count(), 8)
     for (const width of [900, 340, 390]) {
       await page.setViewportSize({ width, height: 844 })
       const bar = (await toolbar.boundingBox())!

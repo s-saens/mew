@@ -1,6 +1,7 @@
 import { ColorPicker, SelectField, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
-import { useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { LiveEditContext } from './live-edit'
 import { DRAWING_PALETTE, type Bounds, type DrawingObject } from './model'
 
 export type PaintTarget = 'fill' | 'stroke'
@@ -41,14 +42,66 @@ export function DrawingPaintPopover({ target, value, onChange, onClose, custom }
   return <div ref={ref} className="drawing-paint-popover mew-overlay-surface bg-surface" role="group" aria-label={uiText(target === 'fill' ? '채우기 색상' : '선 색상')}><DrawingPalette target={target} value={value} onChange={onChange} custom={custom} /></div>
 }
 
+const SCRUB_THRESHOLD = 3, SCRUB_PIXELS_PER_STEP = 2
+
 export function NumberField({ label, value, onChange, min, max, suffix }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; suffix?: string }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const [scrubbing, setScrubbing] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const drag = useRef<{ pointerId: number; x: number; value: number; last: number; active: boolean } | null>(null)
+  const dragged = useRef(false)
+  const scrub = useContext(LiveEditContext)
+  const scrubRef = useRef(scrub); scrubRef.current = scrub
+  // Deleting the selection mid-drag unmounts the field before pointerup arrives.
+  useEffect(() => () => { if (drag.current?.active) scrubRef.current(null) }, [])
+  const bounded = (number: number) => Math.max(min ?? -1e7, Math.min(max ?? 1e7, number))
   const commit = () => {
     const number = Number(draft)
-    if (draft !== null && draft.trim() && Number.isFinite(number)) onChange(Math.max(min ?? -1e7, Math.min(max ?? 1e7, number)))
+    if (draft !== null && draft.trim() && Number.isFinite(number)) onChange(bounded(number))
     setDraft(null)
   }
-  return <label className="drawing-number"><span>{label}</span><input type="number" aria-label={label} min={min} max={max} value={draft ?? Math.round(value * 100) / 100}
+  const move = (event: ReactPointerEvent<HTMLLabelElement>) => {
+    const current = drag.current
+    if (!current || event.pointerId !== current.pointerId) return
+    const dx = event.clientX - current.x
+    if (!current.active) {
+      if (Math.abs(dx) < SCRUB_THRESHOLD) return
+      current.active = true; dragged.current = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+      input.current!.blur()
+      setScrubbing(true)
+    }
+    const next = Math.round(bounded(current.value + Math.round(dx / SCRUB_PIXELS_PER_STEP) * (event.shiftKey ? 10 : 1)) * 100) / 100
+    if (next === current.last) return
+    current.last = next
+    setDraft(String(next))
+    scrub(() => onChange(next))
+  }
+  const end = (event: ReactPointerEvent<HTMLLabelElement>) => {
+    const current = drag.current
+    if (!current || event.pointerId !== current.pointerId) return
+    drag.current = null
+    if (!current.active) return
+    setScrubbing(false); setDraft(null); scrub(null)
+  }
+  return <label className="drawing-number" data-scrubbing={scrubbing || undefined}
+    onPointerDown={event => {
+      dragged.current = false
+      if (event.button !== 0 || drag.current) return
+      const active = event.currentTarget.ownerDocument.activeElement
+      // The suppressed mousedown below would otherwise leave another field's draft uncommitted.
+      if (active !== input.current && active instanceof HTMLElement && active.matches('input, textarea')) active.blur()
+      const start = Number(input.current!.value)
+      drag.current = { pointerId: event.pointerId, x: event.clientX, value: start, last: start, active: false }
+    }}
+    onPointerMove={move} onPointerUp={end} onPointerCancel={end}
+    // Touch first captures the inner element; handing that capture to the label must not end the drag.
+    onLostPointerCapture={event => { if (event.target === event.currentTarget) end(event) }}
+    onMouseDown={event => { if (event.currentTarget.ownerDocument.activeElement !== input.current) event.preventDefault() }}
+    onClick={event => {
+      if (dragged.current) { event.preventDefault(); return }
+      if (event.currentTarget.ownerDocument.activeElement !== input.current) { input.current!.focus(); input.current!.select() }
+    }}><span>{label}</span><input ref={input} type="number" aria-label={label} min={min} max={max} value={draft ?? Math.round(value * 100) / 100}
     onChange={event => setDraft(event.target.value)} onBlur={commit} onKeyDown={event => {
       event.stopPropagation()
       if (event.key === 'Enter') event.currentTarget.blur()

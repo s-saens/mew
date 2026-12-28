@@ -1,4 +1,4 @@
-import { canvasBounds, normalizeDocument } from './model.ts'
+import { canvasBounds, normalizeDocument, visibleObjects } from './model.ts'
 import type { Bounds, DrawingDocument, DrawingObject } from './model.ts'
 import { objectBounds, pathData } from './geometry.ts'
 
@@ -22,9 +22,10 @@ function n(value: number): string { return Number.isFinite(value) ? String(Math.
 
 export function drawingExportBounds(document: DrawingDocument, padding = 32): Bounds {
   if (document.canvas) return canvasBounds(document.canvas)
-  if (!document.objects.length) return { x: -256, y: -192, width: 512, height: 384 }
+  const objects = visibleObjects(document)
+  if (!objects.length) return { x: -256, y: -192, width: 512, height: 384 }
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
-  for (const object of document.objects) {
+  for (const object of objects) {
     const bounds = objectBounds(object)
     const textStrokeScale = object.type === 'text' ? Math.max(object.textScaleX ?? 1, object.textScaleY ?? 1) : 1
     const stroke = object.stroke !== 'none' && object.stroke !== 'transparent' ? object.strokeWidth / 2 * textStrokeScale : 0
@@ -69,7 +70,7 @@ export function serializeSvg(source: DrawingDocument, options: SvgOptions = {}):
   const metadata = options.includeMetadata === false ? '' : `<metadata id="mew-drawing">${escapeXml(JSON.stringify(document))}</metadata>`
   const fonts = options.fontCss ? `<defs><style>${escapeXml(options.fontCss)}</style></defs>` : ''
   const background = options.background ? `<rect x="${n(bounds.x)}" y="${n(bounds.y)}" width="${n(bounds.width)}" height="${n(bounds.height)}" fill="${escapeXml(options.background)}"/>` : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(bounds.width)}" height="${n(bounds.height)}" viewBox="${viewBox}" role="img">${metadata}${fonts}${background}${document.objects.map(objectSvg).join('')}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(bounds.width)}" height="${n(bounds.height)}" viewBox="${viewBox}" role="img">${metadata}${fonts}${background}${visibleObjects(document).map(objectSvg).join('')}</svg>`
 }
 
 /** Only Mew's own editable metadata is imported; arbitrary SVG markup is never executed. */
@@ -127,7 +128,8 @@ export async function rasterizeDocument(
 ): Promise<Blob> {
   const drawing = normalizeDocument(source)
   if (!drawing) throw new Error('Invalid drawing document')
-  if (!drawing.objects.some(object => object.type === 'image')) {
+  const objects = visibleObjects(drawing)
+  if (!objects.some(object => object.type === 'image')) {
     return rasterizeSvg(serializeSvg(drawing, { ...options, includeMetadata: false }), { scale: options.scale })
   }
   const bounds = drawingExportBounds(drawing, options.padding)
@@ -153,7 +155,7 @@ export async function rasterizeDocument(
     batch.length = 0
   }
   const pendingVectors: DrawingObject[] = []
-  for (const object of drawing.objects) {
+  for (const object of objects) {
     if (object.type !== 'image') {
       pendingVectors.push(object)
       continue

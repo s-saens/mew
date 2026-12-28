@@ -4,9 +4,9 @@ parent: "mew-agents"
 title: "Agent Drawing Board"
 status: "implemented"
 created: "2026-10-16"
-updated: "2026-12-18"
-description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, opt-in grid and object snapping, transformations, fonts, and layout-independent shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
-files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
+updated: "2026-12-28"
+description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, opt-in grid and object snapping, transformations, named layers with visibility and ordering, drag-to-adjust number fields, the shaded area outside the canvas, fonts, and layout-independent shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
+files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/DrawingLayers.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
 상위파일: "_terminals-agents-automation.md"
 ---
 
@@ -18,7 +18,7 @@ Editable project Markdown also opens the shared board through Hotview's `/paint`
 
 The drawing board supports individual editing inside a popup. It does not provide real-time collaborative editing or editing-state synchronization across devices. The same drawing board is used for new messages and editing queued messages, and the saved PNG is attached to the input from which the drawing board was opened. The drawing board cannot be opened in CLI command mode or while attachments are uploading.
 
-If there are unsaved changes, choose **Continue Editing / Close** before closing. Duplicate saves and closing are blocked while saving. Switching root projects or hiding the panel closes the drawing board, and saves or uploads that finish late are not attached to another project or another queued message. Previewing, deleting, and sending regular attachments follow the [Input and Attachment Contract](agent-input-mentions-skills-and-attachments.md).
+If there are unsaved changes, choose **Keep editing** or the red **Close** button before closing; focus starts on **Keep editing**. Duplicate saves and closing are blocked while saving. Switching root projects or hiding the panel closes the drawing board, and saves or uploads that finish late are not attached to another project or another queued message. Previewing, deleting, and sending regular attachments follow the [Input and Attachment Contract](agent-input-mentions-skills-and-attachments.md).
 
 Both entry points use `DeferredDrawingEditor` with a local error boundary around the lazy drawing module. Loading shows a closable dialog. A failed chunk download, module evaluation, or React render shows a drawing-specific alert with **Close**, **Refresh**, and conditional server-restart guidance after an update. Closing preserves the surrounding document and agent input; the app does not refresh automatically. A failed drawing render can discard its in-memory drawing. Reopening does not guarantee recovery because the browser and React can retain a rejected import; refresh after correcting the underlying problem. Shared application fallback behavior follows [runtime error recovery](../../development/browser-startup.md#workspace-initialization).
 
@@ -30,7 +30,7 @@ When editing a finite canvas (such as an opened image or bounded drawing), hover
 
 **Go to Origin** or `0` centers the origin on the screen at the current zoom level. `Ctrl/Cmd+0` returns to a centered origin at 100%. `1` fits all objects in the view, and `2` fits the selected objects. The zoom range is 5–1600%. The wheel pans the view, and `Ctrl/Cmd/Alt+휠` zooms around the pointer. The pan tool, Space+drag, middle-button drag, two-finger panning, and pinching are also supported.
 
-The canvas background is transparent and shows the surrounding theme surface. New strokes use the theme's foreground color captured when the board opens; saved colors remain explicit. Saved SVGs and PNGs retain transparency and exclude the grid, origin, guides, and selection indicators.
+The canvas background is transparent and shows the theme surface. An opaque shade mixed from the theme foreground covers the area outside a finite canvas, including its grid dots, so the canvas edge stays visible in every theme. New strokes use the theme's foreground color captured when the board opens; saved colors remain explicit. Saved SVGs and PNGs retain transparency and exclude the grid, origin, guides, selection indicators, and outside shade.
 
 New drawings show a 20px grid with both snap modes off. Toggle grid visibility and snapping independently in **Snap Settings** (the magnet button). Set spacing to 2–1000px. Grid snapping rounds to the nearest grid point even when the grid is hidden. Enable **Snap to Objects** independently to align shape creation, curve nodes, movement, and resize pointers with other objects' edges and centers. **Object Snap Distance** sets a 1–24 screen-pixel tolerance, initially 6px, independent of zoom. Nearby object anchors take precedence over the grid on each axis; alignment guides appear during gestures. The selection and its group members are excluded as targets. Holding Alt bypasses both snap modes. Freehand strokes always follow the pointer without snapping. If grid dots become too dense when zooming out, only the display spacing increases. Grid and snap options survive SVG history restoration and support undo/redo.
 
@@ -49,7 +49,7 @@ Paste a screenshot or image from the clipboard, or drop a file onto the canvas t
 
 The canvas exposes **Stroke Width** beside the lower controls for drawing tools and stroke-bearing selections. Changes set the next stroke's width and apply to the current selection. The upper tool group scrolls horizontally when space is limited, keeping color controls available on narrow screens.
 
-## Selection, Transforms, and Layers
+## Selection and Transforms
 
 Click an object with the selection tool `V`. Shift+click adds or removes objects from the selection. Drag an empty area to select all objects fully enclosed by the box. Selecting an object in a group selects the entire group.
 
@@ -57,11 +57,28 @@ A selection displays a bounding box, eight resize handles, and a rotation handle
 
 Horizontal and vertical text stretching is preserved as scale factors independent of font size. Characters and line spacing stretch together, and the size does not revert when saving or editing again.
 
-Use `Ctrl/Cmd+G` to group and `Ctrl/Cmd+Shift+G` to ungroup. A group acts as a single unit for selection, movement, and layering. The current document format represents groups through each object's `groupId` and does not create a nested group tree. `Ctrl/Cmd+[` and `]` send objects backward or forward one step; adding Shift sends them to the back or front. Relative order within the selection is preserved.
+Use `Ctrl/Cmd+G` to group and `Ctrl/Cmd+Shift+G` to ungroup. A group acts as a single unit for selection, movement, and layering. The current document format represents groups through each object's `groupId` and does not create a nested group tree. `Ctrl/Cmd+[` and `]` send objects backward or forward one step; adding Shift sends them to the back or front. These commands reorder objects within their layer and preserve relative order within the selection.
+
+## Layers
+
+Open **Layers** from the last button in the view controls. The panel lists layers from top to bottom and stays open while you draw. A new drawing has one layer. New shapes, strokes, text, images, and pasted objects go on top of the highlighted layer; duplicates stay on the layer of their source.
+
+| Action | Control |
+| --- | --- |
+| Choose the layer to draw on | Click its name |
+| Show or hide | Eye button |
+| Reorder | Drag the handle, or focus it and press Up or Down |
+| Rename | Double-click the name, or focus it and press F2 |
+| Add above the highlighted layer / Delete it with its objects | `+` / Trash button; the last layer cannot be deleted |
+| Move the selection to the highlighted layer | Move button |
+
+Hidden objects are not displayed, selected, snapped to, fitted, or exported. Saved SVG metadata keeps them, so reopening the drawing from history restores hidden layers. Drawing on or moving objects to a hidden layer shows it again. Grouping objects from several layers moves them to the topmost of those layers. Every layer change is one undo step.
 
 ## Right-Click Properties and Colors
 
 Right-click an object to enter position, width, height, rotation, and stroke width directly in the shared `ActionMenu`, and to copy, paste, duplicate, group, change layers, or delete. You can also open it with `Shift+F10` or the keyboard Menu key. The X/Y fields are pixel values from the origin to the **center of the selection bounding box**. Width and height are the unrotated dimensions for a single object and the shared bounding box dimensions for multiple objects. Numeric input is applied on Enter or focus change; Esc cancels the value being entered.
+
+Every number field on the board, including stroke width, font size, and snap settings, also changes by dragging. Press the field and drag right to increase or left to decrease the value by one per two pixels; hold Shift for steps of ten. The result updates live within the field's limits, and one drag is one undo step. A click without dragging selects the value for typing.
 
 Fill is represented by a colored circle, and stroke by a colored line icon. Open the palette using an icon or `F` or `X`. The eight default colors are dark gray, white, red, orange, green, teal, blue, and purple, in that order. While the palette is open, use `1~8` to select a color, `0` for transparency, and `9` to open the existing shared `ColorPicker`. Colors changed with no objects selected become the defaults for new objects.
 
@@ -102,7 +119,7 @@ Esc closes open menus, property editing, palettes, or auxiliary panels, finishes
 
 ## Saving, History, and Attachments
 
-**Save** creates a transparent SVG with 24px of padding around the outer bounds of all objects, including stroke widths. It does not crop to the visible area or origin position. The SVG's `<metadata id="mew-drawing">` contains the version, objects, and grid settings as XML-escaped JSON, and images and downloaded fonts are embedded as well. View position, selection, and undo history are not saved. In document context, the SVG is used only for local PNG conversion; no SVG history record is created.
+**Save** creates a transparent SVG with 24px of padding around the outer bounds of all objects, including stroke widths. It does not crop to the visible area or origin position. The SVG's `<metadata id="mew-drawing">` contains the version, objects, layers, and grid settings as XML-escaped JSON, and images and downloaded fonts are embedded as well. View position, selection, and undo history are not saved. In document context, the SVG is used only for local PNG conversion; no SVG history record is created.
 
 In agent context, the browser converts the same SVG to PNG and uploads the PNG through the existing attachment flow after the SVG is saved successfully. Document context uploads through the document API without persisting that SVG. The PNG defaults to 2× resolution, scaled down based on limits of 8192px per side and approximately 16.8 megapixels. If saving, conversion, or attachment fails, the drawing and error remain available for retry. If only attachment fails after the SVG is saved, retrying with the same drawing and name reuses the existing export to reduce duplicate history entries.
 
@@ -137,20 +154,22 @@ The server allows only editor-generated SVG tags and attributes, raster image da
 
 | Module | Responsibility |
 | --- | --- |
-| `model.ts` | Versioned documents, objects, and grid; normalization, grouping, and layer order; undo history of up to 80 states |
+| `model.ts` | Versioned documents, objects, layers, and grid; normalization, grouping, and paint order; undo history of up to 80 states |
 | `geometry.ts` | Coordinate conversion, selection bounds, actual shape hit testing, movement, resizing, rotation, and curve calculations |
 | `freehand.ts` / `snapping.ts` | Bounded stroke sampling and cubic smoothing / static sorted edge and center targets, screen-space tolerance, and alignment guides |
 | `DrawingObjectView.tsx` | Per-object SVG rendering and memoization |
 | `deferred-drawing-editor.tsx` | Shared lazy entry point, closable loading dialog, and local error recovery |
 | `DrawingEditor.tsx` | Tools, selection, pointer gestures, panning, keyboard handling, and popup lifecycle |
-| `DrawingInspector.tsx` | Property editing using shared menus, select fields, and color pickers |
+| `DrawingInspector.tsx` | Property editing using shared menus, select fields, and color pickers; draggable number fields |
+| `DrawingLayers.tsx` | Layer panel: visibility, order, names, and the active layer |
+| `live-edit.ts` | Groups the updates of a number or layer drag into one undo step |
 | `svg.ts` | SVG serialization, editing metadata restoration, and PNG conversion |
 | `fonts.ts` | Google Fonts subset downloads, caching, and font embedding |
 | `storage.ts` / `server/agent-drawings.ts` | Authenticated transport / Per-project validation, history storage, and retrieval |
 | `AgentPanel.tsx` | Lazy-loaded entry point and integration with existing input and queue attachments |
 | `EditorPane.tsx` / `packages/editor/src/Editor.tsx` | Lazy-loaded document context / host-injected renderer, mapped insertion position, and document upload lifecycle |
 
-Drag previews are applied once per frame using `requestAnimationFrame`, and a single document snapshot is committed when the gesture ends. Intermediate pointer movement states are not added to undo history. Document object coordinates are separate from the viewport; internal object X/Y coordinates indicate the top-left corner before rotation. Center coordinates in the properties menu are calculated from the selection bounds. New object types require corresponding implementations in the document model, geometry calculations, renderer, and SVG conversion. The rationale for technical choices is documented in [ADR 0008](../../decisions/0008-agent-vector-drawing.md).
+Drag previews are applied once per frame using `requestAnimationFrame`, and a single document snapshot is committed when the gesture ends. Intermediate pointer movement states are not added to undo history. Document object coordinates are separate from the viewport; internal object X/Y coordinates indicate the top-left corner before rotation. Center coordinates in the properties menu are calculated from the selection bounds. `objects` always stays in paint order, with each layer as one contiguous run; add objects through `addObjects` and change the stack through `setLayers` to preserve this. Read `visibleObjects` for rendering, hit testing, snapping, and export. The format decision is recorded in [ADR 0299](../../decisions/0299-drawing-layers.md). New object types require corresponding implementations in the document model, geometry calculations, renderer, and SVG conversion. The rationale for technical choices is documented in [ADR 0008](../../decisions/0008-agent-vector-drawing.md).
 
 Undo during a drag cancels the change in progress first and does not remove the previously committed object. Normalization during document restoration and export is capped at 5,000 objects and 10,000 path points per object. Actual editing latency for large documents has not been measured separately.
 
@@ -173,3 +192,5 @@ The following are user acceptance criteria; this list itself does not establish 
 2026-10-16: Drawing model, font, save API, and actual AgentPanel browser checks were run serially alongside existing agent input, queue attachment, and shared translation checks; 32 passed. `npx tsc -b`, linting of changed files, document description/link checks, and diff checks also passed.
 
 Tools, actual Bézier curves, snapping, multiple selection, grouping, layers, rotation, numeric sizing, text scaling, palettes, panning, and zooming were checked in isolated Chromium at 1100/390px screen sizes. Checks also covered font embedding with mocked Google Fonts responses, synthetic screenshot pasting, SVG re-editing, retries after PNG attachment failures, duplicate history prevention, and isolation across project switches. Actual Google Fonts service access, mobile OS clipboards and keyboards, and application to the production server were not verified. No build or server restart was performed.
+
+2026-12-28: Layers, draggable number fields, the outside shade, and the red **Close** button passed isolated Chromium checks at 1100, 390, and 320px, including touch dragging of a number field. Drawing model, SVG, save API, image-editing, and media-preparation tests also passed. `server/agent-drawing-ui.test.ts` stops at an agent-composer assertion before it opens the board; it stops at the same point with the previous drawing code. The project build was skipped as requested, and nothing was checked on a physical device.

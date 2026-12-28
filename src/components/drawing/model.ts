@@ -10,6 +10,7 @@ export interface DrawingObject extends Bounds {
   stroke: string
   strokeWidth: number
   groupId?: string
+  layerId?: string
   text?: string
   fontFamily?: string
   fontSize?: number
@@ -22,7 +23,10 @@ export interface DrawingObject extends Bounds {
 }
 export interface DrawingGrid { size: number; visible: boolean; snap: boolean; objectSnap?: boolean; snapTolerance?: number }
 export interface DrawingCanvas { x?: number; y?: number; width: number; height: number }
-export interface DrawingDocument { version: 1; objects: DrawingObject[]; grid: DrawingGrid; canvas?: DrawingCanvas }
+/** An empty name shows the localized default. */
+export interface DrawingLayer { id: string; name: string; visible: boolean }
+/** Layers run bottom to top. `objects` stays in paint order, so every layer is one contiguous run. */
+export interface DrawingDocument { version: 1; objects: DrawingObject[]; grid: DrawingGrid; canvas?: DrawingCanvas; layers?: DrawingLayer[] }
 export interface DrawingViewport extends Point { zoom: number }
 export type Viewport = DrawingViewport
 export type SelectionIds = readonly string[] | ReadonlySet<string>
@@ -30,6 +34,9 @@ export type LayerAction = 'forward' | 'backward' | 'front' | 'back'
 
 export const DRAWING_PALETTE = ['#1f2937', '#ffffff', '#ef4444', '#f59e0b', '#22c55e', '#06b6d4', '#3b82f6', '#a855f7'] as const
 export const DRAWING_MIME = 'application/x-mew-drawing+json'
+const BASE_LAYER = 'base'
+const DEFAULT_LAYERS: readonly DrawingLayer[] = [{ id: BASE_LAYER, name: '', visible: true }]
+export const MAX_LAYERS = 200
 
 function number(value: unknown, fallback: number, min = -10_000_000, max = 10_000_000): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
@@ -62,7 +69,7 @@ export function cloneObject(object: DrawingObject): DrawingObject {
 }
 
 export function cloneDocument(document: DrawingDocument): DrawingDocument {
-  return { version: 1, ...(document.canvas ? { canvas: { ...document.canvas } } : {}), grid: { ...document.grid }, objects: document.objects.map(cloneObject) }
+  return { version: 1, ...(document.canvas ? { canvas: { ...document.canvas } } : {}), ...(document.layers ? { layers: document.layers.map(layer => ({ ...layer })) } : {}), grid: { ...document.grid }, objects: document.objects.map(cloneObject) }
 }
 
 function paint(value: unknown, fallback: string): string {
@@ -93,6 +100,14 @@ export function normalizeDocument(value: unknown): DrawingDocument | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
   if (raw.version !== 1 || !Array.isArray(raw.objects) || raw.objects.length > 5000) return null
+  const layers: DrawingLayer[] = []
+  for (const entry of Array.isArray(raw.layers) ? raw.layers.slice(0, MAX_LAYERS) : []) {
+    if (!entry || typeof entry !== 'object') continue
+    const { id, name, visible } = entry as Record<string, unknown>
+    if (typeof id !== 'string' || !id || id.length > 200 || layers.some(layer => layer.id === id)) continue
+    layers.push({ id, name: typeof name === 'string' ? name.slice(0, 120) : '', visible: visible !== false })
+  }
+  const layerIds = new Set(layers.map(layer => layer.id))
   const seen = new Set<string>()
   const objects: DrawingObject[] = []
   for (const entry of raw.objects) {
@@ -106,6 +121,10 @@ export function normalizeDocument(value: unknown): DrawingDocument | null {
       rotation: number(item.rotation, 0) % 360, fill: paint(item.fill, 'none'), stroke: paint(item.stroke, 'none'), strokeWidth: number(item.strokeWidth, 2, 0, 1000),
     })
     if (typeof item.groupId === 'string' && item.groupId.length <= 200) object.groupId = item.groupId
+    if (layers.length) {
+      const layerId = typeof item.layerId === 'string' ? item.layerId : BASE_LAYER
+      object.layerId = layerIds.has(layerId) ? layerId : layers[0].id
+    }
     if (object.type === 'text') {
       object.text = typeof item.text === 'string' ? item.text.slice(0, 100_000) : ''
       object.fontFamily = typeof item.fontFamily === 'string' ? item.fontFamily.slice(0, 200) : 'Inter'
@@ -143,11 +162,62 @@ export function normalizeDocument(value: unknown): DrawingDocument | null {
     width: number(canvas.width, 512, 1, 1_000_000),
     height: number(canvas.height, 384, 1, 1_000_000),
   } : undefined
-  return { version: 1, objects, ...(normalizedCanvas ? { canvas: normalizedCanvas } : {}), grid: {
+  return { version: 1, objects: arrangeLayers(objects, layers), ...(layers.length ? { layers } : {}), ...(normalizedCanvas ? { canvas: normalizedCanvas } : {}), grid: {
     size: number(grid.size, 20, 2, 1000), visible: grid.visible !== false, snap: grid.snap === true,
     ...(typeof grid.objectSnap === 'boolean' ? { objectSnap: grid.objectSnap } : {}),
     ...(grid.snapTolerance !== undefined ? { snapTolerance: number(grid.snapTolerance, 6, 1, 24) } : {}),
   } }
+}
+
+export function drawingLayers(document: DrawingDocument): readonly DrawingLayer[] {
+  return document.layers?.length ? document.layers : DEFAULT_LAYERS
+}
+
+export function objectLayerId(object: DrawingObject): string { return object.layerId ?? BASE_LAYER }
+
+/** Restores the layer paint order while keeping the relative order inside each layer. */
+export function arrangeLayers(objects: DrawingObject[], layers: readonly DrawingLayer[]): DrawingObject[] {
+  if (layers.length < 2) return objects
+  const order = new Map(layers.map((layer, index) => [layer.id, index]))
+  const indexOf = (object: DrawingObject) => order.get(objectLayerId(object)) ?? 0
+  return [...objects].sort((a, b) => indexOf(a) - indexOf(b))
+}
+
+/** Adds objects on top of a layer, or of their own layers. A hidden target is revealed so new content is never lost from view. */
+export function addObjects(document: DrawingDocument, added: readonly DrawingObject[], layerId?: string): DrawingDocument {
+  const layers = drawingLayers(document)
+  const placed = layerId ? added.map(object => ({ ...object, layerId })) : added
+  const targets = new Set(placed.map(objectLayerId))
+  const next = layers.some(layer => !layer.visible && targets.has(layer.id))
+    ? { ...document, layers: layers.map(layer => targets.has(layer.id) ? { ...layer, visible: true } : layer) } : document
+  return { ...next, objects: arrangeLayers([...document.objects, ...placed], layers) }
+}
+
+export function moveToLayer(document: DrawingDocument, ids: SelectionIds, layerId: string): DrawingDocument {
+  const selected = selectionSet(ids)
+  return addObjects({ ...document, objects: document.objects.filter(object => !selected.has(object.id)) },
+    document.objects.filter(object => selected.has(object.id)), layerId)
+}
+
+/** Replaces the layer stack. Objects of removed layers are removed with it. */
+export function setLayers(document: DrawingDocument, layers: DrawingLayer[]): DrawingDocument {
+  const ids = new Set(layers.map(layer => layer.id))
+  const objects = document.objects.filter(object => ids.has(objectLayerId(object)))
+  return { ...document, layers, objects: arrangeLayers(objects.length === document.objects.length ? document.objects : objects, layers) }
+}
+
+export function moveLayer(document: DrawingDocument, id: string, index: number): DrawingDocument {
+  const layers = [...drawingLayers(document)], from = layers.findIndex(layer => layer.id === id)
+  if (from < 0) return document
+  const [layer] = layers.splice(from, 1)
+  layers.splice(index, 0, layer)
+  return setLayers(document, layers)
+}
+
+/** Everything that is drawn, hit, snapped to, or exported. */
+export function visibleObjects(document: DrawingDocument): DrawingObject[] {
+  const hidden = new Set(document.layers?.filter(layer => !layer.visible).map(layer => layer.id))
+  return hidden.size ? document.objects.filter(object => !hidden.has(objectLayerId(object))) : document.objects
 }
 
 export function selectionSet(ids: SelectionIds): ReadonlySet<string> { return ids instanceof Set ? ids : new Set(ids) }
@@ -198,6 +268,10 @@ export function sameDocument(a: DrawingDocument, b: DrawingDocument): boolean {
   }
   if (a.objects.length !== b.objects.length || a.grid.size !== b.grid.size || a.grid.visible !== b.grid.visible || a.grid.snap !== b.grid.snap ||
     (a.grid.objectSnap ?? false) !== (b.grid.objectSnap ?? false) || (a.grid.snapTolerance ?? 6) !== (b.grid.snapTolerance ?? 6)) return false
+  if (a.layers !== b.layers) {
+    const left = drawingLayers(a), right = drawingLayers(b)
+    if (left.length !== right.length || left.some((layer, index) => layer.id !== right[index].id || layer.name !== right[index].name || layer.visible !== right[index].visible)) return false
+  }
   if (a.objects === b.objects) return true
   for (let index = 0; index < a.objects.length; index++) {
     const left = a.objects[index], right = b.objects[index]
@@ -205,6 +279,7 @@ export function sameDocument(a: DrawingDocument, b: DrawingDocument): boolean {
     for (const key of ['id', 'type', 'x', 'y', 'width', 'height', 'rotation', 'fill', 'stroke', 'strokeWidth', 'groupId', 'text', 'fontFamily', 'fontSize', 'fontWeight', 'textScaleX', 'textScaleY', 'src', 'closed'] as const) {
       if (left[key] !== right[key]) return false
     }
+    if (objectLayerId(left) !== objectLayerId(right)) return false
     if (left.points === right.points) continue
     if (left.points?.length !== right.points?.length) return false
     if (left.points && right.points) {

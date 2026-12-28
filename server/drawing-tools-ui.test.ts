@@ -35,7 +35,7 @@ async function origin(object: Locator): Promise<{ x: number; y: number }> {
   return { x: Number(transform[1]), y: Number(transform[2]) }
 }
 
-test('drawing pen, theme transparency, PNG alpha and configurable snapping work on desktop and narrow mobile', { timeout: 90_000 }, async t => {
+async function buildFixture(): Promise<{ code: string; css: string }> {
   const source = `
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -71,6 +71,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set(['bg-surface-inverse', 'text-surface-deep', ...(candidates.join('\n').match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g) ?? [])])]) + styles.join('\n')
+  return { code: chunk.code, css }
+}
+
+const fixture = buildFixture()
+fixture.catch(() => {})
+
+test('drawing pen, theme transparency, PNG alpha and configurable snapping work on desktop and narrow mobile', { timeout: 90_000 }, async t => {
+  const { code, css } = await fixture
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
   for (const width of [1100, 390, 320]) {
@@ -80,7 +88,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     page.on('pageerror', error => errors.push(error.message))
     await page.route('https://mew-drawing-tools.test/**', route => {
       const pathname = new URL(route.request().url()).pathname
-      if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+      if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: code })
       if (pathname.startsWith('/api/')) {
         if (pathname.startsWith('/api/agent/drawings')) drawingRequests.push(pathname)
         return route.fulfill({ json: { drawings: [], projectRoot: '/workspace' } })
@@ -251,4 +259,138 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       throw error
     } finally { await page.close() }
   }
+})
+
+test('layers, number dragging, the canvas surround, and the discard warning work in the editor', { timeout: 90_000 }, async t => {
+  const { code, css } = await fixture
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  await Promise.all([1100, 390, 320].map(async width => {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 768, locale: 'ko-KR' })
+    page.setDefaultTimeout(8000)
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('https://mew-drawing-layers.test/**', route => new URL(route.request().url()).pathname === '/app.js'
+      ? route.fulfill({ contentType: 'text/javascript', body: code })
+      : route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><style>${css}\nhtml,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` }))
+    try {
+      await page.goto('https://mew-drawing-layers.test/')
+      const dialog = page.getByRole('dialog', { name: '그림판', exact: true })
+      const canvas = dialog.locator('[data-drawing-canvas]'), objects = canvas.locator('[data-drawing-object]')
+      await canvas.waitFor()
+      const [left, right] = await Promise.all(['.drawing-bottom-left', '.drawing-bottom-right'].map(selector => dialog.locator(selector).boundingBox()))
+      assert.ok(left && right && left.x + left.width <= right.x && right.x + right.width <= width, `bottom controls fit at ${width}px`)
+
+      // Number fields: a drag edits, one undo reverts it, and a click still types.
+      const field = dialog.locator('.drawing-stroke-width .drawing-number'), input = field.locator('input')
+      const dragField = async (dx: number) => {
+        const box = (await field.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2, { steps: 8 })
+        await page.mouse.up()
+      }
+      await canvas.press('r')
+      await drag(page, canvas, { x: 30, y: 420 }, { x: 110, y: 480 })
+      const rect = objects.first().locator('rect')
+      assert.equal(await rect.getAttribute('stroke-width'), '2')
+      await dragField(20)
+      assert.equal(await rect.getAttribute('stroke-width'), '12')
+      assert.equal(await input.evaluate(element => element.ownerDocument.activeElement === element), false, 'dragging does not open typing')
+      await dragField(-60)
+      assert.equal(await rect.getAttribute('stroke-width'), '0.5', 'dragging respects the minimum')
+      await canvas.press('Control+z')
+      assert.equal(await rect.getAttribute('stroke-width'), '12', 'one undo reverts a whole drag')
+      await canvas.press('Control+z')
+      assert.equal(await rect.getAttribute('stroke-width'), '2')
+      if (width < 768) {
+        await touchDrag(page, field, { x: 20, y: 12 }, { x: 40, y: 12 })
+        assert.equal(await input.inputValue(), '10.5', 'touch dragging edits the default for new strokes')
+      }
+      await input.click()
+      await page.keyboard.type('5')
+      await page.keyboard.press('Enter')
+      assert.equal(await input.inputValue(), '5', 'a click selects the value for typing')
+      await canvas.press('Control+a')
+      const target = (await objects.first().boundingBox())!
+      await page.mouse.click(target.x + 2, target.y + target.height / 4, { button: 'right' })
+      const rotation = page.getByRole('spinbutton', { name: '회전', exact: true })
+      const rotationBox = (await rotation.boundingBox())!
+      await page.mouse.move(rotationBox.x + 5, rotationBox.y + 5)
+      await page.mouse.down()
+      await page.mouse.move(rotationBox.x + 45, rotationBox.y + 5, { steps: 8 })
+      await page.mouse.up()
+      assert.match((await objects.first().getAttribute('transform'))!, /rotate\(20 /)
+      await page.keyboard.press('Escape')
+
+      // Layers.
+      await dialog.getByRole('button', { name: '레이어', exact: true }).click()
+      const panel = dialog.getByRole('group', { name: '레이어', exact: true }), rows = panel.locator('[data-drawing-layer]')
+      const names = () => rows.locator('.drawing-layer-name').allTextContents()
+      const panelBox = (await panel.boundingBox())!
+      assert.ok(panelBox.x >= 0 && panelBox.x + panelBox.width <= width)
+      assert.deepEqual(await names(), ['레이어 1'])
+      await panel.getByRole('button', { name: '레이어 추가', exact: true }).click()
+      assert.deepEqual(await names(), ['레이어 2', '레이어 1'])
+      await canvas.press('o')
+      await drag(page, canvas, { x: 60, y: 440 }, { x: 140, y: 500 })
+      assert.equal(await panel.isVisible(), true, 'the layer panel stays open while drawing')
+      const order = () => objects.evaluateAll(elements => elements.map(element => element.firstElementChild!.tagName))
+      assert.deepEqual(await order(), ['rect', 'ellipse'])
+      await panel.getByRole('button', { name: '레이어 2 숨기기', exact: true }).click()
+      assert.deepEqual(await order(), ['rect'])
+      await canvas.press('Control+a')
+      await canvas.press('Delete')
+      await canvas.press('Control+z')
+      await panel.getByRole('button', { name: '레이어 2 표시', exact: true }).click()
+      assert.deepEqual(await order(), ['rect', 'ellipse'], 'select all leaves hidden objects alone')
+
+      const handle = rows.first().locator('.mew-menu-reorder-handle')
+      const from = (await handle.boundingBox())!, to = (await rows.last().boundingBox())!
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(from.x + from.width / 2, to.y + to.height - 2, { steps: 8 })
+      await page.mouse.up()
+      assert.deepEqual(await names(), ['레이어 1', '레이어 2'])
+      assert.deepEqual(await order(), ['ellipse', 'rect'], 'reordering layers changes the paint order')
+      await canvas.press('Control+z')
+      assert.deepEqual(await order(), ['rect', 'ellipse'], 'one undo restores the layer order')
+      await rows.first().locator('.mew-menu-reorder-handle').press('ArrowDown')
+      assert.deepEqual(await order(), ['ellipse', 'rect'], 'the handle also reorders from the keyboard')
+      await rows.first().locator('.drawing-layer-name').dblclick()
+      await panel.getByRole('textbox', { name: '레이어 이름', exact: true }).fill('배경')
+      await page.keyboard.press('Enter')
+      assert.deepEqual(await names(), ['배경', '레이어 2'])
+      await panel.getByRole('button', { name: '레이어 삭제', exact: true }).click()
+      assert.deepEqual(await order(), ['ellipse'])
+      await canvas.press('Control+z')
+      assert.deepEqual(await order(), ['ellipse', 'rect'])
+
+      // The surround differs from the canvas, which keeps the dialog surface.
+      const colors = await canvas.evaluate(element => {
+        const view = element.ownerDocument.defaultView!
+        return { outside: view.getComputedStyle(element.querySelector('.drawing-canvas-outside')!).fill, inside: view.getComputedStyle(element.closest('[role="dialog"]')!).backgroundColor }
+      })
+      assert.ok(colors.outside && colors.outside !== 'none' && colors.outside !== colors.inside)
+      for (let step = 0; step < 3; step++) await canvas.press('-')
+      await page.screenshot({ path: `/tmp/mew-paint-layers-${width}.png` })
+
+      await dialog.locator('.drawing-header').getByRole('button', { name: '닫기', exact: true }).click()
+      const warning = page.getByRole('dialog', { name: '저장하지 않은 그림을 닫을까요?', exact: true })
+      const [red, green, blue] = await warning.getByRole('button', { name: '닫기', exact: true }).evaluate(element => {
+        const context = Object.assign(element.ownerDocument.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!
+        context.fillStyle = element.ownerDocument.defaultView!.getComputedStyle(element).backgroundColor
+        context.fillRect(0, 0, 1, 1)
+        return [...context.getImageData(0, 0, 1, 1).data]
+      })
+      assert.ok(red > 150 && green < 80 && blue < 80, `discard is red: ${red} ${green} ${blue}`)
+      await page.screenshot({ path: `/tmp/mew-paint-discard-${width}.png` })
+      await warning.getByRole('button', { name: '닫기', exact: true }).click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.deepEqual(errors, [])
+    } catch (error) {
+      await page.screenshot({ path: `/tmp/mew-paint-layers-failure-${width}.png` })
+      throw error
+    } finally { await page.close() }
+  }))
 })

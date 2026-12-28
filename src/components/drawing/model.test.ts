@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DrawingHistory, canvasBounds, cloneDocument, createDocument, createObject, expandSelection, normalizeDocument, reorderObjects, sameDocument } from './model.ts'
+import { DrawingHistory, addObjects, arrangeLayers, canvasBounds, cloneDocument, createDocument, createObject, expandSelection, moveLayer, moveToLayer, normalizeDocument, reorderObjects, sameDocument, setLayers, visibleObjects } from './model.ts'
 import { MIN_CANVAS_SIZE, hitTestObject, normalizePathObject, objectBounds, objectCenter, objectLocalToWorld, objectWorldToLocal, pathData, resizeCanvasBounds, resizeObjectFromHandle, resizeSelection, rotateSelection, screenToWorld, selectionBounds, snapPoint, translateSelection, worldToScreen } from './geometry.ts'
 import { drawingExportBounds, parseSvgDocument, serializeSvg } from './svg.ts'
 
@@ -379,3 +379,40 @@ test('cropped offset canvas preserves origin in normalizeDocument, sameDocument,
 })
 
 
+
+test('layers keep paint order, isolate object reordering, and hide content from view and export', () => {
+  const ids = (document: { objects: { id: string }[] }) => document.objects.map(object => object.id)
+  const [a, b, c] = ['a', 'b', 'c'].map(id => createObject('rect', { id, x: 0, y: 0, width: 10, height: 10 }))
+  const single = addObjects({ ...createDocument(), objects: [] }, [a])
+  assert.deepEqual(normalizeDocument(single)!.layers, undefined, 'single-layer drawings keep the original format')
+
+  let doc = setLayers(single, [{ id: 'base', name: '', visible: true }, { id: 'top', name: 'Top', visible: true }])
+  doc = addObjects(addObjects(doc, [b], 'top'), [c], 'base')
+  assert.deepEqual(ids(doc), ['a', 'c', 'b'], 'objects added to a lower layer stay below upper layers')
+  assert.deepEqual(arrangeLayers(reorderObjects(doc.objects, ['c'], 'front'), doc.layers!).map(object => object.id), ['a', 'c', 'b'], 'object ordering never leaves its layer')
+  assert.deepEqual(ids(moveToLayer(doc, ['a'], 'top')), ['c', 'b', 'a'])
+
+  const moved = moveLayer(doc, 'top', 0)
+  assert.deepEqual(ids(moved), ['b', 'a', 'c'])
+  assert.equal(sameDocument(doc, moved), false)
+  assert.ok(sameDocument(normalizeDocument(JSON.parse(JSON.stringify(moved)))!, moved), 'layers survive saving and reopening')
+
+  const hidden = setLayers(doc, doc.layers!.map(layer => layer.id === 'top' ? { ...layer, visible: false } : layer))
+  assert.equal(sameDocument(doc, hidden), false, 'visibility is undoable')
+  assert.deepEqual(visibleObjects(hidden).map(object => object.id), ['a', 'c'])
+  const far = addObjects(hidden, [createObject('rect', { x: 500, width: 10, height: 10 })], 'top')
+  assert.equal(far.layers![1].visible, true, 'adding to a hidden layer reveals it')
+  const svg = serializeSvg(setLayers(far, hidden.layers!), { padding: 0 })
+  assert.equal(svg.replace(/<metadata[\s\S]*<\/metadata>/, '').match(/<rect/g)!.length, 2)
+  assert.ok(drawingExportBounds(setLayers(far, hidden.layers!), 0).width < 20, 'hidden objects do not extend the export')
+  assert.equal(parseSvgDocument(svg)!.objects.length, 4, 'hidden objects remain editable')
+
+  assert.deepEqual(ids(setLayers(doc, [doc.layers![1]])), ['b'], 'removing a layer removes its objects')
+})
+
+test('layer metadata from storage is validated', () => {
+  const doc = normalizeDocument({ ...createDocument(), layers: [{ id: 'one' }, { id: 'one', name: 'duplicate' }, null, { id: 'two', name: 5, visible: false }],
+    objects: [{ ...createObject('rect'), id: 'x', layerId: 'two' }, { ...createObject('rect'), id: 'y', layerId: 'missing' }] })!
+  assert.deepEqual(doc.layers, [{ id: 'one', name: '', visible: true }, { id: 'two', name: '', visible: false }])
+  assert.deepEqual(doc.objects.map(object => [object.id, object.layerId]), [['y', 'one'], ['x', 'two']])
+})

@@ -1,9 +1,9 @@
-import { ActionMenu, ActionMenuItem, ActionMenuSeparator, DialogFrame, HoverTipLayer, LoadingIndicator, useOverlayDismiss } from '@mew/ui'
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator, ConfirmDialog, DialogFrame, HoverTipLayer, LoadingIndicator, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { ArrowDown, ArrowUp, Circle, ClockRotateRight, Copy, CursorPointer, DesignNib, DragHandGesture, EditPencil, Group, HelpCircle, Magnet, Maximize, Minus, Plus, Redo, Refresh, Square, Text, Trash, Undo, ViewGrid, Xmark, OnePointCircle } from 'iconoir-react'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { canvasBounds, createDocument, createObject, drawingId, DRAWING_MIME, DrawingHistory, expandSelection, normalizeDocument, reorderObjects, sameDocument, type Bounds, type DrawingDocument, type DrawingObject, type DrawingViewport, type LayerAction, type Point } from './model'
+import { addObjects, arrangeLayers, canvasBounds, createDocument, createObject, drawingId, drawingLayers, DRAWING_MIME, DrawingHistory, expandSelection, normalizeDocument, objectLayerId, reorderObjects, sameDocument, visibleObjects, type Bounds, type DrawingDocument, type DrawingObject, type DrawingViewport, type LayerAction, type Point } from './model'
 import { formatPathNumber, hitTestObject, normalizePathObject, objectBounds, objectLocalToWorld, resizeCanvasBounds, resizeObject, resizeObjectFromHandle, resizeSelection, rotateSelection, selectionBounds, translateSelection, type ResizeHandle } from './geometry'
 import { parseSvgDocument, rasterizeDocument, serializeSvg } from './svg'
 import { embeddedDrawingFontCss, loadDrawingFont } from './fonts'
@@ -11,6 +11,8 @@ import type { DrawingSummary } from './storage'
 import { useWorkspaceApi } from '../../api/workspace-api-context'
 import { DrawingObjectView } from './DrawingObjectView'
 import { DrawingInspector, DrawingPaintPopover, NumberField, PaintButtons, type PaintTarget } from './DrawingInspector'
+import { DrawingLayers } from './DrawingLayers'
+import { LiveEditContext } from './live-edit'
 import { FreehandSampler, finalizeFreehand } from './freehand'
 import { buildSnapTargets, snapDrawingBounds, snapDrawingPoint, type SnapGuide, type SnapTargets } from './snapping'
 import { getCachedBitmap, loadDrawingImage, rememberDecodedBitmap } from './images'
@@ -32,6 +34,8 @@ let copiedObjects: DrawingObject[] = []
 let textMeasureCtx: CanvasRenderingContext2D | null = null
 const HANDLES: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const HANDLE_POSITIONS: Point[] = [{ x: 0, y: 0 }, { x: .5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: .5 }, { x: 1, y: 1 }, { x: .5, y: 1 }, { x: 0, y: 1 }, { x: 0, y: .5 }]
+// Reaches past any practical pan distance while staying precise at maximum zoom.
+const OUTSIDE_MARGIN = 1_000_000
 const STROKE_PRESETS = [2, 4, 8, 16] as const
 const shortcutCodes: Record<string, string> = {
   BracketLeft: '[', BracketRight: ']', Quote: "'", Equal: '=', Minus: '-', Space: ' ',
@@ -110,6 +114,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const [defaults, setDefaults] = useState(() => ({ fill: 'none', stroke: embedded ? '#ef4444' : getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim() || '#1f2937', strokeWidth: 2 }))
   const [context, setContext] = useState<Point | null>(null)
   const [panel, setPanel] = useState<'grid' | 'history' | 'shortcuts' | 'tool' | null>(null)
+  const [layersOpen, setLayersOpen] = useState(false)
+  const [activeLayer, setActiveLayer] = useState<string | null>(null)
   const [marquee, setMarquee] = useState<Bounds | null>(null)
   const [pen, setPen] = useState<DrawingObject | null>(null)
   const [liveStroke, setLiveStroke] = useState<LiveStroke | null>(null)
@@ -151,6 +157,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const [size, setSize] = useState({ width: 1, height: 1 })
   const selectedIds = useMemo(() => new Set(selected), [selected])
   const selectedObjects = useMemo(() => doc.objects.filter(object => selectedIds.has(object.id)), [doc.objects, selectedIds])
+  const shownObjects = useMemo(() => visibleObjects(doc), [doc])
   const bounds = useMemo(() => selectionBounds(selectedObjects), [selectedObjects])
   const activeText = useMemo(() => textId ? doc.objects.find(object => object.id === textId) : undefined, [doc.objects, textId])
 
@@ -182,8 +189,21 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   }, [applyViewportDom])
 
   const preview = (next: DrawingDocument) => { docRef.current = next; setDoc(next) }
-  const commit = (next: DrawingDocument) => { preview(history.current.commit(next)) }
+  const liveEditBase = useRef<DrawingDocument | null>(null)
+  const commit = (next: DrawingDocument) => { preview(liveEditBase.current ? next : history.current.commit(next)) }
+  const liveEdit = (update: (() => void) | null) => {
+    if (update) { liveEditBase.current ??= docRef.current; preview(liveEditBase.current); update() }
+    else if (liveEditBase.current) { liveEditBase.current = null; commit(docRef.current) }
+  }
   const updateObjects = (objects: DrawingObject[]) => commit({ ...docRef.current, objects })
+  // Undo or deletion can remove the active layer; drawing then continues on the top one.
+  const activeLayerId = () => { const layers = drawingLayers(docRef.current); return (layers.find(layer => layer.id === activeLayer) ?? layers.at(-1)!).id }
+  const insert = (base: DrawingDocument, ...objects: DrawingObject[]) => addObjects(base, objects, activeLayerId())
+  const editLayers = (update: (document: DrawingDocument) => DrawingDocument) => {
+    commit(update(docRef.current))
+    const shown = new Set(visibleObjects(docRef.current).map(object => object.id))
+    setSelected(current => current.filter(id => shown.has(id)))
+  }
   const focusCanvas = () => svgRef.current?.focus({ preventScroll: true })
   const requestClose = () => {
     if (busy) return
@@ -198,6 +218,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (paint) { setPaint(null); return true }
     if (panel) { setPanel(null); return true }
     if (selected.length) { setSelected([]); return true }
+    if (layersOpen) { setLayersOpen(false); return true }
     return false
   }
   // An embedded editor leaves Escape/Back to the owning dialog, which calls dismiss() first.
@@ -339,11 +360,11 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (targets) setGuides(result.guides)
     return result.point
   }
-  function snapTargets(ids: string[] = []) { return docRef.current.grid.objectSnap ? buildSnapTargets(docRef.current.objects, ids) : undefined }
+  function snapTargets(ids: string[] = []) { return docRef.current.grid.objectSnap ? buildSnapTargets(visibleObjects(docRef.current), ids) : undefined }
   function hit(point: Point) {
     const canvas = docRef.current.canvas ? canvasBounds(docRef.current.canvas) : null
     if (canvas && (point.x < canvas.x || point.x > canvas.x + canvas.width || point.y < canvas.y || point.y > canvas.y + canvas.height)) return undefined
-    const objects = docRef.current.objects
+    const objects = visibleObjects(docRef.current)
     for (let i = objects.length - 1; i >= 0; i--) if (hitTestObject(objects[i], point, 6 / viewRef.current.zoom)) return objects[i]
   }
   function fit(objects?: DrawingObject[]) {
@@ -351,7 +372,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       ? selectionBounds(objects, objects.map(object => object.id))
       : (initialImage && docRef.current.canvas
         ? canvasBounds(docRef.current.canvas)
-        : selectionBounds(docRef.current.objects, docRef.current.objects.map(object => object.id)) ?? (docRef.current.canvas ? canvasBounds(docRef.current.canvas) : null))
+        : selectionBounds(visibleObjects(docRef.current), visibleObjects(docRef.current).map(object => object.id)) ?? (docRef.current.canvas ? canvasBounds(docRef.current.canvas) : null))
     if (!b) { commitView({ x: size.width / 2, y: size.height / 2, zoom: 1 }); return }
     commitView(fitViewportForRect(size.width, size.height, b, 2))
   }
@@ -370,7 +391,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     const object = penRef.current
     if (object && (object.points?.length ?? 0) >= 2) {
       const next = normalizePathObject({ ...object, closed })
-      updateObjects([...docRef.current.objects, next]); setSelected([object.id])
+      commit(insert(docRef.current, next)); setSelected([object.id])
     }
     penRef.current = null; setPen(null); penHistory.current = { states: [null], cursor: 0 }; gesture.current = null; setTool('select')
   }
@@ -380,7 +401,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     queuedMove.current = null
     const active = gesture.current
     const changed = !!active && (active.mode === 'freehand' || ['draw', 'move', 'resize', 'rotate', 'resize-canvas'].includes(active.mode) && docRef.current !== active.base)
-    if (active?.mode === 'freehand' && keep) commit({ ...active.base, objects: [...active.base.objects, finalizeFreehand(active.samples!.points, active.object)] })
+    if (active?.mode === 'freehand' && keep) commit(insert(active.base, finalizeFreehand(active.samples!.points, active.object)))
     if (active && ['draw', 'move', 'resize', 'rotate', 'resize-canvas'].includes(active.mode)) {
       if (keep) commit(docRef.current)
       else preview(active.base)
@@ -496,13 +517,13 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (tool === 'text') {
       const at = snapped(start, event.altKey, snapTargets())
       const object = createObject('text', { x: at.x, y: at.y, width: 200, height: 32, fill: defaults.fill === 'none' ? defaults.stroke : defaults.fill, stroke: 'none', fontFamily: 'Arial', ...(embedded && docRef.current.canvas ? { fontSize: Math.max(24, Math.round(Math.max(docRef.current.canvas.width, docRef.current.canvas.height) / 30)) } : {}) })
-      preview({ ...base, objects: [...base.objects, object] }); startText(object); return
+      preview(insert(base, object)); startText(object); return
     }
     if (tool !== 'select') {
       const previousSelection = selectedRef.current
       const targets = snapTargets(), at = snapped(start, event.altKey, targets)
       const object = createObject(tool, { ...defaults, x: at.x, y: at.y, width: 0, height: 0, ...(tool === 'line' ? { fill: 'none', points: [{ x: 0, y: 0 }, { x: 0, y: 0 }] } : {}) })
-      preview({ ...base, objects: [...base.objects, object] }); setSelected([object.id])
+      preview(insert(base, object)); setSelected([object.id])
       gesture.current = { mode: 'draw', pointerId: event.pointerId, start: at, screen, base, ids: [object.id], object, view: currentView, targets, previousSelection }; return
     }
     const object = hit(start)
@@ -566,7 +587,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (g.mode === 'marquee') {
       const box = { x: Math.min(g.start.x, world.x), y: Math.min(g.start.y, world.y), width: Math.abs(world.x - g.start.x), height: Math.abs(world.y - g.start.y) }
       setMarquee(box)
-      const ids = g.base.objects.filter(object => { const b = objectBounds(object); return b.x >= box.x && b.y >= box.y && b.x + b.width <= box.x + box.width && b.y + b.height <= box.y + box.height }).map(object => object.id)
+      const ids = visibleObjects(g.base).filter(object => { const b = objectBounds(object); return b.x >= box.x && b.y >= box.y && b.x + b.width <= box.x + box.width && b.y + b.height <= box.y + box.height }).map(object => object.id)
       setSelected(expandSelection(g.base.objects, [...new Set([...g.ids, ...ids])]))
       return
     }
@@ -600,7 +621,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       }
       const x = Math.min(g.start.x, g.start.x + dx), y = Math.min(g.start.y, g.start.y + dy)
       const object: DrawingObject = { ...g.object!, x, y, width: Math.abs(dx), height: Math.abs(dy), ...(g.object!.type === 'line' ? { points: [{ x: g.start.x - x, y: g.start.y - y }, { x: g.start.x + dx - x, y: g.start.y + dy - y }] } : {}) }
-      objects = [...g.base.objects, object]
+      preview(insert(g.base, object))
+      return
     } else if (g.mode === 'move') {
       let delta = { x: world.x - g.start.x, y: world.y - g.start.y }
       let moveGuides: SnapGuide[] = []
@@ -684,7 +706,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (cancelled) { preview(g.base); setMarquee(null) }
     else if (g.mode === 'freehand') {
       const object = finalizeFreehand(g.samples!.points, g.object)
-      commit({ ...g.base, objects: [...g.base.objects, object] })
+      commit(insert(g.base, object))
     }
     else if (['draw', 'move', 'resize', 'rotate', 'resize-canvas'].includes(g.mode)) {
       let next = docRef.current
@@ -736,11 +758,12 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (selected.length) patch({ strokeWidth })
   }
   function changeGeometry(field: 'x' | 'y' | 'width' | 'height' | 'rotation', value: number) {
+    // Several edits can arrive between renders, so geometry is read from the live document.
+    const objects = docRef.current.objects, bounds = selectionBounds(objects, selected)
     if (!bounds) return
-    const objects = docRef.current.objects
     if (field === 'x' || field === 'y') { const delta = value - bounds[field] - bounds[field === 'x' ? 'width' : 'height'] / 2; updateObjects(translateSelection(objects, selected, { x: field === 'x' ? delta : 0, y: field === 'y' ? delta : 0 })); return }
-    if (field === 'rotation') { updateObjects(rotateSelection(objects, selected, value - (selectedObjects.length === 1 ? selectedObjects[0].rotation : 0))); return }
-    if (selectedObjects.length === 1) {
+    if (field === 'rotation') { updateObjects(rotateSelection(objects, selected, value - (selected.length === 1 ? objects.find(object => object.id === selected[0])!.rotation : 0))); return }
+    if (selected.length === 1) {
       const object = objects.find(object => object.id === selected[0])!
       const next = resizeObject(object, field === 'width' ? value : object.width, field === 'height' ? value : object.height)
       updateObjects(objects.map(object => object.id === next.id ? next : object)); return
@@ -748,13 +771,17 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     const next = { ...bounds, [field]: value, x: bounds.x - (field === 'width' ? (value - bounds.width) / 2 : 0), y: bounds.y - (field === 'height' ? (value - bounds.height) / 2 : 0) }
     updateObjects(resizeSelection(objects, selected, bounds, next))
   }
-  function layer(action: LayerAction) { updateObjects(reorderObjects(docRef.current.objects, selected, action)) }
+  function layer(action: LayerAction) { updateObjects(arrangeLayers(reorderObjects(docRef.current.objects, selected, action), drawingLayers(docRef.current))) }
   function remove() { updateObjects(docRef.current.objects.filter(object => !selected.includes(object.id))); setSelected([]) }
   function group(ungroup = false) {
-    const id = drawingId()
-    updateObjects(docRef.current.objects.map(object => selected.includes(object.id) ? { ...object, groupId: ungroup ? undefined : id } : object))
+    const id = drawingId(), top = docRef.current.objects.filter(object => selected.includes(object.id)).at(-1)
+    if (!top) return
+    // A group moves as one block, so its members share the topmost member's layer.
+    updateObjects(arrangeLayers(docRef.current.objects.map(object => !selected.includes(object.id) ? object
+      : ungroup ? { ...object, groupId: undefined } : { ...object, groupId: id, layerId: objectLayerId(top) }), drawingLayers(docRef.current)))
   }
   function undo(redo = false) {
+    if (liveEditBase.current) return
     const cancelled = settleGesture(false)
     const h = penHistory.current
     if (tool === 'path' && (penRef.current || h.cursor < h.states.length - 1)) {
@@ -766,13 +793,14 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (!cancelled) preview(redo ? history.current.redo() : history.current.undo())
     setSelected([]); setContext(null)
   }
-  function duplicate(objects = selectedObjects, offset = { x: 20, y: 20 }) {
+  /** Without a layer, copies stay on the layer of their source. */
+  function duplicate(objects = selectedObjects, layerId?: string) {
     const groups = new Map<string, string>()
     const copies = objects.map(object => {
       if (object.groupId && !groups.has(object.groupId)) groups.set(object.groupId, drawingId())
-      return { ...object, id: drawingId(), x: object.x + offset.x, y: object.y + offset.y, groupId: object.groupId ? groups.get(object.groupId) : undefined }
+      return { ...object, id: drawingId(), x: object.x + 20, y: object.y + 20, groupId: object.groupId ? groups.get(object.groupId) : undefined }
     })
-    updateObjects([...docRef.current.objects, ...copies]); setSelected(copies.map(object => object.id)); setTool('select')
+    commit(addObjects(docRef.current, copies, layerId)); setSelected(copies.map(object => object.id)); setTool('select')
   }
   function copy(cut = false) {
     copiedObjects = selectedObjects
@@ -786,7 +814,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       if (parsed.type !== DRAWING_MIME) return false
       const drawing = normalizeDocument(parsed.document)
       if (!drawing?.objects.length) return false
-      duplicate(drawing.objects); return true
+      duplicate(drawing.objects, activeLayerId()); return true
     } catch { return false }
   }
   async function paste() {
@@ -800,7 +828,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
         }
       } else if (navigator.clipboard?.readText && pasteString(await navigator.clipboard.readText())) return
     } catch { /* The in-app clipboard remains available when OS clipboard access is unavailable. */ }
-    if (copiedObjects.length) duplicate(copiedObjects)
+    if (copiedObjects.length) duplicate(copiedObjects, activeLayerId())
   }
   async function insertImages(files: File[], at?: Point) {
     if (busy) return
@@ -820,7 +848,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
         const point = snapped({ x: center.x - width / 2 + inserted.length * 20, y: center.y - height / 2 + inserted.length * 20 })
         inserted.push(createObject('image', { ...point, width, height, src, fill: 'none', stroke: 'none' }))
       }
-      if (inserted.length) { updateObjects([...docRef.current.objects, ...inserted]); setSelected(inserted.map(object => object.id)); setTool('select') }
+      if (inserted.length) { commit(insert(docRef.current, ...inserted)); setSelected(inserted.map(object => object.id)); setTool('select') }
     } catch (err) { setError(uiText('이미지를 추가하지 못했습니다.') + ' ' + (err instanceof Error ? err.message : '')) }
   }
 
@@ -845,7 +873,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   useEffect(() => {
     if (!embedded || !imageLoaded) return
     let timer = window.setTimeout(function emit() {
-      if (gesture.current) timer = window.setTimeout(emit, 300)
+      if (gesture.current || liveEditBase.current) timer = window.setTimeout(emit, 300)
       else void flush(false)
     }, 300)
     return () => window.clearTimeout(timer)
@@ -922,7 +950,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       if (key === 'v') return
       if (!['a', 'c', 'x', 'd', 'z', 'y', 'g', '[', ']', 's', '0'].includes(key)) return
       event.preventDefault()
-      if (key === 'a') setSelected(doc.objects.map(object => object.id))
+      if (key === 'a') setSelected(shownObjects.map(object => object.id))
       if (key === 'c' || key === 'x') copy(key === 'x')
       if (key === 'd') duplicate()
       if (key === 'z' || key === 'y') undo(key === 'y' || event.shiftKey)
@@ -1004,6 +1032,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       <button ref={zoomButtonRef} type="button" className="drawing-zoom" aria-label={uiText('확대 비율 초기화')} onClick={() => zoomAt(1)}>{Math.round(view.zoom * 100)}%</button>
       {iconButton(uiText('확대'), <Plus />, () => zoomAt(viewRef.current.zoom * 1.2), { shortcut: '+' })}
       {iconButton(uiText('단축키'), <HelpCircle />, () => setPanel(panel === 'shortcuts' ? null : 'shortcuts'), { shortcut: '?' })}
+      {iconButton(uiText('레이어'), <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round"><path d="M12 4L20 8.5L12 13L4 8.5Z" /><path d="M4 12.25L12 16.75L20 12.25" /><path d="M4 16L12 20.5L20 16" /></svg>, () => setLayersOpen(!layersOpen), { active: layersOpen })}
     </div>
   </>
   const toolbar = <div className="drawing-toolbar" role="toolbar" aria-label={uiText('그리기 도구')} inert={busy || imageLoading || !imageLoaded}>
@@ -1023,13 +1052,13 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       : <><span className="drawing-toolbar-separator" />{paintControls}</>}
   </div>
   const Layer = embedded ? 'div' : HoverTipLayer
-  const editor = <Layer className={embedded ? 'drawing-editor drawing-embedded' : 'drawing-editor'}>
+  const editor = <LiveEditContext value={liveEdit}><Layer className={embedded ? 'drawing-editor drawing-embedded' : 'drawing-editor'}>
       <div className="drawing-editor-content" onKeyDown={keyboard} onPaste={event => {
         if (editable(event.target) || busy) return
         const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'))
         if (files.length) { event.preventDefault(); void insertImages(files) }
         else if (pasteString(event.clipboardData.getData('text/plain'))) event.preventDefault()
-        else if (copiedObjects.length && !event.clipboardData.getData('text/plain')) { event.preventDefault(); duplicate(copiedObjects) }
+        else if (copiedObjects.length && !event.clipboardData.getData('text/plain')) { event.preventDefault(); duplicate(copiedObjects, activeLayerId()) }
       }}>
         {!embedded && <header className="drawing-header">
           <div className="drawing-heading"><DesignNib aria-hidden="true" /><h2 id={titleId}>{uiText('그림판')}</h2></div>
@@ -1071,7 +1100,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             {canvasRect && <defs><clipPath id={clipId}><rect x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} /></clipPath></defs>}
             <g ref={objectsGroupRef} transform={worldTransform} clipPath={canvasRect ? `url(#${clipId})` : undefined}>
               <g opacity={previewReady ? 0 : 1}>
-                <DrawingObjectsLayer objects={doc.objects} />
+                <DrawingObjectsLayer objects={shownObjects} />
               </g>
               {canvasRect && previewUrl && <image key={previewUrl} data-compressed-preview
                 {...canvasRect} href={previewUrl} preserveAspectRatio="none" pointerEvents="none"
@@ -1082,6 +1111,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             </g>
             <g ref={overlayGroupRef} transform={worldTransform}>
               {canvasRect && <>
+                <path className="drawing-canvas-outside" fillRule="evenodd" pointerEvents="none" d={`M${canvasRect.x - OUTSIDE_MARGIN} ${canvasRect.y - OUTSIDE_MARGIN}h${canvasRect.width + 2 * OUTSIDE_MARGIN}v${canvasRect.height + 2 * OUTSIDE_MARGIN}h${-canvasRect.width - 2 * OUTSIDE_MARGIN}ZM${canvasRect.x} ${canvasRect.y}h${canvasRect.width}v${canvasRect.height}h${-canvasRect.width}Z`} />
                 <rect data-canvas-bounds x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} fill="transparent" stroke="none" pointerEvents="none" />
                 <rect className="drawing-canvas-frame" data-active={canvasResizing ? 'true' : undefined} x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} fill="none" strokeWidth={(canvasResizing ? 1.5 : 1) / view.zoom} pointerEvents="none" />
                 {canResizeCanvas && <g className="drawing-canvas-handles">
@@ -1173,6 +1203,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             </>}
           </div>}
           {!embedded && viewControls}
+          {layersOpen && <DrawingLayers document={doc} activeId={activeLayerId()} selected={selected} onActivate={setActiveLayer} onEdit={editLayers} onClose={() => setLayersOpen(false)} />}
           {panel && panel !== 'tool' && <DrawingPanel onClose={() => setPanel(null)} type={panel}>
             <div className="drawing-panel-heading"><strong>{uiText(panel === 'grid' ? '스냅 설정' : panel === 'history' ? '그림 기록' : '단축키')}</strong><button type="button" className="drawing-icon" aria-label={uiText('닫기')} onClick={() => setPanel(null)}><Xmark /></button></div>
             {panel === 'grid' && <div className="drawing-grid-settings">
@@ -1184,7 +1215,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             </div>}
             {panel === 'history' && <div className="drawing-history-list">{recordsLoading ? <p role="status">{uiText('불러오는 중…')}</p> : records.length ? records.map(record => <button key={record.id} type="button" onClick={() => void reopen(record)} disabled={busy}><span>{record.name}</span><time>{new Date(record.createdAt).toLocaleString()}</time></button>) : <p>{uiText('저장한 그림이 없습니다.')}</p>}</div>}
             {panel === 'shortcuts' && <dl className="drawing-shortcuts">{[
-              [uiText('선택 / 이동'), 'V / H · Space'], [uiText('직사각형 / 타원 / 직선'), 'R / O / L'], [uiText('펜'), 'B'], [uiText('텍스트 / 곡선 펜'), 'T / P'], [uiText('곡선 점 / 방향 조절'), uiText('클릭 / 드래그')], [uiText('곡선 완성'), 'Enter · ' + uiText('더블 클릭')], [uiText('다중 선택'), 'Shift + ' + uiText('클릭')], [uiText('비율 유지 / 15° 회전'), 'Shift + ' + uiText('드래그')], [uiText('스냅 일시 해제'), 'Alt'], [uiText('복사 / 잘라내기 / 붙여넣기'), '⌘/Ctrl C / X / V'], [uiText('복제 / 삭제'), '⌘/Ctrl D · Delete'], [uiText('그룹 / 그룹 해제'), '⌘/Ctrl G / ⇧ G'], [uiText('뒤로 / 앞으로'), '⌘/Ctrl [ / ]'], [uiText('맨 뒤로 / 맨 앞으로'), '⌘/Ctrl ⇧ [ / ]'], [uiText('실행 취소 / 다시 실행'), '⌘/Ctrl Z / ⇧ Z'], [uiText('채우기 / 선 팔레트'), 'F / X'], [uiText('색상 / 투명 / 사용자 색상'), '1–8 / 0 / 9'], [uiText('격자 표시 / 스냅'), "' / ⇧ '"], [uiText('원점 / 모두 보기 / 선택 보기'), '0 / 1 / 2'], [uiText('확대 / 축소'), '⌘/Ctrl + ' + uiText('휠') + ' · + / −'], [uiText('이동'), uiText('휠') + ' · Space + ' + uiText('드래그')], [uiText('저장'), '⌘/Ctrl S'],
+              [uiText('선택 / 이동'), 'V / H · Space'], [uiText('직사각형 / 타원 / 직선'), 'R / O / L'], [uiText('펜'), 'B'], [uiText('텍스트 / 곡선 펜'), 'T / P'], [uiText('곡선 점 / 방향 조절'), uiText('클릭 / 드래그')], [uiText('곡선 완성'), 'Enter · ' + uiText('더블 클릭')], [uiText('다중 선택'), 'Shift + ' + uiText('클릭')], [uiText('비율 유지 / 15° 회전'), 'Shift + ' + uiText('드래그')], [uiText('스냅 일시 해제'), 'Alt'], [uiText('복사 / 잘라내기 / 붙여넣기'), '⌘/Ctrl C / X / V'], [uiText('복제 / 삭제'), '⌘/Ctrl D · Delete'], [uiText('그룹 / 그룹 해제'), '⌘/Ctrl G / ⇧ G'], [uiText('뒤로 / 앞으로'), '⌘/Ctrl [ / ]'], [uiText('맨 뒤로 / 맨 앞으로'), '⌘/Ctrl ⇧ [ / ]'], [uiText('실행 취소 / 다시 실행'), '⌘/Ctrl Z / ⇧ Z'], [uiText('채우기 / 선 팔레트'), 'F / X'], [uiText('색상 / 투명 / 사용자 색상'), '1–8 / 0 / 9'], [uiText('격자 표시 / 스냅'), "' / ⇧ '"], [uiText('원점 / 모두 보기 / 선택 보기'), '0 / 1 / 2'], [uiText('확대 / 축소'), '⌘/Ctrl + ' + uiText('휠') + ' · + / −'], [uiText('이동'), uiText('휠') + ' · Space + ' + uiText('드래그')], [uiText('숫자 조절 / 10배'), uiText('드래그') + ' / Shift + ' + uiText('드래그')], [uiText('저장'), '⌘/Ctrl S'],
             ].map(([label, shortcut]) => <div key={label}><dt>{label}</dt><dd>{shortcut}</dd></div>)}</dl>}
           </DrawingPanel>}
           {pen && <button type="button" className="drawing-pen-done" onClick={() => finishPen()}>{uiText('곡선 완성')}</button>}
@@ -1208,13 +1239,11 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
           <ActionMenuItem icon={<Trash />} danger disabled={!selected.length} hint="Delete" onClick={remove}>{uiText('삭제')}</ActionMenuItem>
         </ActionMenu>}
       </div>
-  </Layer>
+  </Layer></LiveEditContext>
   if (embedded) return editor
   return <DialogFrame labelledBy={titleId} onClose={requestClose} busy={busy} className="drawing-dialog">
     {editor}
-    {confirmClose && <DialogFrame labelledBy={`${titleId}-discard`} onClose={() => setConfirmClose(false)} className="max-w-sm">
-      <div className="drawing-discard"><h3 id={`${titleId}-discard`}>{uiText('저장하지 않은 그림을 닫을까요?')}</h3><div><button type="button" onClick={() => setConfirmClose(false)}>{uiText('계속 편집')}</button><button type="button" onClick={onClose}>{uiText('닫기')}</button></div></div>
-    </DialogFrame>}
+    {confirmClose && <ConfirmDialog danger message={uiText('저장하지 않은 그림을 닫을까요?')} cancelLabel={uiText('계속 편집')} confirmLabel={uiText('닫기')} onCancel={() => setConfirmClose(false)} onConfirm={onClose} />}
   </DialogFrame>
 }
 
