@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Search, Xmark } from 'iconoir-react'
+import { Search, Trash, Xmark } from 'iconoir-react'
+import { ActionMenu, ActionMenuItem, useDialog } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useWorkspaceApi } from '../api/workspace-api-context'
+import { useLongPress } from '../hooks/useLongPress'
 import { useI18n } from '../i18n'
 import { MAX_HISTORY_QUERY_LENGTH } from '../../shared/agent-session-search'
 import type { SessionInfo } from '../utils/agentFold'
@@ -47,10 +49,29 @@ export function useAgentHistorySearch(cwd: string | null) {
 
   useEffect(() => () => { request.current += 1 }, [cwd])
 
+  const deleteSession = useCallback(async (session: SessionInfo) => {
+    const params = new URLSearchParams()
+    if (cwd) params.set('cwd', cwd)
+    if (session.runtime) params.set('runtime', session.runtime)
+    const query = params.toString()
+    const response = await api.fetch(`/api/agent/history/${encodeURIComponent(session.sessionId)}${query ? `?${query}` : ''}`, {
+      method: 'DELETE',
+    })
+    if (!response.ok) throw new Error(response.statusText || 'delete failed')
+    setResult((previous) => {
+      if (previous.cwd !== cwd || !previous.sessions) return previous
+      return {
+        ...previous,
+        sessions: previous.sessions.filter((item) => !(item.sessionId === session.sessionId && (item.runtime ?? null) === (session.runtime ?? null))),
+      }
+    })
+  }, [api, cwd])
+
   return {
     sessions: result.cwd === cwd ? result.sessions : null,
     searchError: result.cwd === cwd ? result.error : null,
     search,
+    deleteSession,
   }
 }
 
@@ -161,12 +182,97 @@ export function AgentHistorySearchForm({
   )
 }
 
+function AgentHistoryRow({
+  session,
+  taken,
+  disabled,
+  attachmentLabels,
+  itemClassName,
+  onPick,
+  onMenu,
+}: {
+  session: SessionInfo
+  taken: boolean
+  disabled: boolean
+  attachmentLabels: { image: string; video: string; audio: string; file: string; document: string }
+  itemClassName: string
+  onPick: (session: SessionInfo) => void
+  onMenu?: (session: SessionInfo, x: number, y: number, trigger: HTMLElement | null) => void
+}) {
+  const pointer = useRef({ x: 0, y: 0 })
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const canOpenMenu = !!onMenu && !disabled
+  const touch = useLongPress(() => {
+    if (canOpenMenu) onMenu(session, pointer.current.x, pointer.current.y, buttonRef.current)
+  })
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={() => {
+        if (touch.consumeClick()) return
+        onPick(session)
+      }}
+      onPointerDown={(event) => {
+        pointer.current = { x: event.clientX, y: event.clientY }
+        if (canOpenMenu && event.pointerType === 'touch') {
+          touch.pressProps.onPointerDown()
+        }
+      }}
+      onPointerMove={(event) => {
+        if (Math.hypot(event.clientX - pointer.current.x, event.clientY - pointer.current.y) > 10) {
+          touch.pressProps.onPointerCancel()
+        }
+      }}
+      onPointerUp={touch.pressProps.onPointerUp}
+      onPointerLeave={touch.pressProps.onPointerLeave}
+      onPointerCancel={touch.pressProps.onPointerCancel}
+      onContextMenu={(event) => {
+        if (!canOpenMenu) return
+        event.preventDefault()
+        event.stopPropagation()
+        const bounds = event.currentTarget.getBoundingClientRect()
+        pointer.current = {
+          x: event.clientX || bounds.left + 16,
+          y: event.clientY || bounds.top + bounds.height / 2,
+        }
+        event.currentTarget.focus({ preventScroll: true })
+        touch.pressProps.onContextMenu(event)
+      }}
+      onKeyDown={(event) => {
+        if (!canOpenMenu) return
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+          event.preventDefault()
+          event.stopPropagation()
+          const bounds = event.currentTarget.getBoundingClientRect()
+          onMenu(session, bounds.left + 16, bounds.bottom, event.currentTarget)
+        }
+      }}
+      disabled={disabled}
+      className={`flex w-full flex-col items-start gap-0.5 text-left disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${onMenu ? 'select-none [-webkit-touch-callout:none]' : ''} ${itemClassName}`}
+    >
+      <span className="flex w-full min-w-0 items-center gap-1.5">
+        {session.runtime && (() => {
+          const owner = runtimeOf(session.runtime)
+          return <span className="shrink-0 text-ink-secondary" title={owner.label} aria-label={owner.label}><owner.Glyph /></span>
+        })()}
+        <span className="min-w-0 flex-1 truncate text-ink">{historyDisplayTitle(session.title || session.sessionId.slice(0, 8), attachmentLabels)}</span>
+      </span>
+      {session.snippet && <span className="line-clamp-2 w-full break-words text-ink-secondary">{historyDisplayText(session.snippet, attachmentLabels)}</span>}
+      <span className="text-ink-muted">
+        {taken ? uiText('이미 열려 있음') : formatTime(session.updatedAt ?? null)}
+      </span>
+    </button>
+  )
+}
+
 export function AgentHistoryRows({
   sessions,
   takenIds,
   loadingClaims,
   queryChanged,
   onPick,
+  onDelete,
   itemClassName = 'px-2.5 py-1.5 hover:bg-surface-hover',
 }: {
   sessions: SessionInfo[]
@@ -174,9 +280,14 @@ export function AgentHistoryRows({
   loadingClaims: boolean
   queryChanged: boolean
   onPick: (session: SessionInfo) => void
+  onDelete?: (session: SessionInfo) => Promise<void> | void
   itemClassName?: string
 }) {
   useUiLocale()
+  const { t } = useI18n()
+  const dialogs = useDialog()
+  const [menu, setMenu] = useState<{ session: SessionInfo; x: number; y: number; trigger: HTMLElement | null } | null>(null)
+  const [deleteError, setDeleteError] = useState(false)
   const attachmentLabels = {
     image: uiText('(사진)'),
     video: uiText('(비디오)'),
@@ -184,32 +295,68 @@ export function AgentHistoryRows({
     file: uiText('(파일)'),
     document: uiText('(문서)'),
   }
+  const handleDelete = async (session: SessionInfo) => {
+    if (!onDelete) return
+    setDeleteError(false)
+    const title = historyDisplayTitle(session.title || session.sessionId.slice(0, 8), attachmentLabels)
+    const confirmed = await dialogs.confirm({
+      message: uiText('이 대화 기록을 삭제할까요?'),
+      detail: `${title}\n${uiText('Mew의 대화 목록과 저장된 기록에서 삭제됩니다.')}`,
+      danger: true,
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+    })
+    if (!confirmed) return
+    try {
+      await onDelete(session)
+    } catch {
+      setDeleteError(true)
+    }
+  }
   return (
     <>
+      {deleteError && (
+        <div role="alert" className="px-2.5 py-1.5 text-danger">
+          {uiText('대화 기록을 삭제하지 못했습니다.')}
+        </div>
+      )}
       {sessions.map((session) => {
         const taken = takenIds.includes(session.sessionId)
         return (
-          <button
-            key={session.sessionId}
-            type="button"
-            onClick={() => onPick(session)}
+          <AgentHistoryRow
+            key={`${session.runtime ?? ''}:${session.sessionId}`}
+            session={session}
+            taken={taken}
             disabled={taken || loadingClaims || queryChanged}
-            className={`flex w-full flex-col items-start gap-0.5 text-left disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${itemClassName}`}
-          >
-            <span className="flex w-full min-w-0 items-center gap-1.5">
-              {session.runtime && (() => {
-                const owner = runtimeOf(session.runtime)
-                return <span className="shrink-0 text-ink-secondary" title={owner.label} aria-label={owner.label}><owner.Glyph /></span>
-              })()}
-              <span className="min-w-0 flex-1 truncate text-ink">{historyDisplayTitle(session.title || session.sessionId.slice(0, 8), attachmentLabels)}</span>
-            </span>
-            {session.snippet && <span className="line-clamp-2 w-full break-words text-ink-secondary">{historyDisplayText(session.snippet, attachmentLabels)}</span>}
-            <span className="text-ink-muted">
-              {taken ? uiText('이미 열려 있음') : formatTime(session.updatedAt ?? null)}
-            </span>
-          </button>
+            attachmentLabels={attachmentLabels}
+            itemClassName={itemClassName}
+            onPick={onPick}
+            onMenu={onDelete ? (target, x, y, trigger) => setMenu({ session: target, x, y, trigger }) : undefined}
+          />
         )
       })}
+      {menu && (
+        <ActionMenu
+          x={menu.x}
+          y={menu.y}
+          trigger={menu.trigger}
+          label={uiText('대화 기록 메뉴')}
+          onClose={() => setMenu(null)}
+        >
+          <ActionMenuItem
+            danger
+            icon={<Trash width={15} height={15} aria-hidden="true" />}
+            onClick={() => {
+              const target = menu.session
+              setMenu(null)
+              void handleDelete(target)
+            }}
+          >
+            {t('common.delete')}
+          </ActionMenuItem>
+        </ActionMenu>
+      )}
+      {dialogs.dialog}
     </>
   )
 }
@@ -232,7 +379,7 @@ export function AgentEmptyHistory({
   useUiLocale()
   const { t } = useI18n()
   const inputId = useId()
-  const { sessions, searchError, search } = useAgentHistorySearch(cwd)
+  const { sessions, searchError, search, deleteSession } = useAgentHistorySearch(cwd)
   const [loadingClaims, setLoadingClaims] = useState(false)
   const {
     searchInput,
@@ -304,6 +451,7 @@ export function AgentEmptyHistory({
               loadingClaims={loadingClaims}
               queryChanged={queryChanged}
               onPick={onPick}
+              onDelete={deleteSession}
               itemClassName="px-2.5 py-2 enabled:cursor-pointer"
             />
           </div>

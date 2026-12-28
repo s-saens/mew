@@ -761,6 +761,7 @@ function SessionPicker({
   searchError: string | null
   /** 다른 탭이 이미 열어 둔 세션 — 같은 세션을 두 프로세스가 붙들면 전사가 엉킨다 */
   takenIds: string[]
+  onDelete,
   loadingClaims: boolean
   /** 드롭다운을 열었다 — 여기서 목록을 받아 온다 */
   onOpen: (query: string) => void | Promise<void>
@@ -774,6 +775,7 @@ function SessionPicker({
   const {
     searchInput,
     setSearchInput,
+  onDelete?: (session: SessionInfo) => Promise<void> | void
     setComposing,
     query,
     queryChanged,
@@ -826,8 +828,8 @@ function SessionPicker({
   useEffect(() => {
     if (!open) return
     function onDown(e: PointerEvent) {
-      // Portal dialogs belong to the dropdown; interacting with them must not unmount it.
-      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
+      // Portal menus and dialogs belong to the dropdown; interacting with them must not unmount it.
+      if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) return
       if (!ref.current?.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', onDown, true)
@@ -897,6 +899,7 @@ function SessionPicker({
           <div
             data-agent-history-resize="right"
             aria-hidden="true"
+                onDelete={onDelete}
             onPointerDown={(event) => startResize('right', event)}
             className="absolute bottom-2 right-0 top-0 z-10 w-1.5 cursor-ew-resize touch-none"
           />
@@ -1324,7 +1327,7 @@ function NewAgentToolbar({ cwd, workspacePath, projectName, onOpenGuidanceFile, 
   onClose?: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const { sessions, searchError, search } = useAgentHistorySearch(cwd)
+  const { sessions, searchError, search, deleteSession } = useAgentHistorySearch(cwd)
   const [loadingClaims, setLoadingClaims] = useState(false)
   useUiLocale()
   return <div data-agent-new-toolbar data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
@@ -1332,7 +1335,7 @@ function NewAgentToolbar({ cwd, workspacePath, projectName, onOpenGuidanceFile, 
       {onClose && projectName && <span data-agent-new-project className="min-w-0 truncate text-xs font-medium text-ink">{projectName}</span>}
       {/* The docked popup keeps only the close button (plus target project name for non-active projects); embedded panels keep history and toolbar tools. */}
       {!onClose && <SessionPicker open={open} onOpenChange={setOpen} sessions={sessions} searching={sessions === null}
-        searchError={searchError} takenIds={takenIds} loadingClaims={loadingClaims} onSearch={search} onPick={onResume}
+        searchError={searchError} takenIds={takenIds} loadingClaims={loadingClaims} onSearch={search} onPick={onResume} onDelete={deleteSession}
         onOpen={async query => {
           setLoadingClaims(true)
           void search(query)

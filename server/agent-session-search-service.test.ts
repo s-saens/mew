@@ -18,7 +18,7 @@ process.env.CLAUDE_CONFIG_DIR = path.join(temporary, 'claude')
 process.env.MEW_AGENT_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
 delete process.env.MEW_AGENT_ACCOUNT
 const { searchSessionHistory, searchLocalSessionHistory, closeSessionSearchWorker, sessionSearchWorkerRunning } = await import('./agent-session-search-service.ts')
-const { writeAgentTranscript, closeTranscriptDatabase, transcriptKey } = await import('./agentTranscript.ts')
+const { writeAgentTranscript, deleteAgentHistorySession, readAgentTranscript, closeTranscriptDatabase, transcriptKey } = await import('./agentTranscript.ts')
 const { carryTranscript } = await import('./agentRuntimeCarry.ts')
 const { runWithAgentAccount } = await import('./agent-account-settings.ts')
 const { writeAgentSetting } = await import('./agentSettings.ts')
@@ -307,6 +307,32 @@ test('superseded sessions are excluded from Mew transcripts, external runtime fi
     { sessionId: 'superseded-codex', cwd, title: 'supersededneedle 어댑터', updatedAt: '2026-12-27T00:00:00Z' },
   ])
   assert.deepEqual(searched.sessions.map(session => [session.sessionId, session.runtime]), [['latest-claude', 'claude']])
+})
+
+test('deleted history sessions are removed from Mew transcripts and hidden from provider lists per runtime', async () => {
+  const cwd = project('delete-history')
+  transcript('codex', cwd, 'shared-id', 'deletedneedle codex')
+  transcript('claude', cwd, 'shared-id', 'deletedneedle claude')
+  await raw(codex, cwd, 'shared-id', 'deletedneedle codex raw')
+  assert.equal(deleteAgentHistorySession('codex', cwd, 'shared-id'), true)
+  assert.equal(readAgentTranscript('codex', cwd, 'shared-id'), null)
+  assert.ok(readAgentTranscript('claude', cwd, 'shared-id'))
+  const local = await searchLocalSessionHistory('codex', cwd, '')
+  assert.deepEqual(local.sessions.map(session => [session.sessionId, session.runtime]), [['shared-id', 'claude']])
+  const merged = await searchSessionHistory('codex', cwd, 'deletedneedle', async () => [
+    { sessionId: 'shared-id', cwd, title: 'provider copy', updatedAt: '2026-12-28T00:00:00Z' },
+    { sessionId: 'keep-me', cwd, title: 'deletedneedle keep', updatedAt: '2026-12-28T00:00:00Z' },
+  ])
+  assert.deepEqual(
+    merged.sessions.map(session => [session.sessionId, session.runtime]).sort(),
+    [['keep-me', 'codex'], ['shared-id', 'claude']],
+  )
+  // Deleting a provider-only session without a Mew transcript also hides it.
+  assert.equal(deleteAgentHistorySession('codex', cwd, 'keep-me'), true)
+  const afterProviderDelete = await searchSessionHistory('codex', cwd, '', async () => [
+    { sessionId: 'keep-me', cwd, title: 'still returned by provider', updatedAt: '2026-12-28T00:00:00Z' },
+  ])
+  assert.deepEqual(afterProviderDelete.sessions.map(session => [session.sessionId, session.runtime]), [['shared-id', 'claude']])
 })
 
 test.after(async () => {

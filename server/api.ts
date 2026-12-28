@@ -118,6 +118,7 @@ import { createSkillLibraryRouter } from './skill-library-routes.ts'
 import { createSharedMcpRouter } from './shared-mcp-routes.ts'
 import { createMcpManagementRouter } from './mcp-management-routes.ts'
 import { createAgentDrawingsRouter } from './agent-drawings.ts'
+import { createAgentAttachmentsRouter } from './agent-attachments-routes.ts'
 import { readCrontab } from './crontab.ts'
 import { agentCommand, jobCwd, jobSessionName, jobViews, migrateScheduledTerminals, otherLines, readJobs, readScheduleOutput, saveSchedules, ScheduleError } from './schedules.ts'
 import { AgentChoiceError } from './agentChoice.ts'
@@ -125,6 +126,8 @@ import { readTaskBindings, writeTaskBindings } from './agent-task-bindings.ts'
 import { GitAiCommitStore } from './git-ai-commit.ts'
 import { createGitAiCommitRouter } from './git-ai-commit-routes.ts'
 import { searchLocalSessionHistory } from './agent-session-search-service.ts'
+import { deleteAgentHistorySession } from './agentTranscript.ts'
+import { isAcpRuntime } from './agentRuntimes.ts'
 import { MAX_HISTORY_QUERY_LENGTH } from '../shared/agent-session-search.ts'
 import { DEFAULT_RUNTIME, acpRuntimeList, acpSurfaceRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
 import { createAgentAuthRouter } from './agent-auth-routes.ts'
@@ -440,6 +443,7 @@ export function createApiApp() {
   app.use('/remote-ui', createRemoteUiRouter())
   app.use('/port-preview', createPortPreviewRoutes())
   app.use('/mewpet/skins', createMewpetSkinsRouter())
+  app.use('/agent/attachments', createAgentAttachmentsRouter())
   app.use((req, res, next) => {
     try { runRequestWorkspace(req, authOf(req), next) }
     catch (error) {
@@ -2601,6 +2605,28 @@ export function createApiApp() {
       const cwd = resolveAgentCwd(String(req.body?.cwd ?? ''), workspacePaths.root)
       const query = String(req.body?.query ?? '').trim().slice(0, MAX_HISTORY_QUERY_LENGTH)
       res.json(await searchLocalSessionHistory(DEFAULT_RUNTIME, cwd, query))
+    } catch (err) {
+      handleError(res, err)
+    }
+  })
+
+  app.delete('/agent/history/:sessionId', requireFeature('agent'), (req, res) => {
+    try {
+      const sessionId = String(req.params.sessionId ?? '')
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(sessionId)) {
+        return res.status(400).json({ error: '잘못된 세션 ID입니다.' })
+      }
+      const cwd = resolveAgentCwd(String(req.query.cwd ?? req.body?.cwd ?? ''), workspacePaths.root)
+      const runtime = typeof req.query.runtime === 'string' && req.query.runtime
+        ? req.query.runtime
+        : typeof req.body?.runtime === 'string' && req.body.runtime
+          ? req.body.runtime
+          : DEFAULT_RUNTIME
+      if (!isAcpRuntime(runtime)) {
+        return res.status(400).json({ error: '지원하지 않는 런타임입니다.' })
+      }
+      deleteAgentHistorySession(runtime, cwd, sessionId)
+      res.json({ ok: true })
     } catch (err) {
       handleError(res, err)
     }

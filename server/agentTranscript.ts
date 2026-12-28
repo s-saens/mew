@@ -13,7 +13,7 @@ import { isHarnessNotice } from './agentSessionList.ts'
 import { mergeSessionSearchResults, type SessionSearchResult } from '../shared/agent-session-search.ts'
 import {
   initializeAgentSessionSearch, queryAgentSessionSearch, readAgentSessionSearchState,
-  updateAgentSessionSearch, type SessionSearchSource, type SessionSearchText,
+  removeAgentSessionSearch, updateAgentSessionSearch, type SessionSearchSource, type SessionSearchText,
 } from './agent-transcript-search.ts'
 
 const TRANSCRIPT_DIR = path.join(DATA_DIR, 'agent-transcripts')
@@ -48,6 +48,9 @@ function db(): DatabaseSync {
       CREATE INDEX IF NOT EXISTS session_continuations_source ON session_continuations(source_key);
       CREATE INDEX IF NOT EXISTS session_continuations_target ON session_continuations(target_key);
       CREATE TABLE IF NOT EXISTS session_continuation_migrations (name TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS deleted_sessions (
+        key TEXT PRIMARY KEY, runtime TEXT NOT NULL, cwd TEXT NOT NULL, session_id TEXT NOT NULL, deleted_at INTEGER NOT NULL
+      );
       PRAGMA user_version=1;`)
     initializeAgentSessionSearch(opened)
     backfillLegacyContinuations(opened)
@@ -192,6 +195,7 @@ export function writeAgentTranscript(
       if (continuedFromKey && continuedFromKey !== key) {
         prepare(store, 'INSERT OR IGNORE INTO session_continuations(source_key,target_key) VALUES(?,?)').run(continuedFromKey, key)
       }
+      prepare(store, 'DELETE FROM deleted_sessions WHERE key=?').run(key)
       const indexed = readAgentSessionSearchState(store, key)
       const searchStart = indexed?.revision === revision && indexed.count <= events.length ? indexed.count : 0
       updateAgentSessionSearch(store, { key, runtime, cwd, sessionId, revision, count: events.length, updatedAt },
@@ -295,9 +299,60 @@ export function supersededAgentSessionIds(runtime: string, cwd: string): Set<str
   return ids
 }
 
+/** Session keys deleted by the user from Mew history for a given project. */
+export function deletedAgentSessionKeys(cwd: string): Set<string> {
+  const store = db()
+  const normalizedCwd = cwd.toLocaleLowerCase()
+  const rows = prepare(store, 'SELECT runtime, session_id, cwd FROM deleted_sessions').all() as Array<{
+    runtime: string; session_id: string; cwd: string
+  }>
+  const keys = new Set<string>()
+  for (const row of rows) {
+    if (row.cwd.toLocaleLowerCase() === normalizedCwd) keys.add(JSON.stringify([row.runtime, row.session_id]))
+  }
+  return keys
+}
+
+/** Delete a session's Mew transcript and search index, and hide it from provider history lists. */
+export function deleteAgentHistorySession(runtime: string, cwd: string, sessionId: string): boolean {
+  if (!sessionId) return false
+  const store = db()
+  const key = transcriptKey(runtime, cwd, sessionId)
+  const normalizedCwd = cwd.toLocaleLowerCase()
+  store.exec('BEGIN IMMEDIATE')
+  try {
+    const matching = prepare(store, 'SELECT key, runtime, cwd, session_id FROM sessions WHERE runtime=? AND session_id=?').all(runtime, sessionId) as Array<{
+      key: string; runtime: string; cwd: string; session_id: string
+    }>
+    const keys = new Set<string>([key])
+    for (const row of matching) {
+      if (row.cwd.toLocaleLowerCase() === normalizedCwd) keys.add(row.key)
+    }
+    for (const targetKey of keys) {
+      prepare(store, 'DELETE FROM events WHERE session_key=?').run(targetKey)
+      removeAgentSessionSearch(store, targetKey)
+      prepare(store, 'DELETE FROM session_continuations WHERE source_key=? OR target_key=?').run(targetKey, targetKey)
+      prepare(store, 'DELETE FROM sessions WHERE key=?').run(targetKey)
+      prepare(store, 'INSERT OR REPLACE INTO deleted_sessions(key, runtime, cwd, session_id, deleted_at) VALUES(?,?,?,?,?)')
+        .run(targetKey, runtime, cwd, sessionId, Date.now())
+    }
+    store.exec('COMMIT')
+    for (const targetKey of keys) {
+      try { fs.unlinkSync(path.join(TRANSCRIPT_DIR, `${targetKey}.json`)) } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('[mew:agent] 이전 전사 파일 삭제 실패:', error)
+      }
+    }
+    return true
+  } catch (error) {
+    store.exec('ROLLBACK')
+    throw error
+  }
+}
+
 /** Mew transcripts from every runtime in the project; each result names the runtime that owns it. */
 export function searchAgentTranscripts(cwd: string, query: string): SessionSearchResult[] {
   const store = db()
+  const deleted = deletedAgentSessionKeys(cwd)
   if (!query.trim()) {
     const rows = prepare(store, `SELECT s.runtime,s.session_id,s.cwd,s.updated_at,h.title
       FROM sessions s LEFT JOIN history_search_sessions h ON h.key=s.key
@@ -314,6 +369,7 @@ export function searchAgentTranscripts(cwd: string, query: string): SessionSearc
     const recent: SessionSearchResult[] = []
     for (const row of rows) {
       if (String(row.cwd).toLocaleLowerCase() !== cwd.toLocaleLowerCase()) continue
+      if (deleted.has(JSON.stringify([String(row.runtime), String(row.session_id)]))) continue
       recent.push({ sessionId: String(row.session_id), cwd, runtime: String(row.runtime),
         title: typeof row.title === 'string' ? row.title : null,
         updatedAt: new Date(Number(row.updated_at)).toISOString() })
@@ -324,7 +380,9 @@ export function searchAgentTranscripts(cwd: string, query: string): SessionSearc
   const runtimes = prepare(store, 'SELECT DISTINCT runtime FROM sessions').all().map(row => String(row.runtime))
   return mergeSessionSearchResults(runtimes.flatMap(runtime => {
     backfillTranscriptSearch(store, runtime, cwd)
-    return queryAgentSessionSearch(store, runtime, cwd, query, true).map(result => ({ ...result, runtime }))
+    return queryAgentSessionSearch(store, runtime, cwd, query, true)
+      .filter(result => !deleted.has(JSON.stringify([runtime, result.sessionId])))
+      .map(result => ({ ...result, runtime }))
   }), query)
 }
 

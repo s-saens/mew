@@ -9,6 +9,7 @@ import { Worker } from 'node:worker_threads'
 import { workload, type HistorySample } from './workload-profile.ts'
 import { agentSettingsAccount, runWithAgentAccount } from './agent-account-settings.ts'
 import { resolvedSpec } from './agentRuntimes.ts'
+import { deletedAgentSessionKeys } from './agentTranscript.ts'
 import { DATA_DIR } from './dataDir.ts'
 
 type SearchResult = { sessions: SessionSearchResult[]; error?: string }
@@ -235,6 +236,11 @@ export async function searchSessionHistory(
 ): Promise<SearchResult> {
   const sources: [PromiseSettledResult<IndexSearchResult> | undefined, PromiseSettledResult<SearchResult> | undefined] = [undefined, undefined]
   let completed = 0
+  const filterDeleted = (sessions: SessionSearchResult[]): SessionSearchResult[] => {
+    const deleted = deletedAgentSessionKeys(cwd)
+    if (!deleted.size) return sessions
+    return sessions.filter(session => !deleted.has(JSON.stringify([session.runtime ?? runtime, session.sessionId])))
+  }
   const merged = (): SearchResult => {
     const index = sources[0]?.status === 'fulfilled' ? sources[0].value : null
     const provider = sources[1]?.status === 'fulfilled' ? sources[1].value : null
@@ -244,7 +250,7 @@ export async function searchSessionHistory(
       : []
     const settled = sources.filter((source): source is PromiseSettledResult<SearchResult> => source !== undefined)
     return {
-      sessions: mergeSessionSearchResults([...(index?.sessions ?? []), ...providerSessions], query),
+      sessions: filterDeleted(mergeSessionSearchResults([...(index?.sessions ?? []), ...providerSessions], query)),
       ...(settled.some(source => source.status === 'rejected' || !!source.value.error) ? { error: '일부 대화를 검색하지 못했습니다' } : {}),
     }
   }
@@ -264,5 +270,9 @@ export async function searchSessionHistory(
 /** Warm the saved metadata list without provider listing or original-history indexing. */
 export async function searchLocalSessionHistory(runtime: string, cwd: string, query = ''): Promise<SearchResult> {
   const { sessions, error } = await searchIndex(runtime, cwd, query, true)
-  return error ? { sessions, error } : { sessions }
+  const deleted = deletedAgentSessionKeys(cwd)
+  const visible = deleted.size
+    ? sessions.filter(session => !deleted.has(JSON.stringify([session.runtime ?? runtime, session.sessionId])))
+    : sessions
+  return error ? { sessions: visible, error } : { sessions: visible }
 }
