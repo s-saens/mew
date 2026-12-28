@@ -919,15 +919,23 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
     onAdd,
     onOpenWorktreeSlot,
   }]
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => loadCollapsedProjects())
+  const [collapsed, setCollapsed] = useState(loadCollapsedProjects)
+  const [previousWorkspace, setPreviousWorkspace] = useState<string | null | undefined>(undefined)
+  if (previousWorkspace !== workspacePath) {
+    setPreviousWorkspace(workspacePath)
+    if (workspacePath && collapsed.has(workspacePath)) {
+      const next = new Set(collapsed)
+      next.delete(workspacePath)
+      setCollapsed(next)
+    }
+  }
+  useEffect(() => saveCollapsedProjects(collapsed), [collapsed])
+
   const toggleCollapse = (path: string) => {
-    setCollapsed(previous => {
-      const next = new Set(previous)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      saveCollapsedProjects(next)
-      return next
-    })
+    const next = new Set(collapsed)
+    if (next.has(path)) next.delete(path)
+    else next.add(path)
+    setCollapsed(next)
   }
   const consumeClicksRef = useRef(new Map<string, () => boolean>())
   const registerConsumeClick = useRef((path: string, consume: () => boolean) => {

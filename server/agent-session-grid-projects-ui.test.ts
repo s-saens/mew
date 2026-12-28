@@ -234,8 +234,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
       // A saved order that puts another project first still keeps the current open project at the top on reload.
       await page.evaluate("localStorage.setItem('mew:agent-grid-project-order', JSON.stringify(['/ws/beta', '/ws/empty', '/ws/alpha', '/ws/gamma']))")
+      const currentToggle = page.locator('[data-agent-project-toggle="/ws/alpha"]')
+      await currentToggle.click()
+      assert.equal(await currentToggle.getAttribute('aria-expanded'), 'false')
       await page.reload()
       await sections.nth(3).waitFor()
+      assert.equal(await currentToggle.getAttribute('aria-expanded'), 'true')
       await cards.nth(2).waitFor()
       assert.deepEqual(await order(), ['/ws/alpha', '/ws/beta', '/ws/empty', '/ws/gamma'])
 
