@@ -1,6 +1,6 @@
 import { workspaceZoomRatio } from '../utils/workspace-zoom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { ArrowUpRight, ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, NavArrowRight, Plus, Xmark } from 'iconoir-react'
+import { ArrowUpRight, ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, Group, NavArrowRight, Plus, Xmark } from 'iconoir-react'
 import { HoverTipLayer, reorderLayoutRect, useDragReorder, useReorderAnimation, type DragItemProps } from '@mew/ui'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
@@ -9,6 +9,7 @@ import { useI18n } from '../i18n'
 import type { Item } from '../utils/agentFold'
 import type { AgentTab } from '../utils/agentTabs'
 import type { AgentCardSnapshot } from '../../shared/agent-tabs'
+import type { AgentTeamRun } from '../../shared/agent-teams'
 import type { WorktreeSlotStatus } from '../../shared/worktree-pool'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
@@ -250,12 +251,18 @@ export type AgentGridSection = {
   onOpenSlot?: (slotId: string) => void
   store: SessionItems
   draftScope?: AgentInputDraftScope
+  addingTeam?: boolean
+  teamRuns?: AgentTeamRun[]
+  openTeamRunId?: string | null
   queues: SessionStore<WaitingMessage[] | null>
   savedItems: (tab: AgentTab) => Item[] | null
   adding?: boolean
   onOpen: (id: string) => void
   onCompose: (id: string) => void
   onClose: (id: string) => void
+  onAddTeam?: () => void
+  onOpenTeamRun?: (runId: string) => void
+  onDeleteTeamRun?: (runId: string) => void
   onRename: (id: string, title: string) => void
   onReorder: (from: number, to: number) => void
   onAdd: () => void
@@ -675,6 +682,73 @@ function SessionCard({ index, info, open, highlighted, area, dragging, cellRef, 
   area?: string
   dragging: boolean
   cellRef: (element: HTMLElement | null) => void
+function teamStateMeta(state: AgentTeamRun['state']): { label: string; dotClass: string; textClass: string } {
+  if (state === 'running') return { label: uiText('실행 중'), dotClass: 'bg-accent animate-pulse motion-reduce:animate-none', textClass: 'text-accent' }
+  if (state === 'waiting_approval') return { label: uiText('승인 대기'), dotClass: 'bg-orange-500', textClass: 'text-orange-500' }
+  if (state === 'succeeded') return { label: uiText('완료'), dotClass: 'bg-emerald-500', textClass: 'text-emerald-500' }
+  if (state === 'failed') return { label: uiText('실패'), dotClass: 'bg-danger', textClass: 'text-danger' }
+  return { label: uiText('취소됨'), dotClass: 'bg-ink-muted', textClass: 'text-ink-muted' }
+}
+
+function TeamRunCard({ run, open, onOpen, onDelete }: {
+  run: AgentTeamRun
+  open: boolean
+  onOpen: () => void
+  onDelete?: () => void
+}) {
+  const status = teamStateMeta(run.state)
+  const modeLabel = run.mode === 'pipeline' ? uiText('순차') : uiText('동적')
+  const completedSteps = run.steps.filter(step => step.state === 'succeeded').length
+  const activeStep = run.steps.find(step => step.state === 'running') ?? run.steps[run.currentStepIndex] ?? run.steps.at(-1)
+  const preview = run.error || activeStep?.summary || activeStep?.outputTail || run.finalSummary || ''
+  const closeLabel = run.state === 'running' ? uiText('팀 실행 중단 및 닫기') : uiText('팀 실행 닫기')
+  return <li className="flex min-w-0">
+    <div
+      role="button"
+      tabIndex={0}
+      data-agent-team-card={run.runId}
+      data-team-state={run.state}
+      onClick={onOpen}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        onOpen()
+      }}
+      className={`group flex h-full w-full min-w-0 cursor-pointer flex-col rounded-lg border bg-surface p-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${open
+        ? 'border-accent bg-surface-raised/70'
+        : 'border-edge hover:border-edge-bright hover:bg-surface-raised/40'}`}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="relative flex size-5 shrink-0 items-center justify-center rounded bg-accent/12 text-accent">
+          <Group width={13} height={13} aria-hidden="true" />
+          <span className={`absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-surface ${status.dotClass}`} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{run.teamName}</span>
+        <span className="shrink-0 rounded bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-secondary">{modeLabel}</span>
+        {onDelete && <button
+          type="button"
+          aria-label={closeLabel}
+          data-tip={closeLabel}
+          onClick={event => { event.stopPropagation(); onDelete() }}
+          className="flex size-5 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        ><Xmark width={13} height={13} aria-hidden="true" /></button>}
+      </div>
+      <p className="mt-1.5 line-clamp-1 text-[11px] font-medium text-ink-secondary">{run.task}</p>
+      <p className="mt-0.5 line-clamp-2 min-h-0 flex-1 text-[11px] text-ink-muted">
+        {preview || (activeStep ? `${activeStep.memberName} · ${status.label}` : status.label)}
+      </p>
+      <div className="mt-1.5 flex items-center justify-between gap-1.5 text-[10px] text-ink-muted">
+        <span className={`truncate font-medium ${status.textClass}`}>{status.label}</span>
+        <span className="shrink-0 tabular-nums">
+          {run.mode === 'pipeline'
+            ? `${completedSteps}/${run.steps.length}`
+            : `${Math.max(0, run.steps.length - 1)} ${uiText('워커')}`}
+        </span>
+      </div>
+    </div>
+  </li>
+}
+
   dragProps: React.HTMLAttributes<HTMLElement>
   onPress: (event: ReactMouseEvent) => void
   onCompose: () => void
@@ -763,8 +837,10 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
     onRegisterConsumeClick(section.workspacePath, consumeClick)
   }, [section.workspacePath, consumeClick, onRegisterConsumeClick])
   const addLabel = section.main ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: section.label })
-  const hasAwaiting = section.tabs.some(tab => section.infos[tab.id]?.awaitingApproval)
-  const hasBusy = section.tabs.some(tab => section.infos[tab.id]?.busy)
+  const addTeamLabel = section.main ? uiText("에이전트 팀") : uiText("{p0} 에이전트 팀", { p0: section.label })
+  const teamRuns = section.teamRuns ?? []
+  const hasAwaiting = section.tabs.some(tab => section.infos[tab.id]?.awaitingApproval) || teamRuns.some(run => run.state === 'waiting_approval')
+  const hasBusy = section.tabs.some(tab => section.infos[tab.id]?.busy) || teamRuns.some(run => run.state === 'running')
   const isTarget = (target: { workspacePath: string | null; id: string } | null, id: string) =>
     !!target && target.id === id && (target.workspacePath === section.workspacePath || (section.main && target.workspacePath === null))
   // Every card has the same size while one is dragged, so drop targets stay put.
@@ -806,6 +882,9 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
     }
   }
   const list = <ul ref={registerList} className="grid auto-rows-[9.25rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
+  addingTeam?: boolean
+  teamRuns?: AgentTeamRun[]
+  openTeamRunId?: string | null
     {orderedTabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={numberBase + index} info={section.infos[tab.id]} workspacePath={section.workspacePath} queues={section.queues}
       worktreeSlot={tab.worktreeSlot ? section.worktreeSlots?.[tab.worktreeSlot] : undefined}
       onOpenWorktreeSlot={tab.worktreeSlot && section.onOpenWorktreeSlot ? () => section.onOpenWorktreeSlot!(tab) : undefined}
@@ -813,15 +892,48 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
       open={isTarget(openTarget, tab.id)} highlighted={isTarget(composingTarget, tab.id)}
       area={tab.id === expandedId ? area : undefined} dragging={draggingId === tab.id}
       cellRef={registerCell(tab.id)} dragProps={getTileProps(tab.id)}
-      onPress={event => pressCard(tab.id, event)} onCompose={() => section.onCompose(tab.id)} onClose={() => section.onClose(tab.id)} onRename={section.onRename} />)}
+  onAddTeam?: () => void
+  onOpenTeamRun?: (runId: string) => void
+  onDeleteTeamRun?: (runId: string) => void
+      onOpen={() => { if (!consumeClick()) section.onOpen(tab.id) }} onCompose={() => section.onCompose(tab.id)} onClose={() => section.onClose(tab.id)} onRename={section.onRename} />)}
+    {teamRuns.map(run => <TeamRunCard key={run.runId} run={run} open={section.openTeamRunId === run.runId}
+      onOpen={() => section.onOpenTeamRun?.(run.runId)}
+      onDelete={section.onDeleteTeamRun ? () => section.onDeleteTeamRun!(run.runId) : undefined} />)}
     <li className="flex min-w-0">
-      <button type="button" data-agent-session-add data-agent-project-add={section.main ? undefined : section.workspacePath}
-        onClick={section.onAdd} aria-pressed={!!section.adding} aria-label={addLabel} data-tip={addLabel}
-        className={`flex h-full w-full items-center justify-center rounded-lg border border-dashed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${section.adding
-          ? 'border-edge-bright bg-surface-raised text-ink'
-          : 'border-edge text-ink-secondary hover:border-edge-bright hover:bg-surface-raised/40 hover:text-ink'}`}>
-        <Plus width={24} height={24} aria-hidden="true" />
-      </button>
+      {section.onAddTeam ? (
+        <div className="grid h-full w-full grid-rows-2 divide-y divide-dashed divide-edge overflow-hidden rounded-lg border border-dashed border-edge">
+          <button type="button" data-agent-session-add data-agent-project-add={section.main ? undefined : section.workspacePath}
+            onClick={section.onAdd} aria-pressed={!!section.adding} aria-label={addLabel} data-tip={addLabel}
+            className={`flex items-center justify-center gap-1.5 px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${section.adding
+              ? 'bg-surface-raised text-ink'
+              : 'text-ink-secondary hover:bg-surface-raised/40 hover:text-ink'}`}>
+            <Plus width={15} height={15} aria-hidden="true" />
+            <span className="truncate">{uiText('에이전트')}</span>
+          </button>
+          <button type="button" data-agent-team-add data-agent-project-team-add={section.main ? undefined : section.workspacePath}
+    addingTeam,
+    teamRuns,
+    openTeamRunId,
+            onClick={section.onAddTeam} aria-pressed={!!section.addingTeam} aria-label={addTeamLabel} data-tip={addTeamLabel}
+            className={`flex items-center justify-center gap-1.5 px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${section.addingTeam
+              ? 'bg-surface-raised text-ink'
+              : 'text-ink-secondary hover:bg-surface-raised/40 hover:text-ink'}`}>
+            <Group width={15} height={15} aria-hidden="true" />
+            <span className="truncate">{uiText('에이전트 팀')}</span>
+    onAddTeam,
+    onOpenTeamRun,
+    onDeleteTeamRun,
+          </button>
+        </div>
+      ) : (
+        <button type="button" data-agent-session-add data-agent-project-add={section.main ? undefined : section.workspacePath}
+          onClick={section.onAdd} aria-pressed={!!section.adding} aria-label={addLabel} data-tip={addLabel}
+          className={`flex h-full w-full items-center justify-center rounded-lg border border-dashed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${section.adding
+            ? 'border-edge-bright bg-surface-raised text-ink'
+            : 'border-edge text-ink-secondary hover:border-edge-bright hover:bg-surface-raised/40 hover:text-ink'}`}>
+          <Plus width={24} height={24} aria-hidden="true" />
+        </button>
+      )}
     </li>
   </ul>
   const orphans = !!section.orphanSlots?.length && <div data-agent-project-orphans={section.workspacePath} className="shrink-0">
@@ -871,7 +983,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
 }
 
 /** Every session of the workspace grouped by project. Current project is first. */
-export function AgentSessionGrid({ sections: providedSections, draftScope, tabs, workspacePath, queues, infos, worktreeSlots, store, savedItems, openId, openWorkspacePath = workspacePath, composingId, composingWorkspacePath = workspacePath, adding = false, onOpen, onCompose, onDismissComposer, onClose, onRename, onReorder, onAdd, onOpenWorktreeSlot }: {
+export function AgentSessionGrid({ sections: providedSections, draftScope, tabs, workspacePath, queues, infos, worktreeSlots, store, savedItems, openId, openWorkspacePath = workspacePath, composingId, composingWorkspacePath = workspacePath, adding = false, addingTeam = false, teamRuns, openTeamRunId, onOpen, onCompose, onDismissComposer, onClose, onRename, onReorder, onAdd, onAddTeam, onOpenTeamRun, onDeleteTeamRun, onOpenWorktreeSlot }: {
   sections?: AgentGridSection[]
   draftScope?: AgentInputDraftScope
   tabs: AgentTab[]
@@ -1039,12 +1151,15 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
     if (!composingId || !onDismissComposer || consumeAnyClick()) return
     // Ignore clicks bubbled from portaled popups, session cards, project toggles, and add cells.
     if (!event.currentTarget.contains(event.target as Node)) return
-    if ((event.target as Element).closest('[data-agent-session-card], [data-agent-session-add], [data-agent-project-toggle], [data-agent-project-open], [data-agent-project-commands]')) return
+    if ((event.target as Element).closest('[data-agent-session-card], [data-agent-team-card], [data-agent-session-add], [data-agent-team-add], [data-agent-project-toggle], [data-agent-project-open], [data-agent-project-commands]')) return
     onDismissComposer()
   }
-  if (!showHeaders && !sections[0]?.tabs.length) return <div data-agent-session-grid className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-ink-muted">
+  if (!showHeaders && !sections[0]?.tabs.length && !(sections[0]?.teamRuns?.length)) return <div data-agent-session-grid className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-ink-muted">
     <p>{uiText("열린 세션이 없습니다")}</p>
-    <button type="button" onClick={sections[0]?.onAdd ?? onAdd} className="rounded bg-accent px-3 py-1.5 font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{uiText("새 세션")}</button>
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      <button type="button" onClick={sections[0]?.onAdd ?? onAdd} className="rounded bg-accent px-3 py-1.5 font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{uiText("새 세션")}</button>
+      {(sections[0]?.onAddTeam ?? onAddTeam) && <button type="button" data-agent-team-add onClick={sections[0]?.onAddTeam ?? onAddTeam} className="inline-flex items-center gap-1.5 rounded border border-edge bg-surface px-3 py-1.5 font-medium text-ink hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><Group width={14} height={14} aria-hidden="true" />{uiText("에이전트 팀")}</button>}
+    </div>
   </div>
   const openTarget = openId ? { workspacePath: openWorkspacePath, id: openId } : null
   const composingTarget = composingId ? { workspacePath: composingWorkspacePath, id: composingId } : null

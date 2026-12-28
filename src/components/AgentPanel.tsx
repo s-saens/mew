@@ -173,6 +173,8 @@ import { formatTime } from '../utils/agent-time'
 import { waitingMessages, type WaitingMessage } from '../utils/agent-waiting-messages'
 import { messageWords } from '../utils/agent-history-display'
 import { AgentSessionGrid, AgentSessionHeading, WorktreeSlotBadge, slotNotice, labelOf, projectSectionLabel, sessionTitle, type AgentGridSection, type AgentTabInfo as TabInfo } from './agent-session-grid'
+import { AgentTeamPickerPopup, AgentTeamRunPopup } from './agent-team-panel'
+import type { AgentTeamConfig, AgentTeamRun } from '../../shared/agent-teams'
 import { CommandButtonMenu } from './CommandButtonMenu'
 import { OtherProjectAgentSync, type OtherProjectSnapshot } from './other-project-agent-sync'
 import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
@@ -2823,8 +2825,62 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onToggleInfo={() => toggleInfo(tab.id)}
             />)
   }
-  const shown = pickingAgent ? null : surface
-  const exiting = !pickingAgent && exitingSurface && (!shown || (!!exitingSurface.slide && shown.mode === 'chat' && (exitingSurface.id !== shown.id || exitingSurface.workspacePath !== shown.workspacePath))) && (
+  const [agentTeams, setAgentTeams] = useState<AgentTeamConfig[]>([])
+  const [agentTeamsLoading, setAgentTeamsLoading] = useState(false)
+  const [agentTeamRuns, setAgentTeamRuns] = useState<AgentTeamRun[]>([])
+  const [teamPickerWorkspace, setTeamPickerWorkspace] = useState<string | null>(null)
+  const [openTeamRunId, setOpenTeamRunId] = useState<string | null>(null)
+
+  const refreshAgentTeams = useCallback((showLoading = false) => {
+    if (!allowAgent) return
+    if (showLoading) setAgentTeamsLoading(true)
+    void Promise.all([
+      api.fetchAgentTeams().then(data => { if (Array.isArray(data?.teams)) setAgentTeams(data.teams) }).catch(() => {}),
+      api.fetchAgentTeamRuns().then(data => { if (Array.isArray(data?.runs)) setAgentTeamRuns(data.runs) }).catch(() => {}),
+    ]).finally(() => { if (showLoading) setAgentTeamsLoading(false) })
+  }, [allowAgent, api])
+
+  const teamSurfaceOpen = teamPickerWorkspace !== null || openTeamRunId !== null
+  const hasRunningTeam = agentTeamRuns.some(run => run.state === 'running')
+
+  useEffect(() => {
+    if (!allowAgent || !tabsSynced || (!gridVisible && !teamSurfaceOpen)) return
+    refreshAgentTeams(false)
+    const onChanged = () => refreshAgentTeams(false)
+    window.addEventListener('mew:agent-teams-changed', onChanged)
+    return () => window.removeEventListener('mew:agent-teams-changed', onChanged)
+  }, [allowAgent, tabsSynced, gridVisible, teamSurfaceOpen, refreshAgentTeams])
+
+  useEffect(() => {
+    if (!hasRunningTeam || (!gridVisible && !teamSurfaceOpen)) return
+    const timer = window.setInterval(() => refreshAgentTeams(false), 3000)
+    return () => window.clearInterval(timer)
+  }, [hasRunningTeam, gridVisible, teamSurfaceOpen, refreshAgentTeams])
+
+  const openTeamPicker = (targetWs: string | null = workspacePath) => {
+    focusGroup('agent')
+    setPickerOpen(false)
+    setOpenTeamRunId(null)
+    setTeamPickerWorkspace(targetWs ?? '')
+    refreshAgentTeams(agentTeams.length === 0)
+  }
+
+  const deleteTeamRun = (runId: string) => {
+    void api.deleteAgentTeamRun(runId).then(() => {
+      setAgentTeamRuns(previous => previous.filter(run => run.runId !== runId))
+      setOpenTeamRunId(current => current === runId ? null : current)
+    }).catch(() => {})
+  }
+
+  const openTeamRun = openTeamRunId ? agentTeamRuns.find(run => run.runId === openTeamRunId) ?? null : null
+  const teamRunsForWorkspace = (targetWs: string | null) => {
+    if (!targetWs) return []
+    const normalized = targetWs.replace(/[\\/]+$/, '')
+    return agentTeamRuns.filter(run => run.workspacePath.replace(/[\\/]+$/, '') === normalized)
+  }
+
+  const shown = pickingAgent || teamSurfaceOpen ? null : surface
+  const exiting = !pickingAgent && !teamSurfaceOpen && exitingSurface && (!shown || (!!exitingSurface.slide && shown.mode === 'chat' && (exitingSurface.id !== shown.id || exitingSurface.workspacePath !== shown.workspacePath))) && (
     isMainWs(exitingSurface.workspacePath)
       ? tabs.some(tab => tab.id === exitingSurface.id)
       : !!otherSnapshots[exitingSurface.workspacePath ?? '']?.tabs.some(tab => tab.id === exitingSurface.id)
@@ -2840,7 +2896,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const focusedCard = document.activeElement?.closest<HTMLElement>('[data-agent-session-card]')
     const id = surfaceId ?? focusedCard?.dataset.agentSessionCard
     const targetWs = surface ? surface.workspacePath : (focusedCard?.dataset.agentSessionWorkspace ?? workspacePath)
-    if (pickingAgent) closePicker()
+    if (teamPickerWorkspace !== null) setTeamPickerWorkspace(null)
+    else if (openTeamRunId !== null) setOpenTeamRunId(null)
+    else if (pickingAgent) closePicker()
     else if (id) closeTab(id, targetWs, surface?.mode === 'chat')
   }
   const mergeClaims = useCallback((claims: AgentSessionClaim[]) => {
@@ -2901,11 +2959,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       const snap = otherSnapshots[otherPath]
       const list = snap?.agentTabs ?? []
       const label = projectSectionLabel(otherPath)
+      addingTeam: teamPickerWorkspace !== null && isMainWs(teamPickerWorkspace),
+      teamRuns: teamRunsForWorkspace(workspacePath),
+      openTeamRunId,
       return {
         workspacePath: otherPath,
         label,
         main: false,
         tabs: list,
+      onAddTeam: workspacePath ? () => openTeamPicker(workspacePath) : undefined,
+      onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
+      onDeleteTeamRun: deleteTeamRun,
         infos: snap?.infos ?? {},
         worktreeSlots: slotsById(snap?.worktreePool),
         orphanSlots: orphanSlotsOf(snap?.worktreePool, snap?.tabs ?? [], !!snap?.tabsSynced),
@@ -2930,11 +2994,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   if (dock) return <>
     {closeConfirmation}
     {worktreeDialog}
+        addingTeam: teamPickerWorkspace === otherPath,
+        teamRuns: teamRunsForWorkspace(otherPath),
+        openTeamRunId,
     {crossProjectEnabled && otherProjects.map(otherPath => (
       <OtherProjectAgentSync
         key={otherPath}
         workspacePath={otherPath}
         cacheAccount={cacheAccount}
+        onAddTeam: () => openTeamPicker(otherPath),
+        onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
+        onDeleteTeamRun: deleteTeamRun,
         allowAgent={allowAgent}
         gridVisible={gridVisible}
         foldPreview={previewItems}
@@ -2965,7 +3035,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         <AgentDockContent onClose={closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
           {!tabsSynced ? <AgentRestoringView /> : <>
             {!pickingAgent && runtimeErrorNotice}
-            <div inert={pickingAgent || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
+            <div inert={pickingAgent || teamSurfaceOpen || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
               <AgentSessionGrid sections={gridSections} tabs={agentTabs} workspacePath={workspacePath} queues={sessionQueues} infos={infos} worktreeSlots={worktreeSlotsById} store={sessionItems} savedItems={savedItems}
                 openId={shown?.id ?? null} openWorkspacePath={shown?.workspacePath ?? null}
                 composingId={shown?.mode === 'composer' ? shown.id : null} composingWorkspacePath={shown?.mode === 'composer' ? shown.workspacePath : null}
@@ -3082,6 +3152,31 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         {(!tabsSynced || picking || !list.length || openRuntimeError) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
         <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>
         {!tabsSynced && <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>}
+            {teamPickerWorkspace !== null && <>
+              <AgentPopupLayer onScreen={onScreen} onClose={() => setTeamPickerWorkspace(null)} backdrop skipEnter={returningToPanel} />
+              <AgentTeamPickerPopup
+                workspacePath={teamPickerWorkspace || workspacePath || ''}
+                workspaceLabel={teamPickerWorkspace && !isMainWs(teamPickerWorkspace) ? projectSectionLabel(teamPickerWorkspace) : undefined}
+                teams={agentTeams}
+                loading={agentTeamsLoading}
+                onTeamsChanged={setAgentTeams}
+                onStarted={run => {
+                  setAgentTeamRuns(previous => [run, ...previous.filter(item => item.runId !== run.runId)])
+                  setTeamPickerWorkspace(null)
+                  setOpenTeamRunId(run.runId)
+                }}
+                onClose={() => setTeamPickerWorkspace(null)}
+              />
+            </>}
+            {openTeamRun && <>
+              <AgentPopupLayer onScreen={onScreen} onClose={() => setOpenTeamRunId(null)} backdrop skipEnter={returningToPanel} />
+              <AgentTeamRunPopup
+                run={openTeamRun}
+                onUpdated={next => setAgentTeamRuns(previous => previous.map(item => item.runId === next.runId ? next : item))}
+                onOpenWorktreeSlot={slotId => setInspectingSlot({ slotId, workspacePath: openTeamRun.workspacePath })}
+                onClose={() => setOpenTeamRunId(null)}
+              />
+            </>}
         {tabsSynced && picking && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
         {runtimeErrorNotice}
         </AgentDockContent>
@@ -3173,7 +3268,7 @@ function AgentPopupLayer({ onScreen, onClose, backdrop, skipEnter = false }: { o
   useOverlayDismiss(onScreen && onClose, {
     escapePhase: 'bubble',
     closeOnEscape: event => !event.defaultPrevented && !event.isComposing
-      && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-popup-tabs], [data-agent-new-session]'),
+      && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-popup-tabs], [data-agent-new-session], [data-agent-team-picker], [data-agent-team-run-popup]'),
   })
   return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className={`mew-popup-backdrop absolute inset-0 ${skipEnter ? '' : BACKDROP_ENTER}`} /> : null
 }

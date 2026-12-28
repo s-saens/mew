@@ -47,6 +47,12 @@ import type {
   WorktreePublishBranchResult,
   WorktreeSlotDiff,
 } from '../../shared/worktree-pool'
+import type {
+  AgentTeamConfig,
+  AgentTeamInput,
+  AgentTeamRun,
+  AgentTeamStartRequest,
+} from '../../shared/agent-teams'
 import type { GitAiCommitJob } from '../../shared/git-ai-commit'
 import type { GitHubAuthStatus, GitHubLoginJob } from '../../shared/github-auth'
 import type { FileFavorite } from '../../shared/file-favorites'
@@ -1143,6 +1149,63 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<WorktreeBriefResult>)
   }
 
+  function fetchAgentTeams(signal?: AbortSignal): Promise<{ teams: AgentTeamConfig[] }> {
+    return mewFetch('/api/agent-teams', { signal }).then(json<{ teams: AgentTeamConfig[] }>)
+  }
+
+  function createAgentTeam(input: AgentTeamInput): Promise<{ team: AgentTeamConfig }> {
+    return mewFetch('/api/agent-teams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(json<{ team: AgentTeamConfig }>)
+  }
+
+  function updateAgentTeam(id: string, input: AgentTeamInput): Promise<{ team: AgentTeamConfig }> {
+    return mewFetch(`/api/agent-teams/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(json<{ team: AgentTeamConfig }>)
+  }
+
+  function deleteAgentTeam(id: string): Promise<{ ok: true }> {
+    return mewFetch(`/api/agent-teams/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(json<{ ok: true }>)
+  }
+
+  function fetchAgentTeamRuns(workspacePath?: string, signal?: AbortSignal): Promise<{ runs: AgentTeamRun[] }> {
+    const query = workspacePath ? `?workspace=${encodeURIComponent(workspacePath)}` : ''
+    return mewFetch(`/api/agent-teams/runs${query}`, { signal }).then(json<{ runs: AgentTeamRun[] }>)
+  }
+
+  function fetchAgentTeamRun(runId: string, signal?: AbortSignal): Promise<{ run: AgentTeamRun }> {
+    return mewFetch(`/api/agent-teams/runs/${encodeURIComponent(runId)}`, { signal }).then(json<{ run: AgentTeamRun }>)
+  }
+
+  function startAgentTeamRun(teamId: string, request: AgentTeamStartRequest): Promise<{ run: AgentTeamRun }> {
+    return mewFetch(`/api/agent-teams/${encodeURIComponent(teamId)}/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    }).then(json<{ run: AgentTeamRun }>)
+  }
+
+  function resumeAgentTeamRun(runId: string, note?: string): Promise<{ run: AgentTeamRun }> {
+    return mewFetch(`/api/agent-teams/runs/${encodeURIComponent(runId)}/resume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note ? { note } : {}),
+    }).then(json<{ run: AgentTeamRun }>)
+  }
+
+  function cancelAgentTeamRun(runId: string): Promise<{ run: AgentTeamRun }> {
+    return mewFetch(`/api/agent-teams/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }).then(json<{ run: AgentTeamRun }>)
+  }
+
+  function deleteAgentTeamRun(runId: string): Promise<{ ok: true }> {
+    return mewFetch(`/api/agent-teams/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }).then(json<{ ok: true }>)
+  }
+
   async function runGitRemoteAction(path: string, action: 'pull' | 'push', project: string, workspace: string, onProgress?: (progress: GitRemoteProgress) => void, force = false): Promise<{ ok: true }> {
     const response = await gitFetch(`/api/git/remote?${projectQs(project)}`, {
       method: 'POST',
@@ -1713,6 +1776,18 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return uploadProjectFile<FileOpResult>(transport, '/api/upload-into', file, {
       destDir, project, ...(projectRoot ? { projectRoot } : {}), ...(replaceAsset ? { replaceAsset } : {}),
     }, onProgress)
+  }
+
+  /** Store or replace an agent conversation attachment in the device-local Mew data directory. */
+  function uploadAgentAttachment(file: File, onProgress?: (percent: number) => void, replaceAsset?: string): Promise<{ ok: true; project: string; relPath: string }> {
+    return uploadProjectFile<{ ok: true; project: string; relPath: string }>(transport, '/api/agent/attachments', file, {
+      ...(replaceAsset ? { replaceAsset } : {}),
+    }, onProgress)
+  }
+
+  /** Inline URL for a device-local agent attachment. */
+  function agentAttachmentUrl(path: string): string {
+    return appResourceUrl(`/api/agent/attachments/file?path=${encodeURIComponent(path)}`)
   }
 
   function downloadUrl(path: string, project: string = currentProject): string {
@@ -2716,6 +2791,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     copyFile,
     copyInto,
     uploadInto,
+    uploadAgentAttachment,
+    agentAttachmentUrl,
     downloadUrl,
     rawUrl,
     fetchRules,
@@ -2959,6 +3036,8 @@ export const {
   copyFile,
   copyInto,
   uploadInto,
+  uploadAgentAttachment,
+  agentAttachmentUrl,
   downloadUrl,
   rawUrl,
   fetchRules,
