@@ -12,7 +12,7 @@ import { installLiveFixture } from './live-ui-fixture.ts'
 const root = path.resolve(import.meta.dirname, '..'), require = createRequire(`${root}/package.json`)
 
 test('Git opens only the current project, migrates saved tabs, docks and preserves drafts', { timeout: 90_000 }, async () => {
-  const files = ['src/components/git-diff-editor.tsx', 'src/components/git-diff-view.tsx', 'src/components/git-changes-menu.tsx', 'src/components/EditorPane.tsx', 'src/components/TabBar.tsx', 'src/components/git-panel.tsx', 'src/components/GitWorkbench.tsx', 'src/components/git-workbench-tabs.tsx', 'src/components/git-commit-composer.tsx', 'src/components/git-branch-picker.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx', 'src/components/github-account.tsx', 'src/components/DockWorkspace.tsx']
+  const files = ['src/components/git-diff-editor.tsx', 'src/components/git-diff-view.tsx', 'src/components/git-changes-menu.tsx', 'src/components/EditorPane.tsx', 'src/components/TabBar.tsx', 'src/components/git-panel.tsx', 'src/components/GitWorkbench.tsx', 'src/components/git-workbench-tabs.tsx', 'src/components/scope-toggle-styles.ts', 'src/components/git-commit-composer.tsx', 'src/components/git-branch-picker.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx', 'src/components/github-account.tsx', 'src/components/DockWorkspace.tsx']
   const content = (await Promise.all(files.map((file) => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const source = `
 import React,{useCallback,useEffect,useRef,useState} from '${require.resolve('react')}';
@@ -297,6 +297,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await assertFillsRow(viewTabs, viewTabs.locator('..'), 'Git tabs')
       const tabWidths = await viewTabs.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
       assert.equal(tabWidths.length, 3)
+      assert.equal((await bounds(viewTabs)).height, 32)
+      assert.equal((await bounds(historyTab)).height, 28)
       assert.ok(Math.max(...tabWidths) - Math.min(...tabWidths) < 1, 'all three tabs have equal widths')
       await assertFillsRow(historySearch.locator('..'), historyHeader, 'commit search')
       await historySearch.fill('*작업*')
@@ -742,8 +744,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.evaluate('window.fixture.setNext(v=>v+1); window.fixture.setPrevious(v=>v+1)')
     assert.equal(await header().getByRole('tab').count(), 0, 'next/previous cannot reopen an old child repository')
     await page.reload()
-    await historyRegion.waitFor()
-    assert.equal(await historyTab.getAttribute('aria-selected'), 'true')
+    await changesRegion.waitFor()
+    assert.equal(await changesTab.getAttribute('aria-selected'), 'true')
     assert.equal(await header().getByRole('tab').count(), 0)
     await showChanges()
     assert.equal(await title.inputValue(), '', 'reload does not restore drafts')
@@ -963,8 +965,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.ok(reads.every(raw => ['/api/git/repository', '/api/git-connections/github'].includes(new URL(raw, 'http://fixture').pathname)), 'non-Git project never falls back to child or parent repositories')
     repositoryExists = true
     await pick('새로고침')
-    await historyRegion.waitFor()
-    await showChanges()
+    await changesRegion.waitFor()
     await selectVisible.check()
     await title.fill('Send selected files')
     await description.fill('Commit from the title row')

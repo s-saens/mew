@@ -1,4 +1,5 @@
 import type { MouseEventHandler } from 'react'
+import { scopeOptionClass, scopeToggleClass } from './scope-toggle-styles'
 
 export function ScopeToggle<Value extends string>({ label, value, options, onChange, disabled = false }: {
   label: string
@@ -7,7 +8,7 @@ export function ScopeToggle<Value extends string>({ label, value, options, onCha
   onChange: (value: Value) => void
   disabled?: boolean
 }) {
-  return <div role="group" aria-label={label} data-scope-toggle className="flex min-w-0 flex-1 rounded-md bg-surface p-0.5 text-xs">
+  return <div role="group" aria-label={label} data-scope-toggle className={scopeToggleClass}>
     {options.map((option, index) => <button key={option.value} type="button" aria-pressed={value === option.value} disabled={disabled}
       onClick={() => onChange(option.value)} onContextMenu={option.onContextMenu}
       onKeyDown={event => {
@@ -19,7 +20,7 @@ export function ScopeToggle<Value extends string>({ label, value, options, onCha
         onChange(options[next].value)
         event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus()
       }}
-      className={`min-w-0 flex-1 rounded px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 ${value === option.value ? 'bg-surface-raised text-ink' : 'text-ink-muted hover:text-ink-secondary'}`}>
+      className={scopeOptionClass(value === option.value)}>
       {option.label}
     </button>)}
   </div>
