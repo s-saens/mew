@@ -24,6 +24,9 @@ test('history display replaces uploaded attachments and document references whil
   assert.equal(historyDisplayText('제목 [[docs:.mew/temp/assets/long', labels), '제목 (파일)')
   assert.equal(historyDisplayText('[[mew-document:docs:path\\|name.md|제목]] 와 [[docs:guide.md]]', labels), '(문서) 와 (문서)')
   assert.equal(historyDisplayText('제목 [[mew-document:docs:long', labels), '제목 (문서)')
+  assert.equal(historyDisplayText('[[mew-project:%2Frepo%2Fapp|app]] 보기', labels), '(문서) 보기')
+  assert.equal(historyDisplayText('[[mew-project:%2Frepo%2Fapp|app]] 보기', { ...labels, project: '(프로젝트)' }), '(프로젝트) 보기')
+  assert.equal(historyDisplayText('제목 [[mew-project:%2Frepo', labels), '제목 (문서)')
   assert.equal(historyDisplayText('일반 텍스트 [[docs:unfinished', labels), '일반 텍스트 [[docs:unfinished')
 })
 
@@ -52,6 +55,7 @@ test('a session name keeps references whole and skips lines that hold only files
 
 test('names read as words and recognize references cut by older versions', () => {
   assert.equal(messageWords('[[p:.mew/assets/a.jpg]]사진 [[mew-document:docs:guide.md|안내서]] [[docs:sub/other.md]]'), '사진 안내서 other.md')
+  assert.equal(messageWords('[[mew-project:%2Frepo%2Fapp|app]] 확인'), 'app 확인')
   assert.equal(messageWords('[[p:.mew/assets/a.jpg]]'), '')
   for (const cut of ['[[.workspace:.mew/temp/a…', '보기 [[mew-doc…', '제목 [[docs:.mew/temp/assets/long']) assert.equal(isCutName(cut), true)
   for (const whole of ['[[.workspace:.mew/temp/assets/a.jpg]]그래서…', '배열 [[1, 2]]…', '일반 텍스트…']) assert.equal(isCutName(whole), false)

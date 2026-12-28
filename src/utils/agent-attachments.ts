@@ -2,6 +2,7 @@ import { UPLOADED_ATTACHMENT_TOKEN, attachmentPrompt, type AgentAttachmentRef } 
 export { attachmentPrompt, withoutAttachmentTokens } from '../../shared/agent-attachment.ts'
 
 type FileReference = { from: number; to: number; token: string; project: string; path: string; title?: string }
+export type ProjectReference = { from: number; to: number; token: string; path: string; name: string }
 const escapeReference = (value: string) => value.replace(/[\\|[\]\r\n]/g, char => `\\${char === '\n' ? 'n' : char === '\r' ? 'r' : char}`)
 const unescapeReference = (value: string) => value.replace(/\\([\\|[\]nr])/g, (_, char: string) => char === 'n' ? '\n' : char === 'r' ? '\r' : char)
 
@@ -9,9 +10,23 @@ export function documentReference(project: string, path: string, title: string):
   return `[[mew-document:${encodeURIComponent(project)}:${escapeReference(path)}|${escapeReference(title)}]]`
 }
 
+export function projectReference(path: string, name: string): string {
+  return `[[mew-project:${encodeURIComponent(path)}|${escapeReference(name)}]]`
+}
+
+export function projectReferenceTokens(text: string): ProjectReference[] {
+  return [...text.matchAll(/\[\[mew-project:([^|\r\n[\]]+)\|((?:\\[^\r\n]|[^\r\n[\]\\])*)\]\]/g)].flatMap(match => {
+    let path: string
+    try { path = decodeURIComponent(match[1]) } catch { return [] }
+    const name = unescapeReference(match[2]).trim()
+    if (!path || !name) return []
+    return [{ from: match.index, to: match.index + match[0].length, token: match[0], path, name }]
+  })
+}
+
 export function documentReferenceTokens(text: string): FileReference[] {
   const legacy: FileReference[] = [...text.matchAll(/\[\[([^:[\]\r\n]+):([^\r\n[\]]+)\]\]/g)]
-    .filter(match => match[1] !== 'mew-upload' && match[1] !== 'mew-document' && !/^\.mew\/(?:temp\/assets|assets|files)\//.test(match[2]))
+    .filter(match => match[1] !== 'mew-upload' && match[1] !== 'mew-document' && match[1] !== 'mew-project' && !/^\.mew\/(?:temp\/assets|assets|files)\//.test(match[2]))
     .map(match => ({ from: match.index, to: match.index + match[0].length, token: match[0], project: match[1], path: match[2] }))
   const titled: FileReference[] = [...text.matchAll(/\[\[mew-document:([^:[\]\r\n]+):((?:\\[^\r\n]|[^\r\n[\]\\])+)\]\]/g)].flatMap(match => {
     const body = match[2]

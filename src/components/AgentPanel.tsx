@@ -19,9 +19,9 @@ import { useRuntimeInstall } from '../hooks/use-runtime-install'
 import { RuntimeUpdateAction, useRuntimeUpdates } from './runtime-update-actions'
 import { AgentAttachmentIcon } from './agent-attachment-icon'
 import { AgentEmptyHistory, AgentHistoryRows, AgentHistorySearchForm, useAgentHistorySearch, useHistoryQueryInput } from './agent-history-list'
-import { AgentDocumentTag } from './agent-document-tag'
+import { AgentDocumentTag, AgentProjectTag } from './agent-document-tag'
 import { AgentMessageTags } from './agent-message-tags'
-import { attachmentKind, conversationAttachments, documentReferenceTokens, questionCopyText, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
+import { attachmentKind, conversationAttachments, documentReferenceTokens, projectReferenceTokens, questionCopyText, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
 import { AgentMediaPreviewDialog } from './agent-media-preview-dialog'
 import { AgentMediaPrepDialog } from './AgentMediaPrepDialog'
 import { prepMediaKind } from '../utils/agent-media-compress'
@@ -120,10 +120,10 @@ import {
 import { preferredRuntime, RUNTIME_KEY } from '../utils/agent-runtime-options'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, runtimeOf } from './agentRuntimes'
 import { TerminalLauncher } from './TerminalLauncher'
-import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
+import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type AgentScheduledPrompt, type RegisteredProject, type SkillSummary } from '../api/client'
 import type { MentionInputHandle } from './agent-composer-input'
 import { MentionTextarea, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
-import { agentInputMentionOptions } from '../utils/agentInputMentions'
+import { agentInputMentionOptions, agentInputProjectMentionOptions } from '../utils/agentInputMentions'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
 import { RuntimeSettingsButton } from './RuntimeSettingsModal'
 import { AgentAccountCard } from './AgentAccountCard'
@@ -265,6 +265,7 @@ function ResizableQueueTextarea({
   onKeyDown,
   label,
   onOpenFile,
+  onOpenProject,
   options,
   triggers,
   onTriggerChange,
@@ -274,6 +275,7 @@ function ResizableQueueTextarea({
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void
   label: string
   onOpenFile: OpenWorkspaceFile
+  onOpenProject?: (workspacePath: string) => void
   options: MentionOption[]
   triggers: TriggerOptionSet[]
   onTriggerChange: (trigger: string | null) => void
@@ -361,6 +363,7 @@ function ResizableQueueTextarea({
         value={value}
         onChange={onChange}
         onOpenFile={onOpenFile}
+        onOpenProject={onOpenProject}
         options={options}
         triggers={triggers}
         onTriggerChange={onTriggerChange}
@@ -479,18 +482,26 @@ function AgentAttachmentTag({ attachment, onPreview }: {
   )
 }
 
-function agentMessageContent(text: string, files: AgentAttachment[], onPreview: (file: AgentAttachment) => void, onOpenFile: OpenWorkspaceFile): ReactNode[] {
+function agentMessageContent(text: string, files: AgentAttachment[], onPreview: (file: AgentAttachment) => void, onOpenFile: OpenWorkspaceFile, onOpenProject?: (workspacePath: string) => void): ReactNode[] {
   const content: ReactNode[] = []
   const referenced = new Set<AgentAttachment>()
   let from = 0
-  const tokens = [...uploadedAttachmentTokens(text), ...documentReferenceTokens(text)].sort((a, b) => a.from - b.from)
+  const tokens = [
+    ...uploadedAttachmentTokens(text).map(token => ({ ...token, kind: 'upload' as const })),
+    ...documentReferenceTokens(text).map(token => ({ ...token, kind: 'document' as const })),
+    ...projectReferenceTokens(text).map(token => ({ ...token, kind: 'project' as const })),
+  ].sort((a, b) => a.from - b.from)
   for (const token of tokens) {
     content.push(withoutAttachmentTokens(text.slice(from, token.from)))
-    const file = files.find(file => file.project === token.project && file.relPath === token.path)
-    if (file) referenced.add(file)
-    if (file && token.title === undefined) {
-      content.push(<AgentAttachmentTag key={token.from} attachment={file} onPreview={onPreview} />)
-    } else content.push(<AgentDocumentTag key={token.from} project={token.project} path={token.path} title={token.title} copyToken={token.token} onOpenFile={onOpenFile} />)
+    if (token.kind === 'project') {
+      content.push(<AgentProjectTag key={token.from} path={token.path} name={token.name} copyToken={token.token} onOpenProject={onOpenProject} />)
+    } else {
+      const file = files.find(file => file.project === token.project && file.relPath === token.path)
+      if (file) referenced.add(file)
+      if (file && token.title === undefined) {
+        content.push(<AgentAttachmentTag key={token.from} attachment={file} onPreview={onPreview} />)
+      } else content.push(<AgentDocumentTag key={token.from} project={token.project} path={token.path} title={token.title} copyToken={token.token} onOpenFile={onOpenFile} />)
+    }
     from = token.to
   }
   content.push(withoutAttachmentTokens(text.slice(from)))
@@ -2801,6 +2812,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onForgetSession={(id, runtime, cwd) => forgetTabSession(id, runtime, cwd, targetWs)}
               onRegister={registerFor(targetWs)}
               onOpenFile={onOpenFile}
+              onOpenProject={onOpenProject}
               onOpenGuidanceFile={onOpenGuidanceFile}
               onBackToPicker={() => showNewTabPicker('agent', targetWs)}
               onRuntimeChange={(runtime) => switchTabRuntime(tab.id, runtime, targetWs)}
@@ -3477,6 +3489,7 @@ function AgentSessionView({
   onForgetSession,
   onRegister,
   onOpenFile,
+  onOpenProject,
   onOpenGuidanceFile,
   onBackToPicker,
   onRuntimeChange,
@@ -3529,6 +3542,7 @@ function AgentSessionView({
   onForgetSession: (tabId: string, runtime: string, cwd: string) => void
   onRegister: (tabId: string, send: ((payload: Record<string, unknown>) => void) | null) => void
   onOpenFile: OpenWorkspaceFile
+  onOpenProject?: (workspacePath: string) => void
   onOpenGuidanceFile?: (path: string) => void
   onBackToPicker: () => void
   onRuntimeChange: (runtime: string) => void
@@ -3536,7 +3550,7 @@ function AgentSessionView({
   onToggleInfo: () => void
 }) {
   const api = useWorkspaceApi()
-  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchFullTree, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
+  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchFullTree, fetchProjectRegistry, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
   const fileWorkspace = api.scope?.workspacePath ?? workingWorkspace
   const inputScope = useMemo(() => ({ account: cacheAccount,
     projectPath: api.scope?.projectPath ?? notificationWorkspace,
@@ -5368,6 +5382,7 @@ function AgentSessionView({
 
   const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
   const [documentsMentionTree, setDocumentsMentionTree] = useState<TreeNode[]>([])
+  const [registeredProjects, setRegisteredProjects] = useState<RegisteredProject[]>([])
   useEffect(() => {
     setDocumentsMentionTree([])
     if (mentionTrigger !== '@' || cliMode || !active) return
@@ -5388,9 +5403,22 @@ function AgentSessionView({
     return () => { controller?.abort(); window.removeEventListener('mew:permissions-changed', refresh) }
   }, [mentionTrigger, cliMode, active, notificationWorkspace, fetchFullTree])
 
+  useEffect(() => {
+    if (mentionTrigger !== '#' || cliMode || !active) return
+    const controller = new AbortController()
+    void fetchProjectRegistry(controller.signal).then(({ projects }) => {
+      if (!controller.signal.aborted) setRegisteredProjects(projects)
+    }).catch(() => { /* Keep existing candidates and subprojects; reopening # retries. */ })
+    return () => controller.abort()
+  }, [mentionTrigger, cliMode, active, notificationWorkspace, fetchProjectRegistry])
+
   const fileMentionOptions = useMemo<MentionOption[]>(
     () => agentInputMentionOptions(tree, project, focusedFilePath, documentsMentionTree, uiLocale),
     [tree, project, focusedFilePath, documentsMentionTree, uiLocale],
+  )
+  const projectMentionOptions = useMemo<MentionOption[]>(
+    () => agentInputProjectMentionOptions(registeredProjects, workingWorkspace, tree),
+    [registeredProjects, workingWorkspace, tree],
   )
   const slashTriggers = useMemo<TriggerOptionSet[]>(
     () => [
@@ -5407,8 +5435,8 @@ function AgentSessionView({
     [skills],
   )
   const mentionTriggers = useMemo<TriggerOptionSet[]>(
-    () => slashTriggers,
-    [slashTriggers],
+    () => [...slashTriggers, { trigger: '#', options: projectMentionOptions }],
+    [slashTriggers, projectMentionOptions],
   )
 
   const harnessButtons = <AgentHarnessButtons
@@ -5620,7 +5648,7 @@ function AgentSessionView({
             ><AgentConversationItem item={item} expanded={expanded} showSettings={settingsChanges.get(item.key)} runtime={runtime}
             workError={workErrors[item.key]} onLoadWork={loadWorkDetails}
             project={project} workspacePath={fileWorkspace || cwd} readOnly={!!historyPreview || !!targetView} loadingActive={visible} busy={item.key === pendingReplyKey ? null : !historyPreview && !targetView && item.kind === 'turn' && !item.done ? meta?.activeTask === 'cli' ? false : meta?.busy ?? null : false}
-            now={item.kind === 'turn' && !item.done ? now : 0} toggle={toggle} send={send} onOpenFile={onOpenFile} onOpenError={setErrorDetail}
+            now={item.kind === 'turn' && !item.done ? now : 0} toggle={toggle} send={send} onOpenFile={onOpenFile} onOpenProject={onOpenProject} onOpenError={setErrorDetail}
             onRunCommand={allowTerminal ? runCodeCommand : undefined} codeRunDisabled={codeRunDisabled || (item.kind === 'turn' && !item.done && !targetView)} onReply={reply} onJumpToReply={jumpToMessage} /></div>
           })())}
       </div>
@@ -5824,6 +5852,7 @@ function AgentSessionView({
                       <ResizableQueueTextarea
                         label={uiText("예약 메시지 수정칸")}
                         onOpenFile={onOpenFile}
+                        onOpenProject={onOpenProject}
                         options={fileMentionOptions}
                         triggers={mentionTriggers}
                         onTriggerChange={setMentionTrigger}
@@ -5985,6 +6014,7 @@ function AgentSessionView({
             autoFocus={focusRequest > 0 && !editingQueued}
             imageCapable
             onOpenFile={composerCliMode ? undefined : onOpenFile}
+            onOpenProject={composerCliMode ? undefined : onOpenProject}
             value={composerDraft}
             resolvePendingToken={token => pendingAttachmentResults.current.get(token)}
             attachmentForToken={composerCliMode ? undefined : token => {
@@ -6257,7 +6287,7 @@ function FastModeIcon({ mode }: { mode: FastMode }) {
 }
 
 const AgentConversationItem = memo(function AgentConversationItem({ item, expanded, showSettings, runtime, project, workspacePath, busy, now, loadingActive,
-  toggle, send, onOpenFile, onOpenError, readOnly, onRunCommand, codeRunDisabled, workError, onLoadWork, onReply, onJumpToReply }: {
+  toggle, send, onOpenFile, onOpenProject, onOpenError, readOnly, onRunCommand, codeRunDisabled, workError, onLoadWork, onReply, onJumpToReply }: {
   item: Item
   expanded: Set<string>
   showSettings?: { runtime: boolean; model: boolean; thinking: boolean; permission: boolean }
@@ -6270,6 +6300,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   toggle: (key: string) => void
   send: (payload: Record<string, unknown>) => void
   onOpenFile: OpenWorkspaceFile
+  onOpenProject?: (workspacePath: string) => void
   onOpenError: (detail: { title: string; detail: string }) => void
   readOnly: boolean
   onRunCommand?: (command: string) => void
@@ -6330,7 +6361,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     }))
     const copyQuestionText = questionCopyText(item.text, rawFiles)
     const hasQuestionActions = !!copyQuestionText || !!replyButton
-    const hasReferences = files.length > 0 || documentReferenceTokens(item.text).length > 0
+    const hasReferences = files.length > 0 || documentReferenceTokens(item.text).length > 0 || projectReferenceTokens(item.text).length > 0
     // 내가 쓴 말이라 이미 아는 내용이다 — 턴 버블과 같게 접어 두고, 눌러야 다 보인다
     return (
       <div key={item.key} data-agent-question={item.key} className="space-y-2">
@@ -6382,8 +6413,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                 }}
                 className={`relative min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text ${open ? 'block' : 'line-clamp-2'}`}>
                 {item.reply ? <><AgentReplyLink reply={item.reply} onJump={onJumpToReply} />{' '}
-                  <span>{agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}</span></>
-                  : agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}
+                  <span>{agentMessageContent(item.text.trim(), files, setPreview, onOpenFile, onOpenProject)}</span></>
+                  : agentMessageContent(item.text.trim(), files, setPreview, onOpenFile, onOpenProject)}
               </span>
             </div> : <button type="button" aria-expanded={open} onClick={toggleBubble}
               className="col-start-2 flex min-w-0 items-start gap-2 rounded-lg rounded-tr-none bg-surface-raised px-3 py-2 text-left text-ink">

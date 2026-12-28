@@ -1,11 +1,16 @@
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 import type { TreeNode } from '@mew/editor'
 import type { MentionOption } from '../components/MentionTextarea'
+import { projectReference } from './agent-attachments.ts'
 
 const FOCUSED_FILE = -1
 const SUBPROJECT = 0
 const FOLDER = 1
 const FILE = 2
+
+const CURRENT_PROJECT = 0
+const REGISTERED_PROJECT = 1
+const DISCOVERED_SUBPROJECT = 2
 
 /**
  * 에이전트 입력의 @ 목록. 하위 프로젝트로 지정된 트리 노드는 대괄호 토큰을 한 줄로 넣고,
@@ -61,5 +66,54 @@ export function agentInputMentionOptions(tree: TreeNode[], project: string, focu
 
   visit(tree, project)
   visit(documentsTree, 'docs')
+  return [...options.values()]
+}
+
+/**
+ * 에이전트 입력의 # 목록. 등록된 프로젝트와 현재 트리의 하위 프로젝트를
+ * [[mew-project:...]] 참조 토큰으로 넣는다.
+ */
+export function agentInputProjectMentionOptions(
+  projects: { path: string; name: string }[],
+  currentWorkspacePath: string | null = null,
+  tree: TreeNode[] = [],
+): MentionOption[] {
+  const options = new Map<string, MentionOption>()
+
+  for (const item of projects) {
+    const id = `project-ref:${item.path}`
+    if (options.has(id)) continue
+    options.set(id, {
+      id,
+      label: item.name,
+      hint: item.path,
+      hintTruncateStart: true,
+      insert: projectReference(item.path, item.name),
+      sortPriority: item.path === currentWorkspacePath ? CURRENT_PROJECT : REGISTERED_PROJECT,
+    })
+  }
+
+  const visit = (nodes: TreeNode[]) => {
+    for (const node of nodes) {
+      if (node.project && currentWorkspacePath) {
+        const base = currentWorkspacePath.replace(/\/+$/, '')
+        const fullPath = `${base}/${node.path.replace(/^\/+/, '')}`
+        const id = `project-ref:${fullPath}`
+        if (!options.has(id)) {
+          options.set(id, {
+            id,
+            label: node.name,
+            hint: fullPath,
+            hintTruncateStart: true,
+            insert: projectReference(fullPath, node.name),
+            sortPriority: DISCOVERED_SUBPROJECT,
+          })
+        }
+      }
+      if (node.children) visit(node.children)
+    }
+  }
+  visit(tree)
+
   return [...options.values()]
 }

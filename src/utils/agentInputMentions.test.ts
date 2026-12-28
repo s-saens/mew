@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { agentInputMentionOptions } from './agentInputMentions.ts'
+import { agentInputMentionOptions, agentInputProjectMentionOptions } from './agentInputMentions.ts'
 
 test('@ 멘션은 하위 프로젝트, 폴더, 파일 순으로 가나다 정렬한다', () => {
   const options = agentInputMentionOptions(
@@ -67,4 +67,31 @@ test('editing Documents deduplicates loaded files and preserves the focused docu
   assert.equal(options[0].insert, '[[docs:notes.md]]')
   assert.equal(options[0].hint, 'Documents/notes.md')
   assert.equal(options[0].sortPriority, -1)
+})
+
+test('# project mentions prioritize the current project, deduplicate paths, and include discovered subprojects', () => {
+  const options = agentInputProjectMentionOptions(
+    [
+      { path: '/repo/beta', name: 'beta' },
+      { path: '/repo/alpha', name: 'alpha' },
+      { path: '/repo/alpha', name: 'alpha-dup' },
+    ],
+    '/repo/alpha',
+    [
+      { name: 'sub-app', path: 'sub-app', type: 'dir', project: true },
+      { name: 'beta', path: 'beta', type: 'dir', project: true },
+      { name: 'docs', path: 'docs', type: 'dir' },
+    ],
+  )
+
+  const shown = options
+    .sort((a, b) => (a.sortPriority! - b.sortPriority!) || a.label.localeCompare(b.label, 'ko-KR'))
+    .map(option => [option.label, option.hint, option.insert, option.sortPriority])
+
+  assert.deepEqual(shown, [
+    ['alpha', '/repo/alpha', '[[mew-project:%2Frepo%2Falpha|alpha]]', 0],
+    ['beta', '/repo/beta', '[[mew-project:%2Frepo%2Fbeta|beta]]', 1],
+    ['beta', '/repo/alpha/beta', '[[mew-project:%2Frepo%2Falpha%2Fbeta|beta]]', 2],
+    ['sub-app', '/repo/alpha/sub-app', '[[mew-project:%2Frepo%2Falpha%2Fsub-app|sub-app]]', 2],
+  ])
 })

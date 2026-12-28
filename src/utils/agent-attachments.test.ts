@@ -8,6 +8,8 @@ import {
   documentReference,
   documentReferenceTokens,
   findComposerAttachmentRange,
+  projectReference,
+  projectReferenceTokens,
   questionCopyText,
   replaceComposerAttachmentToken,
   uploadedAttachmentTokens,
@@ -97,6 +99,20 @@ test('titled references preserve legacy paths containing pipes and do not reinte
   assert.deepEqual(uploadedAttachmentTokens(text).map(ref => ref.path), ['.mew/temp/assets/[a|b\\name.png'])
   assert.equal(withoutAttachmentTokens(text), `${old}  ${titled} ${titled}`)
   assert.deepEqual(documentReferenceTokens('[[mew-document:docs:path.md]] [[mew-document:docs:|Title]] [[mew-document:%GG:path.md|Title]]'), [])
+})
+
+test('project references encode/decode safely and are excluded from document tokens', () => {
+  const token = projectReference('/workspace/my project', 'My [App] | One')
+  const text = `참조 ${token} 그리고 ${token}`
+  const references = projectReferenceTokens(text)
+  assert.deepEqual(references.map(({ path, name }) => ({ path, name })), [
+    { path: '/workspace/my project', name: 'My [App] | One' },
+    { path: '/workspace/my project', name: 'My [App] | One' },
+  ])
+  for (const ref of references) assert.equal(text.slice(ref.from, ref.to), ref.token)
+  assert.deepEqual(documentReferenceTokens(text), [])
+  assert.deepEqual(uploadedAttachmentTokens(text), [])
+  assert.deepEqual(projectReferenceTokens('[[mew-project:/a]] [[mew-project:|Name]] [[mew-project:%GG|Name]] [[mew-project:/a|   ]]'), [])
 })
 
 test('composer attachment helpers match temp/assets tokens and replace specific occurrences in place', () => {

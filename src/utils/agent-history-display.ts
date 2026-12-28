@@ -1,26 +1,27 @@
-import { attachmentKind, documentReferenceTokens, uploadedAttachmentTokens, withoutAttachmentTokens } from './agent-attachments.ts'
+import { attachmentKind, documentReferenceTokens, projectReferenceTokens, uploadedAttachmentTokens, withoutAttachmentTokens } from './agent-attachments.ts'
 
-type AttachmentLabels = Record<ReturnType<typeof attachmentKind> | 'document', string>
-type MessageTag = { kind: keyof AttachmentLabels; name: string; token: string }
+type AttachmentLabels = Record<ReturnType<typeof attachmentKind> | 'document', string> & { project?: string }
+type MessageTag = { kind: ReturnType<typeof attachmentKind> | 'document' | 'project'; name: string; token: string }
 
 // Saved titles can end inside a long reference. The ellipsis marks one cut before its path was recognizable.
-const CUT_REFERENCE = /\[\[(?:mew-document:[^\n]*|[^:\]\n]+:\.mew\/(?:temp\/assets|assets|files)\/[^\]\n]*|[^\]\n]*…)$/u
+const CUT_REFERENCE = /\[\[(?:mew-document:[^\n]*|mew-project:[^\n]*|[^:\]\n]+:\.mew\/(?:temp\/assets|assets|files)\/[^\]\n]*|[^\]\n]*…)$/u
 const fileName = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path
 
-/** Splits a message into its text and the document and file references that display as tags. */
+/** Splits a message into its text and the document, project, and file references that display as tags. */
 export function messageParts(text: string): (string | MessageTag)[] {
   const tokens = [
-    ...uploadedAttachmentTokens(text).map(token => ({ ...token, kind: attachmentKind('', token.path) })),
-    ...documentReferenceTokens(text).map(token => ({ ...token, kind: 'document' as const })),
+    ...uploadedAttachmentTokens(text).map(token => ({ from: token.from, to: token.to, token: token.token, kind: attachmentKind('', token.path) as MessageTag['kind'], name: fileName(token.path) })),
+    ...documentReferenceTokens(text).map(token => ({ from: token.from, to: token.to, token: token.token, kind: 'document' as const, name: token.title?.trim() || fileName(token.path) })),
+    ...projectReferenceTokens(text).map(token => ({ from: token.from, to: token.to, token: token.token, kind: 'project' as const, name: token.name })),
   ].sort((a, b) => a.from - b.from)
   const parts: (string | MessageTag)[] = []
   let position = 0
-  for (const { from, to, kind, token, path, title } of tokens) {
-    parts.push(text.slice(position, from), { kind, token, name: title?.trim() || fileName(path) })
+  for (const { from, to, kind, token, name } of tokens) {
+    parts.push(text.slice(position, from), { kind, token, name })
     position = to
   }
   const rest = text.slice(position), cut = CUT_REFERENCE.exec(rest)
-  if (cut) parts.push(rest.slice(0, cut.index), { kind: cut[0].startsWith('[[mew-document:') ? 'document' : 'file', token: cut[0], name: '' })
+  if (cut) parts.push(rest.slice(0, cut.index), { kind: cut[0].startsWith('[[mew-project:') ? 'project' : cut[0].startsWith('[[mew-document:') ? 'document' : 'file', token: cut[0], name: '' })
   else parts.push(rest)
   return parts.filter(part => part !== '')
 }
@@ -36,12 +37,12 @@ export function historyDisplayTitle(title: string, labels: AttachmentLabels): st
 }
 
 export function historyDisplayText(text: string, labels: AttachmentLabels): string {
-  return messageParts(text).map(part => typeof part === 'string' ? part : labels[part.kind]).join('')
+  return messageParts(text).map(part => typeof part === 'string' ? part : part.kind === 'project' ? (labels.project ?? labels.document) : labels[part.kind]).join('')
 }
 
-/** Words only, for names and editing: documents by title, uploaded files left out. */
+/** Words only, for names and editing: documents and projects by name, uploaded files left out. */
 export function messageWords(text: string): string {
-  return withoutAttachmentTokens(messageParts(text).map(part => typeof part === 'string' ? part : part.kind === 'document' ? part.name : '').join(''))
+  return withoutAttachmentTokens(messageParts(text).map(part => typeof part === 'string' ? part : part.kind === 'document' || part.kind === 'project' ? part.name : '').join(''))
     .replace(/\s+/g, ' ').trim()
 }
 
