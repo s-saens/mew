@@ -2,7 +2,7 @@
 title: "Appearance, notifications, Dock, and keyboard shortcut settings"
 description: "Explains themes, file icons, language, notifications, Dock settings, keyboard shortcuts, and mobile setup and navigation."
 created: 2026-10-22
-updated: "2026-12-24"
+updated: "2026-12-28"
 상위파일: "MOC.md"
 ---
 
@@ -24,7 +24,7 @@ Language and font lists use custom dropdowns that follow the app theme. Fonts ca
 
 Changing the language immediately updates agent history, loading, and refresh text, as well as wording in the editor, search, files, Git, scheduling and shared confirmation dialogs. Open editors, terminals, and drafts in progress are preserved. Documents, conversations, filenames, and original output from external commands remain unchanged. Implementation and checks for missing translations follow the [UI translation contract](../../.mew/docs/development/ui-foundations.md#ui-translation).
 
-In the header menu → **Settings → Appearance**, select a theme combining **background, text, and primary colors**. Each button shows `A` in the text color and `a` in the primary color on the theme background. Clicking the default Dark/Light or Midnight, Forest, Paper, Rose, and Ocean presets applies them immediately. Midnight, Rose, and Ocean use slowly moving gradient backgrounds that blend two colors smoothly. The selected theme and custom list are shared across devices for the same account.
+In the header menu → **Settings → Appearance**, select a theme combining **background, text, and primary colors**. Each button shows `A` in the text color and `a` in the primary color on the theme background. Clicking the default Dark/Light or Midnight, Forest, Paper, Rose, Ocean, and Aurora presets applies them immediately. Midnight, Rose, Ocean, and Aurora use slowly moving gradient backgrounds that blend two colors smoothly. The selected theme and custom list are shared across devices for the same account.
 
 Use the final **+** button to copy and customize the current theme. Background, gradient, text, and primary color buttons are grouped together; on narrow screens, the text and primary colors move together to the next line. Clicking a color button opens a color picker over the settings below without repositioning other items. Change colors by dragging in the color area (mouse or touch), using the hue, saturation, and brightness sliders, or entering a 6-digit HEX code. Reset restores that color to its value when editing began. Clicking the save (floppy disk) icon to the right of the title adds the preview combination to the grid and applies it to the screen. Identical combinations are not saved twice. Clicking a saved custom theme card applies that theme and immediately opens the editing area below the grid. In this state, the save icon replaces that entry, while the adjacent delete (trash) icon deletes it and returns to the default theme. The delete icon is not shown while adding a new theme. Both icons have tooltips and accessible names.
 

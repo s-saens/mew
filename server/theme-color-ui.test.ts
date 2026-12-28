@@ -145,7 +145,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.getByRole('button', { name: '커스텀 1', exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: '커스텀 1', exact: true }).getAttribute('aria-pressed'), 'true')
     assert.equal((await stored()).palette.primary, '#3094dd', 'migration preserves the previous visible accent')
-    assert.equal(await grid.getByRole('button').count(), 9, 'seven presets, the migrated theme and the final add button')
+    assert.equal(await grid.getByRole('button').count(), 10, 'eight presets, the migrated theme and the final add button')
     assert.equal(await page.locator('select, datalist, input[list]').count(), 0)
     const language = page.getByRole('combobox', { name: '언어', exact: true })
     await language.press('Enter'); await language.press('ArrowDown')
@@ -413,7 +413,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal((await globalBackground()).image, 'none')
     assert.equal((await globalBackground()).animation, 'none')
     for (const preset of presets) {
-      const labels = ['다크', '라이트', '미드나이트', '포레스트', '페이퍼', '로즈', '오션']
+      const labels = ['다크', '라이트', '미드나이트', '포레스트', '페이퍼', '로즈', '오션', '오로라']
       const tile = page.getByRole('button', { name: labels[presets.indexOf(preset)], exact: true })
       await tile.focus(); await tile.press('Enter')
       assert.equal(await tile.getAttribute('aria-pressed'), 'true')
@@ -425,8 +425,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const layer = await globalBackground()
       const tileLayer = await sampleBackground(tile)
       await checkOverlayAppearance(preset.id)
-      if (['midnight', 'rose', 'ocean'].includes(preset.id)) {
-        assert.ok(preset.palette.gradient, `${preset.id} has a gradient preset`)
+      if (preset.palette.gradient) {
         assert.equal(layer.gradient, true)
         assert.match(layer.image, /gradient\(/)
         assert.match(tileLayer.image, /gradient\(/)
@@ -451,7 +450,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     for (const width of [1100, 390, 320]) {
       await page.setViewportSize({ width, height: 850 })
       if (width === 390) await page.getByRole('button', { name: '화면', exact: true }).click()
-      for (const [id, label] of [['midnight', '미드나이트'], ['rose', '로즈'], ['ocean', '오션']]) {
+      for (const [id, label] of [['midnight', '미드나이트'], ['rose', '로즈'], ['ocean', '오션'], ['aurora', '오로라']]) {
         await page.getByRole('button', { name: label, exact: true }).click()
         assert.equal((await globalBackground()).gradient, true)
         await checkOverlayAppearance(`${width}/${id}`)

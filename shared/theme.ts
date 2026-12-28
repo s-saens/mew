@@ -27,7 +27,8 @@ export const THEME_PRESETS = [
   { id: 'paper', palette: { background: '#f6f0e3', text: '#433d31', primary: '#8c633a' } },
   { id: 'rose', palette: { background: '#f9eff1', text: '#4b313b', primary: '#aa456b', gradient: { colors: ['#f2d9e7', '#fae6d8'], angle: 135, animated: true } } },
   { id: 'ocean', palette: { background: '#edf5fa', text: '#203e51', primary: '#236a9b', gradient: { colors: ['#d4e6fb', '#d2efeb'], angle: 135, animated: true } } },
-] satisfies { id: 'dark' | 'light' | 'midnight' | 'forest' | 'paper' | 'rose' | 'ocean', palette: ThemePalette }[]
+  { id: 'aurora', palette: { background: '#08050d', text: '#dbe7f5', primary: '#94e4cc', gradient: { colors: ['#14111f', '#091b1f'], angle: 201, animated: true } } },
+] satisfies { id: 'dark' | 'light' | 'midnight' | 'forest' | 'paper' | 'rose' | 'ocean' | 'aurora', palette: ThemePalette }[]
 export const DEFAULT_THEME_PALETTE: ThemePalette = THEME_PRESETS[2].palette
 
 export function themeBackgroundImage(value: ThemePalette): string {

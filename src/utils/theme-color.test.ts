@@ -162,7 +162,7 @@ test('all preset palettes use the selected three colors and readable links and s
     for (const token of ['accent', 'accent-strong'] as const) assert.ok(colorContrast(colors['ink-on-accent'], colors[token]) >= 4.5, `${id} button ${token}`)
     assert.notEqual(colors.accent, colors['accent-strong'], `${id} hover changes the primary button`)
     assert.ok(luminance(colors['accent-glow']) >= (themePaletteMode(palette) === 'dark' ? .295 : .445), `${id} glow stays luminous`)
-    assert.equal(themePaletteMode(palette), ['dark', 'midnight', 'forest'].includes(id) ? 'dark' : 'light')
+    assert.equal(themePaletteMode(palette), ['dark', 'midnight', 'forest', 'aurora'].includes(id) ? 'dark' : 'light')
   }
 })
 
@@ -175,6 +175,7 @@ test('only gradient component fills gain alpha, with independent opaque tokens a
     paper: ['#eee8db', '#f1ebde', '#e9e3d6', '#ddd7ca'],
     rose: ['#f1e6e9', '#f4e9ec', '#ece1e3', '#e1d4d8'],
     ocean: ['#e4edf2', '#e7f0f5', '#dee7ed', '#d0dbe2'],
+    aurora: ['#14121b', '#14121b', '#23222b', '#3c3d46'],
   }
   const componentTokens = ['surface', 'surface-raised', 'surface-hover'] as const
   for (const { id, palette } of THEME_PRESETS) {
@@ -224,8 +225,8 @@ test('applying a palette replaces every surface and text token and derives the m
     assert.equal(properties.get('--theme-background-animation'), preset.palette.gradient?.animated ? 'theme-background-drift 18s ease-in-out infinite alternate' : 'none')
     assert.equal(properties.has('--color-danger'), false, 'semantic error colors remain independent')
   }
-  assert.deepEqual(modes, [true, false, true, true, false, false, false])
-  assert.deepEqual(gradients, [false, false, true, false, false, true, true])
+  assert.deepEqual(modes, [true, false, true, true, false, false, false, true])
+  assert.deepEqual(gradients, [false, false, true, false, false, true, true, true])
   applyThemePalette(THEME_PRESETS[0].palette, root as unknown as Pick<HTMLElement, 'style' | 'classList'>)
   assert.equal(properties.get('--theme-background-image'), 'none', 'switching to solid removes the previous mesh')
   assert.equal(properties.get('--theme-background-animation'), 'none')
