@@ -1,8 +1,8 @@
 ---
 title: "UI foundations, themes, and copy"
-description: "Shared visual foundations for compact layouts, icons, nested tooltip ownership, caret-only text field focus, scrollbars, theme colors, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
+description: "Shared visual foundations for compact layouts, icons, nested tooltip ownership, caret-only text field focus, scrollbars, theme colors and the Aurora default, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
 created: "2026-11-03"
-updated: "2026-12-26"
+updated: "2026-12-28"
 상위파일: "ui-contracts.md"
 ---
 
@@ -66,7 +66,7 @@ Appearance settings select one `ThemePalette` from `shared/theme.ts`: opaque 6-d
 
 Normalize saved colors to lowercase. Exclude invalid, duplicate, and preset-matching custom entries; compare gradient presence, both colors, direction, and animation. If only `gradient` is invalid, discard it but keep the three valid colors. Add a selected theme absent from both presets and custom entries to the custom list for reselection. Failed saves leave it usable for the current session.
 
-If `mew:themes` is missing or the selected palette is invalid and there are no previous settings, the Midnight preset is used. The same default is used when storage cannot be read. If previous settings exist, the existing selection is preserved. Migration reads the `mew:theme` mode and `mew:theme-color`. It reads `accent` from the `mew:accent-color` object only when no theme color exists, and restores invalid legacy colors to the default `#4432a8`. It calculates the displayed accent for that mode from the legacy source and migrates it to the new `primary`, preserving the previous screen colors. Legacy settings are retained, and valid new settings take precedence.
+If `mew:themes` is missing or the selected palette is invalid and there are no previous settings, the Aurora preset is used. The same default is used when storage cannot be read. If previous settings exist, the existing selection is preserved. Migration reads the `mew:theme` mode and `mew:theme-color`. It reads `accent` from the `mew:accent-color` object only when no theme color exists, and restores invalid legacy colors to the default `#4432a8`. It calculates the displayed accent for that mode from the legacy source and migrates it to the new `primary`, preserving the previous screen colors. Legacy settings are retained, and valid new settings take precedence.
 
 When settings are read, if the selected solid-color palette exactly matches the three colors of the old Midnight, Rose, or Ocean preset and the stored custom list contains no identical solid-color palette, it is migrated to the new gradient preset. If the custom list contains the same combination, the user's saved solid colors are preserved. Migration does not occur during normalization or saving, preserving new solid-color custom themes.
 
@@ -99,7 +99,7 @@ Links and strong accents retain HSL hue/saturation and adjust lightness by binar
 - Glow accents (`--color-accent-glow`) preserve HSL hue and saturation and lift primary relative luminance to at least `0.30` in dark mode or `0.45` in light mode, keeping light-mode halos luminous instead of muddy. `agent-tab-working` uses `agent-tab-working-light` (a single tighter drop-shadow using `var(--color-accent-glow)` directly across all keyframes, avoiding cross-space `color-mix()`/`rgb` interpolation artifacts in Chromium) in light mode, and highlighted session-grid cards pair `border-accent/40` with `shadow-accent-glow/60` in light mode and `shadow-accent-glow/45` in dark mode.
 - `--color-ink-on-accent` keeps the mode's default text color when contrast suffices, otherwise choosing white or black. Preset body text, links, and text on solid accent/strong-accent buttons must reach 4.5:1. Solid `bg-accent` buttons (including agent permission allow actions, scheduled-message edit confirmations, and layout/skin save actions) must pair `text-ink-on-accent` with `hover:bg-accent-strong` rather than `text-ink`, hardcoded `text-white`, or `hover:bg-surface-hover`. Delete buttons use separate `--color-ink-on-danger`.
 
-`ThemeSettingsPanel` and `ThemeButton` show 7 presets and custom entries in an `Aa` grid. Midnight, Rose, and Ocean enable slow gradient animation. Selecting a preset/saved entry applies it immediately; final `+` copies the current palette into a draft.
+`ThemeSettingsPanel` and `ThemeButton` show 8 presets and custom entries in an `Aa` grid. Midnight, Rose, Ocean, and Aurora enable slow gradient animation. Selecting a preset/saved entry applies it immediately; final `+` copies the current palette into a draft.
 
 - Wrap background, gradient checkbox/two colors, text, and primary controls together; text and primary wrap as a pair. Compact `ColorPicker` stays fixed without pushing down the form.
 - **Gradient** reveals a 24px clock-style `ThemeGradientAngle`, matching color squares, a numeric field, and **Background Animation** immediately below. Use clockwise integer angles 0–359 from 0° at the top, adjustable by drag, arrows, or numeric input. Previews and theme buttons share the gradient.

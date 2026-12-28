@@ -14,7 +14,7 @@ On mobile, tap an item in the settings list to open its detail screen. Using bro
 
 ## Appearance settings
 
-Themes are saved to the logged-in account on the same Mew instance. Changes made on another device also appear on open screens, and the latest values are checked again when returning to the screen or reconnecting. If the account has no theme, the existing selection from the first browser to connect is imported; if no existing setting is available, it starts with **Midnight**.
+Themes are saved to the logged-in account on the same Mew instance. Changes made on another device also appear on open screens, and the latest values are checked again when returning to the screen or reconnecting. If the account has no theme, the existing selection from the first browser to connect is imported; if no existing setting is available, it starts with **Aurora**.
 
 Settings appear above all app work layers, including memo and task popups. Language and font selection lists within settings also operate above the settings dialog.
 

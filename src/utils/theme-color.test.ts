@@ -106,11 +106,14 @@ test('three-color themes inherit the previous visible dark/light appearance and 
   assert.equal(migrated.palette.primary, deriveThemeColors('#ff0000', 'dark').accent)
 })
 
-test('new and unreadable settings use Midnight while saved solid dark remains selected', () => {
+test('new and unreadable settings use Aurora while saved themes remain selected', () => {
   const midnight = THEME_PRESETS.find(preset => preset.id === 'midnight')!.palette
-  assert.deepEqual(DEFAULT_THEME_PALETTE, midnight)
+  const aurora = THEME_PRESETS.find(preset => preset.id === 'aurora')!.palette
+  assert.deepEqual(DEFAULT_THEME_PALETTE, aurora)
+  const saved = { palette: midnight, custom: [] }
+  assert.deepEqual(loadThemeSettings({ getItem: key => key === THEME_SETTINGS_KEY ? JSON.stringify(saved) : null }), saved)
   for (const raw of [null, '{broken', JSON.stringify({ palette: { background: 'invalid' } })]) {
-    assert.deepEqual(loadThemeSettings({ getItem: key => key === THEME_SETTINGS_KEY ? raw : null }), { palette: midnight, custom: [] })
+    assert.deepEqual(loadThemeSettings({ getItem: key => key === THEME_SETTINGS_KEY ? raw : null }), { palette: aurora, custom: [] })
   }
   const dark = THEME_PRESETS[0].palette
   assert.deepEqual(loadThemeSettings({ getItem: key => key === THEME_SETTINGS_KEY ? JSON.stringify({ palette: dark, custom: [] }) : null }), { palette: dark, custom: [] })

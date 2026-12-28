@@ -8,7 +8,7 @@ updated: "2026-12-28"
 status_hash: "4f239b57ff4cc09aac87a665e96e137692355fb592ecb3c0965c8ea2b7ff2181"
 files: ["src/components/SettingsModal.tsx", "src/components/theme-settings.tsx", "src/components/theme-gradient-angle.tsx", "src/components/overlay-layers.css", "packages/ui/src/color-picker.tsx", "src/i18n.tsx", "packages/ui/src/ui-messages.ts", "packages/ui/src/i18n-core.ts", "src/index.css", "src/utils/theme-color.ts", "shared/theme.ts", "src/hooks/use-account-theme.ts", "src/utils/account-theme.ts", "src/api/theme.ts", "server/userUiState.ts", "server/api.ts", "src/hooks/usePresence.ts", "src/App.tsx", "src/main.tsx", "index.html", "server/serve.ts", "public/fonts/ibm-plex/fonts.css", "shared/icon-packs.ts", "src/components/icon-pack-settings.tsx", "src/components/icon-pack-context.tsx"]
 commits: []
-description: "Defines eight built-in themes including Aurora, per-account palettes, gradients, custom theme editing, curated Material/Catppuccin/basic file icon choices with previews and license links, and cross-device synchronization. Covers language, local fonts, server explorer/schedule shortcuts, compact grouped menu, Dock placement, mobile settings navigation, shared backgrounds, contrast, popups, reduced motion, and remote-input priority."
+description: "Defines Aurora as the default among eight built-in themes, per-account palettes, gradients, custom theme editing, curated Material/Catppuccin/basic file icon choices with previews and license links, and cross-device synchronization. Covers language, local fonts, server explorer/schedule shortcuts, compact grouped menu, Dock placement, mobile settings navigation, shared backgrounds, contrast, popups, reduced motion, and remote-input priority."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -17,7 +17,7 @@ description: "Defines eight built-in themes including Aurora, per-account palett
 ## Requirements
 
 - Themes are saved to accounts on the same Mew instance and applied across all devices. Device-specific settings such as language, fonts, and key combinations retain their existing scope.
-- If there is no account theme or browser setting to migrate, use Midnight with an animated gradient by default. Preserve previously saved presets, custom themes, legacy modes, and theme colors.
+- If there is no account theme or browser setting to migrate, use Aurora with an animated gradient by default. Preserve previously saved presets, custom themes, legacy modes, and theme colors.
 - Provide an independent File icons choice under Appearance: Material Icon Theme, Catppuccin, or Basic icons (`none`, outline icons). Apply immediately, preserve the choice when changing palettes, and synchronize it with the account theme. Existing settings without a choice keep Material.
 - During initial app loading, authentication checks, and workspace preparation, show only the selected theme's full background and the centered text **Connecting…**. Follow dark, light, and custom solid-color and gradient backgrounds, and do not show the header, file explorer, or panel skeletons. Use the same screen for initial loading in browser popups.
 - Apply the close-tab key to internal tabs in the focused file, agent, terminal, or similar panel. If there is no tab to close, do not close a tab in another window.
