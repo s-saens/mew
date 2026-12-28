@@ -163,6 +163,31 @@ test('per-message build and deploy toggles are injected inline into compact prom
   assert.match(deployOnly.text, /Execution toggles.*Build off:.*Deploy on:/)
 })
 
+test('root README.md is omitted from entrypoints when agent entrypoints exist, kept as fallback or when configured', t => {
+  const dir = fs.mkdtempSync(path.join(DATA_DIR, 'readme-entry-'))
+  const localBinding = { projectRoot: dir, docsRoot: path.join(dir, 'docs') }
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Product')
+
+  const fallback = promptGuidance(readAgentContext(localBinding, dir, 'ko', policy.enabled)!, policy)
+  t.after(fallback.dispose)
+  assert.match(inspect(fallback.text).range('Before any work'), /Root-relative entries \["README\.md"\]/)
+
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Agents')
+  const withAgents = promptGuidance(readAgentContext(localBinding, dir, 'ko', policy.enabled)!, policy)
+  t.after(withAgents.dispose)
+  const startWithAgents = inspect(withAgents.text).range('Before any work')
+  assert.match(startWithAgents, /Root-relative entries \["AGENTS\.md"\]/)
+  assert.match(startWithAgents, /skip root README\.md unless listed or overview\/setup needed/)
+
+  const settings = path.join(dir, '.mew', 'agent-context.json')
+  fs.mkdirSync(path.dirname(settings), { recursive: true })
+  fs.writeFileSync(settings, JSON.stringify({ version: 1, enabled: true, docsDir: 'docs', entrypoints: ['README.md'], instructions: '' }))
+  const configured = promptGuidance(readAgentContext(localBinding, dir, 'ko', policy.enabled)!, policy)
+  t.after(configured.dispose)
+  assert.match(inspect(configured.text).range('Before any work'), /Root-relative entries \["AGENTS\.md","README\.md"\]/)
+})
+
 test('an unavailable reference directory falls back to complete inline guidance', t => {
   const directory = path.join(DATA_DIR, 'prompt-guidance')
   if (fs.existsSync(directory)) fs.rmdirSync(directory)

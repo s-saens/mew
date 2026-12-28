@@ -30,11 +30,16 @@ export function fullProjectContext(parts: ProjectContextParts, execution?: Agent
 export function projectContextParts(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, skills: SkillSummary[], locale?: string) {
   const guidance = readAgentGuidance(locale)
   const commit = skills.find(skill => skill.name === 'commit')
-  const candidates = [path.join(binding.projectRoot, 'AGENTS.md'), path.join(binding.projectRoot, 'README.md'),
+  const agentCandidates = [
+    path.join(binding.projectRoot, 'AGENTS.md'),
     ...['AGENT.md', 'README.md'].map(p => path.join(binding.docsRoot, p)),
-    ...settings.entrypoints.map(p => path.join(binding.projectRoot, p))]
-  if (cwd !== binding.projectRoot) candidates.push(path.join(cwd, 'AGENTS.md'), path.join(cwd, 'README.md'), path.join(cwd, 'docs/AGENT.md'), path.join(cwd, 'docs/README.md'))
-  const entries = [...new Set(candidates)].filter(p => { try { return fs.statSync(p).isFile() } catch { return false } })
+    ...settings.entrypoints.map(p => path.join(binding.projectRoot, p)),
+  ]
+  if (cwd !== binding.projectRoot) agentCandidates.push(path.join(cwd, 'AGENTS.md'), path.join(cwd, 'docs/AGENT.md'), path.join(cwd, 'docs/README.md'))
+  const existing = (list: string[]) => [...new Set(list)].filter(p => { try { return fs.statSync(p).isFile() } catch { return false } })
+  const agentEntries = existing(agentCandidates)
+  const fallbackCandidates = [path.join(binding.projectRoot, 'README.md'), ...(cwd !== binding.projectRoot ? [path.join(cwd, 'README.md')] : [])]
+  const entries = agentEntries.length ? agentEntries : existing(fallbackCandidates)
   const paths = [
     `Project root: ${JSON.stringify(binding.projectRoot)}`,
     `Working directory: ${JSON.stringify(cwd)}`,

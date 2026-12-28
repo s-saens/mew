@@ -2,7 +2,7 @@
 title: "Mew documentation rules"
 description: "Ownership, documentation language policy (English internal wiki, multilingual public docs), wiki-only description discovery, and concise authoring rules for Mew documentation. Defines current versus historical records, same-task write-back, metadata, links, and validation."
 created: "2026-10-06"
-updated: "2026-12-20"
+updated: "2026-12-28"
 ---
 
 # Documentation authoring and navigation rules
@@ -19,7 +19,7 @@ Preserve code, commands, identifiers, machine-owned metadata, and third-party so
 
 ## Finding the documents you need
 
-1. Read the project README, agent instructions, and [execution rules](development/getting-started.md).
+1. Read [AGENTS](../../AGENTS.md) and [execution rules](development/getting-started.md). Skip [README](../../README.md) unless product overview or user setup is needed.
 2. Select wiki topics by path and frontmatter `description`. For other documents, search paths, headings, and relevant text.
 3. Read only the selected current bodies and relevant decisions. Load history or research only when provenance is needed.
 

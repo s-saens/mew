@@ -1,7 +1,7 @@
 ---
 title: "Agent guidance and context delivery"
 description: "Defines account and project guidance, preset migration, revision APIs, and compact ACP prompts with scoped default rules and preserved custom text. Covers Git, documentation, Build/Deploy, session pinning, scheduled execution and Antigravity opt-out."
-updated: "2026-12-24"
+updated: "2026-12-28"
 상위파일: "agent-sessions.md"
 ---
 
@@ -126,7 +126,7 @@ At execution, `AgentSession.#run` combines the pinned project and Documents path
 [ADR 0268](../decisions/0268-compact-agent-guidance.md) defines compact delivery. `agent-prompt-guidance.ts` sends one context block with immediate preferences, execution limits, enabled skill names, background completion guidance and a line index. The agent must read the initial range before work and each applicable range before its task. Only ranges already read at the same revision can be reused. Mew asks the agent to report inaccessible instructions.
 
 - `compact-agent-rules.ts` shortens exact preset matches and known whole default passages at delivery. Preserve project text, custom wording and project-only selections. Keep ambiguous blocks together if the existing reader accepts them.
-- **Before work** — account prose, project rules, entrypoints, discovery, response format and execution limits.
+- **Before work** — account prose, project rules, entrypoints, discovery, response format and execution limits. Auto-discovered entrypoints omit root `README.md` when an agent entrypoint (`AGENTS.md`, `Documents/AGENT.md`, `Documents/README.md`, or configured `entrypoints`) exists; agents read root `README.md` only when listed or when project overview/setup is needed.
 - **Before edits** — check Git status and the existing main checkout, then apply documentation and record requirements. Read the code or documentation range for the task.
 - **Before commit or edit completion** — commit preferences, change intent conditions and the recorder command. The [Skills range](skill-library.md#applying-the-current-inventory) supplies paths for enabled workflows.
 - Each turn gets a private file under `DATA_DIR/prompt-guidance/`. Retries share it. Mew removes it on completion, cancellation or failure. An abrupt process exit can leave a file behind. A write failure sends expanded instructions inline.

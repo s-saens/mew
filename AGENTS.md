@@ -1,6 +1,6 @@
 Mew is an independent project. This repository's instructions and documentation are authoritative.
 
-For an introduction and usage instructions, follow [README.md](README.md); for documentation navigation and writing, follow [.mew/docs/AGENT.md](.mew/docs/AGENT.md) and [Documentation rules](.mew/docs/README.md). Use `node server/document-descriptions.ts` to select relevant pages in the internal wiki. Use paths, headings, and text search for documents outside the wiki. Read only the relevant body text. There is no requirement to navigate or register MOCs.
+Skip [README.md](README.md) unless you need a product overview or user setup. For documentation navigation and writing, follow [.mew/docs/AGENT.md](.mew/docs/AGENT.md) and [Documentation rules](.mew/docs/README.md). Use `node server/document-descriptions.ts` to select relevant pages in the internal wiki. Use paths, headings, and text search for documents outside the wiki. Read only the relevant body text. There is no requirement to navigate or register MOCs.
 
 Write this repository's project-owned documentation in English, regardless of the response language. Follow the [documentation language policy](.mew/docs/README.md#documentation-language).
 

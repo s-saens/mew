@@ -2,10 +2,10 @@
 title: "Mew documentation entry point"
 description: "Agent boot route for finding current Mew wiki contracts by description and other documentation by path and text. Links documentation ownership, English authoring, execution rules, and same-task write-back."
 created: "2026-10-06"
-updated: "2026-11-03"
+updated: "2026-12-28"
 ---
 
-Read the repository [README](../../README.md), [AGENTS](../../AGENTS.md), [execution rules](development/getting-started.md), and [documentation rules](README.md). Mew owns these policies. Write project documentation in English.
+Read [AGENTS](../../AGENTS.md), [execution rules](development/getting-started.md), and [documentation rules](README.md). Skip [README](../../README.md) unless product overview or user setup is needed. Mew owns these policies. Write project documentation in English.
 
 Choose wiki paths and descriptions before opening bodies.
 
