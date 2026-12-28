@@ -1686,7 +1686,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   // 한 번이라도 연 탭만 붙인다 — 탭 하나가 에이전트 프로세스 하나라, 복원된 탭까지 다 띄우면 우르르 뜬다
   const [opened, setOpened] = useState<Set<string>>(() => new Set(!docked && activeId ? [activeId] : []))
   const [liveInfos, setInfos] = useState<Record<string, TabInfo>>({})
-  const [closeTarget, setCloseTarget] = useState<{ id: string; workspacePath: string | null } | null>(null)
+  const [closeTarget, setCloseTarget] = useState<{ id: string; workspacePath: string | null; keepPopup?: boolean } | null>(null)
   const [closeScheduled, setCloseScheduled] = useState(0)
   const [closeLeftover, setCloseLeftover] = useState<WorktreeSlotStatus | null>(null)
   const gridVisible = !!dock && agentOpen && (dock.desktop || dock.foreground === 'agent') && workspaceView?.active !== false
@@ -2133,7 +2133,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setInputFocus(previous => ({ workspacePath: targetWs, id, count: previous.count + 1 }))
   }
 
-  const finishCloseTab = (id: string, targetWs: string | null = workspacePath) => {
+  const finishCloseTab = (id: string, targetWs: string | null = workspacePath, keepPopup = false) => {
     const isMain = isMainWs(targetWs)
     const owner = isMain ? null : (targetWs ? otherSnapshotsRef.current[targetWs] : undefined)
     if (!isMain && !owner) return
@@ -2142,8 +2142,23 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const closing = list.find((tab) => tab.id === id)
     if (!closing) return
     const group = isMain && dock ? groupOf(closing) : 'agent'
-    if (isMain) closingFocusGroup.current = dock ? group : ''
-    closedTabs.current = [...closedTabs.current.slice(-49), { tab: closing, workspacePath: targetWs, group, index: list.indexOf(closing), mode: surface?.id === id && surface.workspacePath === targetWs ? surface.mode : undefined }]
+    const sameSurfaceWs = (surface?.workspacePath ?? workspacePath) === (targetWs ?? workspacePath)
+    const agentList = list.filter(tab => !isTerminalRuntime(tab.runtime))
+    const agentIndex = agentList.findIndex(tab => tab.id === id)
+    const agentRest = agentList.filter(tab => tab.id !== id)
+    // Closing a tab from the popup tab bar keeps the popup open on the right neighbor, or the left if it was last.
+    const nextPopupId = keepPopup && surface?.mode === 'chat' && surface.id === id && sameSurfaceWs && agentIndex >= 0
+      ? (agentRest[agentIndex]?.id ?? agentRest[agentIndex - 1]?.id ?? null)
+      : null
+    const nextPopupSlide: -1 | 1 = agentIndex < agentRest.length ? 1 : -1
+    const advancePopup = (nextId: string) => {
+      clearExitTimer()
+      setExitingSurface(null)
+      setSurface({ id: nextId, workspacePath: targetWs, mode: 'chat', origin: undefined, slide: nextPopupSlide })
+      setInputFocus(previous => ({ workspacePath: targetWs, id: nextId, count: previous.count + 1 }))
+    }
+    if (isMain && !nextPopupId) closingFocusGroup.current = dock ? group : ''
+    closedTabs.current = [...closedTabs.current.slice(-49), { tab: closing, workspacePath: targetWs, group, index: list.indexOf(closing), mode: surface?.id === id && sameSurfaceWs ? surface.mode : undefined }]
     if (closing.runtime && runtimeOf(closing.runtime).surface === 'terminal') {
       void stopAgentTerminal(closing.runtime, closing.id).catch(console.error)
     } else {
@@ -2160,14 +2175,16 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (owner) {
       owner.setTabs(rest)
       owner.setOpened(prev => {
-        if (!prev.has(id)) return prev
+        if (!prev.has(id) && (!nextPopupId || prev.has(nextPopupId))) return prev
         const next = new Set(prev)
         next.delete(id)
+        if (nextPopupId) next.add(nextPopupId)
         return next
       })
       owner.setInfos(({ [id]: _closed, ...keep }) => keep)
-      if (owner.activeId === id) owner.setActiveId(nextActiveId)
-      if (surface?.id === id && surface.workspacePath === targetWs) closeSurface()
+      if (owner.activeId === id) owner.setActiveId(nextPopupId ?? nextActiveId)
+      if (nextPopupId) advancePopup(nextPopupId)
+      else if (surface?.id === id && sameSurfaceWs) closeSurface()
       return
     }
     // 닫은 자리의 오른쪽을 먼저 보여 주고, 끝 탭이면 왼쪽을 고른다. 아직 열어 보지 않은 탭도
@@ -2178,6 +2195,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setOpened((prev) => {
       const set = new Set(prev)
       set.delete(id)
+      if (nextPopupId) set.add(nextPopupId)
       if (activeId === id && nextActiveId && (!dock || isTerminalRuntime(closing.runtime))) set.add(nextActiveId)
       return set
     })
@@ -2193,8 +2211,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     })
     const lastAgentTab = !dock && !isTerminalRuntime(closing.runtime) && !rest.some(tab => !isTerminalRuntime(tab.runtime))
     if (lastAgentTab) openDefaultTab(closingFocusGroup.current || 'agent')
+    if (nextPopupId) advancePopup(nextPopupId)
     if (activeId === id) {
-      setActiveId(nextActiveId)
+      setActiveId(nextPopupId ?? nextActiveId)
       if (!dock && !lastAgentTab) setPickerOpen(false)
     }
   }
@@ -2215,23 +2234,23 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (pool && pool === latest) (owner?.setWorktreePool ?? setWorktreePool)(pool)
     return pool?.slots.find(slot => slot.slotId === slotId && holdsWork(slot)) ?? null
   }
-  const closeTab = (id: string, targetWs: string | null = workspacePath) => {
+  const closeTab = (id: string, targetWs: string | null = workspacePath, keepPopup = false) => {
     const isMain = isMainWs(targetWs)
     const list = isMain ? tabs : (targetWs ? otherSnapshotsRef.current[targetWs]?.tabs ?? [] : [])
     const tabInfos = isMain ? infos : (targetWs ? otherSnapshotsRef.current[targetWs]?.infos ?? {} : {})
     const tab = list.find(candidate => candidate.id === id)
     if (!tab) return
-    if (isTerminalRuntime(tab.runtime)) { finishCloseTab(id, targetWs); return }
+    if (isTerminalRuntime(tab.runtime)) { finishCloseTab(id, targetWs, keepPopup); return }
     const working = tabInfos[id]?.busy || (tabInfos[id]?.backgroundTasks ?? 0) > 0
     // An unreadable count must not block closing; the close still cancels server-side schedules.
     void Promise.all([
       countAgentTabScheduledPrompts(id).then(({ count }) => count > 0 ? count : 0, () => 0),
       tab.worktreeSlot ? readSlotLeftover(tab.worktreeSlot, targetWs, !working) : null,
     ]).then(([scheduled, leftover]) => {
-      if (!working && scheduled === 0 && !leftover) { finishCloseTabRef.current(id, targetWs); return }
+      if (!working && scheduled === 0 && !leftover) { finishCloseTabRef.current(id, targetWs, keepPopup); return }
       setCloseScheduled(scheduled)
       setCloseLeftover(leftover)
-      setCloseTarget({ id, workspacePath: targetWs })
+      setCloseTarget({ id, workspacePath: targetWs, keepPopup })
     })
   }
   const closingIsMain = !closeTarget || isMainWs(closeTarget.workspacePath)
@@ -2258,7 +2277,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     ].filter(Boolean).join(' ')}
     confirmLabel={uiText("닫기")} danger
     onCancel={() => setCloseTarget(null)}
-    onConfirm={() => { setCloseTarget(null); finishCloseTab(closingTab.id, closeTarget.workspacePath) }}
+    onConfirm={() => { setCloseTarget(null); finishCloseTab(closingTab.id, closeTarget.workspacePath, closeTarget.keepPopup) }}
   />
 
   // Every agent session lives in one grid; only terminals split into further dock groups.
@@ -2949,7 +2968,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   infos={popupInfos}
                   closing={chatBackdropClosing}
                   onActivate={id => activate(id, 'chat', targetWs)}
-                  onCloseTab={id => closeTab(id, targetWs)}
+                  onCloseTab={id => closeTab(id, targetWs, true)}
                   onAdd={() => addSession(targetWs)}
                 />
               )

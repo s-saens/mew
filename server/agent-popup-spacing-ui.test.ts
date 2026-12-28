@@ -191,9 +191,41 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await controls.getByRole('button', { name: '대화 비우기' }).click()
       await footer.waitFor({ state: 'detached' })
       assert.equal(await controls.count(), 0)
-      // Clicking the close button on the active popup tab ends the session and removes its card.
+      // Clicking the close button on the only popup tab ends the session, removes its card, and closes the popup.
       await tabBar.locator('[data-agent-popup-tab-close="one"]').click()
       await page.locator('[data-agent-session-card="one"]').waitFor({ state: 'detached' })
+      await chat.waitFor({ state: 'detached' })
+      await page.close()
+    }
+
+    // Closing a popup tab keeps the popup open on its right neighbor (or left when it was last).
+    for (const width of [1100, 390]) {
+      const page = await openPage(width, ['one', 'two', 'three', 'four'])
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('http://mew-spacing.test/')
+      await page.locator('[data-agent-session-card="one"] [data-agent-session-open]').click()
+      const strip = page.locator('[data-agent-popup-tabs]')
+      const chat = page.locator('[data-agent-session-host="chat"]')
+      await chat.waitFor()
+      await strip.locator('[data-agent-popup-tab-close="one"]').click()
+      await page.locator('[data-agent-session-card="one"]').waitFor({ state: 'detached' })
+      assert.equal(await chat.count(), 1, 'closing the first tab keeps the popup open')
+      assert.equal(await strip.locator('[data-agent-popup-tab="two"]').getAttribute('aria-selected'), 'true')
+      assert.equal(await chat.getAttribute('data-slide'), 'next')
+      await strip.locator('[data-agent-popup-tab="three"]').click()
+      await strip.locator('[data-agent-popup-tab-close="three"]').click()
+      await page.locator('[data-agent-session-card="three"]').waitFor({ state: 'detached' })
+      assert.equal(await chat.count(), 1, 'closing a middle tab keeps the popup open')
+      assert.equal(await strip.locator('[data-agent-popup-tab="four"]').getAttribute('aria-selected'), 'true')
+      assert.equal(await chat.getAttribute('data-slide'), 'next')
+      await strip.locator('[data-agent-popup-tab-close="four"]').click()
+      await page.locator('[data-agent-session-card="four"]').waitFor({ state: 'detached' })
+      assert.equal(await chat.count(), 1, 'closing the last tab keeps the popup open on the left neighbor')
+      assert.equal(await strip.locator('[data-agent-popup-tab="two"]').getAttribute('aria-selected'), 'true')
+      assert.equal(await chat.getAttribute('data-slide'), 'prev')
+      await strip.locator('[data-agent-popup-tab-close="two"]').click()
+      await page.locator('[data-agent-session-card="two"]').waitFor({ state: 'detached' })
+      await chat.waitFor({ state: 'detached' })
       await page.close()
     }
 
