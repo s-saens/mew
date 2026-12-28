@@ -4,7 +4,7 @@ parent: "mew-projects"
 title: "File and Folder Navigation and Operations"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-24"
+updated: "2026-12-28"
 status_hash: "67a95247d8f805106459a6f3cc3fd61abca57f6504dbe508c57550c824406a0a"
 files: ["src/components/file-action-menu.tsx", "src/hooks/use-external-file-actions.tsx", "src/components/file-browser-favorites.tsx", "server/file-favorites.ts", "src/components/file-browser.tsx", "src/components/FileTree.tsx", "src/App.tsx", "src/components/virtual-tree-rows.tsx", "src/utils/tree-geometry.ts", "src/utils/treePersistence.ts", "server/fsBrowse.ts", "src/components/ServerFileExplorer.tsx", "server/api.ts", "server/fileCatalog.ts", "src/components/file-type-icon.tsx", "src/components/file-type-icon-image.tsx", "src/utils/file-icons.ts", "src/utils/file-icon-manifest.json", "src/utils/file-icon-artwork.json", "src/utils/file-icon-default-artwork.json", "tools/generate-file-icons.mjs", "shared/icon-packs.ts", "src/components/icon-pack-context.tsx", "src/components/file-icon-artwork.tsx", "src/components/catppuccin-file-icon-image.tsx", "src/utils/catppuccin-icon-manifest.json", "src/utils/catppuccin-icon-artwork.json", "src/utils/catppuccin-icon-default-artwork.json", "src/utils/catppuccin-icon-source.json", "tools/generate-catppuccin-file-icons.mjs", "public/licenses/material-icon-theme-notices.txt", "public/licenses/catppuccin-icons.txt"]
 commits: []
@@ -18,7 +18,7 @@ description: "Defines the server file explorer starting directory, file explorer
 
 File Explorer is the panel name encompassing hierarchical navigation in Documents and Files, filename search, and file content search.
 
-- Browse, create, move, upload, and download files. When the owner drops files from a device, apply the [large-file confirmation](../../../../docs/guides/editor.md#uploading-large-files) before transferring each file.
+- Browse, create, move, upload, and download files. When the owner drops files from a device or pastes OS-copied files (`Ctrl/Cmd+V`) into the explorer, apply the [large-file confirmation](../../../../docs/guides/editor.md#uploading-large-files) before transferring each file sequentially.
 - Show a file-type icon for every file row in Files, Files search results, and the shared server file browser using the account's selected icon pack. Match known path suffixes, filenames, and extensions; use the same pack's generic file icon for unrecognized names and extensions, including extensionless files such as `mew`. Ordinary folders use the pack's closed and open folder icons. Basic icons (`none`) uses outline file and folder icons. Preserve custom project and Map Of Contents icons.
 
 ### Scope
@@ -34,7 +34,7 @@ File Explorer is the panel name encompassing hierarchical navigation in Document
 - Separate navigation lists with a full-width Documents/Files toggle at the top. Preserve the selected view and each tree's expansion and scroll state per project.
 - Below 768px, a leftward swipe in the file explorer selects Files and a rightward swipe selects Documents. Stop at either end rather than wrapping. Use the same scope selection as the toggle and reset the creation destination to the selected scope's root; preserve the search query, filename/content search mode, editor tabs, and foreground panel. Guests remain in Documents. Retain the shared [mobile gesture thresholds and exclusions](../../development/ui-workspace-layout.md#mobile-dock-and-panel-switching), including native horizontal scrolling, input fields, menus, cancellation, and multitouch.
 - Give explicitly selected rows the selection background. Keep the active editor file, files open in other tabs or split panes, hover, and keyboard focus distinguishable from explorer selection; an open tab alone does not select its row. Remove the open-file background when a tab is closed, and do not display a theme-colored border.
-- Provide creation, renaming, duplication, copying, cutting, pasting, deletion, and drag-to-move in the file explorer. Moving or renaming an attachment, document, or folder updates its relative links in editable Markdown. Server File Explorer also updates links for renames and cut/paste moves within the active project. See the [move contract](../../development/document-pages.md#change-handling).
+- Provide creation, renaming, duplication, copying, cutting, pasting, deletion, and drag-to-move in the file explorer. Moving or renaming an attachment, document, or folder updates its relative links in editable Markdown. Pasting OS-copied files (`Ctrl/Cmd+V`) uploads them sequentially into the focused folder, the focused file's parent, or the tree root when the browser supplies them on the paste event. Server File Explorer also updates links for renames and cut/paste moves within the active project. See the [move contract](../../development/document-pages.md#change-handling).
 - When file/document moves are applied, animate the moved item and surrounding rows with the same 180ms motion as tabs and Dock; place them immediately when reduced motion is enabled.
 - Clicking an editor file tab once reveals that file's location in the file explorer.
 - Request parent folder expansion and location reveal only when selecting a file or reselecting a tab. Once the request ends because the reveal is complete or the user navigates, list updates must not reset scrolling or reopen collapsed parent folders.
@@ -139,7 +139,7 @@ After regenerating either pack, run `node tools/generate-file-icon-chunks.mjs` t
 - Add Project and the server file explorer use shared explorer components based on the Add Project dialog's design.
 - They share the address bar, filter, list rows, and bottom path display while retaining each screen's existing operations.
 
-- Provide creation, renaming, duplication, copying, cutting, pasting, deletion, and drag-to-move in the file explorer. Moving or renaming an attachment, document, or folder updates its relative links in editable Markdown. Server File Explorer also updates links for renames and cut/paste moves within the active project. See the [move contract](../../development/document-pages.md#change-handling).
+- Provide creation, renaming, duplication, copying, cutting, pasting, deletion, and drag-to-move in the file explorer. Moving or renaming an attachment, document, or folder updates its relative links in editable Markdown. In `FileTree.tsx`, `Ctrl/Cmd+V` does not call `preventDefault()` on `keydown`, so the `paste` event reads OS-copied files with `clipboardFiles()` (`src/utils/clipboard-files.ts`) before falling back to the internal clipboard. Files upload sequentially via `uploadFilesInto()` into the focused folder, the focused file's parent, or the tree root, respecting read-only, database-group, and input-focus guards. Internal `copySelection()` calls `navigator.clipboard?.writeText('')` when available so an older OS file copy does not override a newer internal copy or cut. The server-wide explorer modal uses internal path copy/cut/paste only and does not expose arbitrary-path upload. Server File Explorer also updates links for renames and cut/paste moves within the active project. See the [move contract](../../development/document-pages.md#change-handling).
 
 - The file explorer provides 2px of space above the file list and 300px of scroll space at the end.
 - This applies equally to each Documents/Files tree on desktop and mobile.
@@ -186,6 +186,8 @@ After regenerating either pack, run `node tools/generate-file-icon-chunks.mjs` t
 
 - 2026-10-04: `sidebar-move-ui.test.ts` confirmed intermediate positions and 180ms motion for moved items and surrounding rows after a delayed tree update, switching to reduced motion during animation, and moves with reduced motion enabled.
 ## Verification
+
+- 2026-12-28: `server/explorer-selection-ui.test.ts` verified pasting multiple OS files into a focused folder, focused file parent, and root, OS-file precedence over an older internal copy, plain-text fallback to the internal clipboard, read-only directory/tree and rename-input guards, and clearing OS clipboard text on internal copy when `navigator.clipboard` is available. Existing selection, cut/paste retry, and touch assertions passed. No app build or deployment ran.
 
 - 2026-12-24: Chromium checks in `server/sidebar-sticky-ui.test.ts` verified animated collapse, the closed row's position, and progressive expansion in Files and Documents at desktop and mobile widths. A 300-file case covered touch collapse after scrolling past 240 rows and immediate keyboard collapse with reduced motion. Selection and tab reveal tests passed. The virtual file selection and subproject menu assertions in `explorer-performance-ui.test.ts` and `subprojects-ui.test.ts` also failed with the previous FileTree and tests. No build or deployment ran.
 

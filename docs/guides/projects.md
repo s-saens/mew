@@ -182,7 +182,7 @@ Right-click a selected item to open its menu and retain the whole selection. Rig
 
 To locate a Wiki item on disk, select it, right-click, and choose **Show in file browser**. The explorer switches to **Files** and selects the corresponding file or folder.
 
-- `F2` renames one selected item, `Delete` deletes the selection, `Insert` creates a new file, and `Shift+Insert` creates a new folder. Copy or cut with `Ctrl/Cmd+C` or `Ctrl/Cmd+X`, then paste in the destination folder with `Ctrl/Cmd+V`.
+- `F2` renames one selected item, `Delete` deletes the selection, `Insert` creates a new file, and `Shift+Insert` creates a new folder. Copy or cut with `Ctrl/Cmd+C` or `Ctrl/Cmd+X`, then paste in the destination folder with `Ctrl/Cmd+V`. You can also paste files copied in your OS file manager with `Ctrl/Cmd+V` into the focused folder (or the focused file's parent, or root) when your browser supplies them on the paste event.
 - If a cut-and-paste operation partially fails, successfully moved items leave the clipboard and failed items remain available to retry. Bulk deletion stops at the first failure and leaves the remaining items selected.
 - Include the extension when entering a new filename. Omitting it creates a file without an extension.
 - Use Download in the file menu to download the original. Dragging a selected file or folder moves the selected group, processing selected descendants under a selected folder once. Read-only destinations and dropping a folder onto itself or its descendants reject the move. Dragging files from your device into the file explorer uploads them ([Behavior by drop location](editor.md#dragging-and-dropping-file-explorer-items)).

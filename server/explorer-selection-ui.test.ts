@@ -456,6 +456,95 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await page.keyboard.press('Delete')
     assert.equal(await page.getByRole('dialog').count(), 0)
 
+    // OS file paste uploads sequentially to the focused folder, file parent, or root.
+    await reset('files', false)
+    const dispatchPaste = (target: ReturnType<typeof page.locator>, files: Array<{ name: string; type: string; body: string }>, text = '') =>
+      target.evaluate((element, payload) => {
+        const win = element.ownerDocument.defaultView!
+        const data = new win.DataTransfer()
+        for (const item of payload.files) data.items.add(new win.File([item.body], item.name, { type: item.type }))
+        if (payload.text) data.setData('text/plain', payload.text)
+        const event = new win.ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+        element.dispatchEvent(event)
+        return event.defaultPrevented
+      }, { files, text })
+
+    const uploads = () => writes.filter(write => write.endpoint === '/api/upload-into').map(write => write.payload)
+    const beforeFolderUpload = uploads().length
+    await row('first.md').click()
+    await page.keyboard.press('Control+c')
+    await row('target').click()
+    const folderUploadDone = Promise.all(['one.png', 'clip.mp4', 'notes.txt'].map(name =>
+      page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into' && (response.request().postData() ?? '').includes(`filename="${name}"`))))
+    assert.equal(await dispatchPaste(row('target'), [
+      { name: 'one.png', type: 'image/png', body: 'img' },
+      { name: 'clip.mp4', type: 'video/mp4', body: 'vid' },
+      { name: 'notes.txt', type: 'text/plain', body: 'txt' },
+    ]), true, 'OS files take precedence over an earlier internal clipboard copy')
+    await folderUploadDone
+    assert.deepEqual(uploads().slice(beforeFolderUpload), [
+      { destDir: 'target', project: '.workspace', file: 'one.png' },
+      { destDir: 'target', project: '.workspace', file: 'clip.mp4' },
+      { destDir: 'target', project: '.workspace', file: 'notes.txt' },
+    ], 'multiple pasted OS files upload sequentially into the focused folder')
+
+    const beforeFileParent = uploads().length
+    await row('folder/child.md').click()
+    const parentUploadDone = page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into' && (response.request().postData() ?? '').includes('filename="sibling.txt"'))
+    await dispatchPaste(row('folder/child.md'), [{ name: 'sibling.txt', type: 'text/plain', body: 's' }])
+    await parentUploadDone
+    assert.deepEqual(uploads().slice(beforeFileParent), [{ destDir: 'folder', project: '.workspace', file: 'sibling.txt' }], 'pasting onto a focused file uploads into its parent directory')
+
+    const beforeRootUpload = uploads().length
+    await blank('left')
+    const rootUploadDone = page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into' && (response.request().postData() ?? '').includes('filename="root.txt"'))
+    await dispatchPaste(page.locator('[data-tree-key] > div').last(), [{ name: 'root.txt', type: 'text/plain', body: 'r' }])
+    await rootUploadDone
+    assert.deepEqual(uploads().slice(beforeRootUpload), [{ destDir: '', project: '.workspace', file: 'root.txt' }], 'pasting with nothing focused uploads into the tree root')
+
+    const beforeTextFallback = writes.length
+    await row('target').click()
+    const fallbackCopy = page.waitForResponse(response => new URL(response.url()).pathname === '/api/copy-into' && response.request().postDataJSON()?.srcPath === 'first.md')
+    assert.equal(await dispatchPaste(row('target'), [], 'plain text only'), true, 'text-only paste falls back to the internal clipboard')
+    await fallbackCopy
+    assert.equal(writes.slice(beforeTextFallback).some(write => write.endpoint === '/api/upload-into'), false)
+
+    const beforeLockedOsPaste = uploads().length
+    await row('locked-dir').click()
+    assert.equal(await dispatchPaste(row('locked-dir'), [{ name: 'blocked.txt', type: 'text/plain', body: 'b' }]), true)
+    await page.waitForTimeout(80)
+    assert.equal(uploads().length, beforeLockedOsPaste, 'OS file paste cannot write into a read-only directory')
+
+    await row('first.md').click()
+    await page.keyboard.press('F2')
+    const renameInput = page.locator('input[type="text"], input:not([type])').first()
+    await renameInput.waitFor()
+    const beforeInputPaste = uploads().length
+    assert.equal(await dispatchPaste(renameInput, [{ name: 'ignored.txt', type: 'text/plain', body: 'i' }]), false, 'pasting while editing a filename is left to the input')
+    await page.keyboard.press('Escape')
+    assert.equal(uploads().length, beforeInputPaste)
+
+    await reset('files', true)
+    const beforeReadOnlyOsPaste = uploads().length
+    await row('first.md').click()
+    assert.equal(await dispatchPaste(row('first.md'), [{ name: 'readonly.txt', type: 'text/plain', body: 'x' }]), false)
+    await page.waitForTimeout(80)
+    assert.equal(uploads().length, beforeReadOnlyOsPaste, 'OS file paste is ignored in a read-only tree')
+
+    await reset('files', false)
+    await page.locator('[data-tree-key]').evaluate(element => {
+      const win = element.ownerDocument.defaultView!
+      const clipWrites: string[] = []
+      ;(win as unknown as Record<string, unknown>).__clipWrites = clipWrites
+      Object.defineProperty(win.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: (value: string) => { clipWrites.push(value); return Promise.resolve() } },
+      })
+    })
+    await row('first.md').click()
+    await page.keyboard.press('Control+c')
+    assert.deepEqual(await page.evaluate('window.__clipWrites'), [''], 'internal copy clears OS clipboard text when available')
+
     await reset('virtual')
     await row('item-0000.md').click()
     const virtualScroller = page.locator('[data-tree-key] > div').last()

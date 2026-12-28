@@ -23,6 +23,7 @@ import { DownloadLink } from './DownloadLink'
 import { FileActionMenu as ActionPopover } from './file-action-menu'
 import { getTreeScroll, saveTreeScroll, setScrollSaveSuppressed } from '../utils/scrollMemory'
 import { readFileClipboard, writeFileClipboard, type FileClipboard } from '../utils/fileClipboard'
+import { clipboardFiles } from '../utils/clipboard-files'
 import { SubprojectLink } from './subproject-link'
 import { ProjectIcon } from './ProjectIcon'
 import { FileTypeIcon, FolderTypeIcon } from './file-type-icon'
@@ -1340,6 +1341,8 @@ export function FileTree({
     if (!selectedItems.length || (mode === 'cut' && !selectionWritable)) return
     const items = topLevelTreeItems(selectedItems)
     setClipboard({ ...items[0], items, mode, workspacePath })
+    // Clear any earlier OS file copy so the next Ctrl+V prefers this internal selection.
+    void navigator.clipboard?.writeText('').catch(() => {})
   }
 
   function startRename(path: string, type: 'file' | 'dir') {
@@ -1634,7 +1637,7 @@ export function FileTree({
 
   // 바깥(파일 탐색기)에서 끌어온 파일을 놓은 폴더에 그대로 업로드한다. 여러 개면 순서대로 —
   // 이름 충돌 회피가 서버에서 "이미 있나" 확인으로 이뤄지므로 동시에 보내면 같은 이름을 집을 수 있다.
-  async function uploadFilesInto(dir: string, fileList: FileList) {
+  async function uploadFilesInto(dir: string, fileList: FileList | File[]) {
     if (readOnly) return
     setDropDir(null)
     const files = await selectUploads(Array.from(fileList))
@@ -1651,6 +1654,33 @@ export function FileTree({
     if (dir) ensureOpenChain(dir)
     onFolderCreated() // = 트리 새로고침
     if (hiddenAny) onNotice(notAllowed())
+  }
+
+  function pasteTarget() {
+    const blocked = readOnly || (focused !== null && isDbGroupPath(focused.path))
+    const destinationWritable = !blocked && (!focused || visibleNodes.get(focused.path)?.editable !== false)
+    const internalDir = focused ? documentPages || focused.type === 'dir' ? focused.path : parentOf(focused.path) : rootPath
+    const uploadDir = focused ? focused.type === 'dir' ? focused.path : parentOf(focused.path) : rootPath
+    return { blocked, destinationWritable, internalDir, uploadDir }
+  }
+
+  function handleTreePaste(e: React.ClipboardEvent) {
+    if (editing || (e.target as HTMLElement).closest('input,textarea,[contenteditable="true"]')) return
+    const { blocked, destinationWritable, internalDir, uploadDir } = pasteTarget()
+    if (blocked) return
+    const files = clipboardFiles(e.clipboardData)
+    if (files.length > 0) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!destinationWritable || pasteInFlight.current) return
+      pasteInFlight.current = true
+      void uploadFilesInto(uploadDir, files).finally(() => { pasteInFlight.current = false })
+      return
+    }
+    if (!clipboard) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (destinationWritable) void pasteInto(internalDir)
   }
 
   function handleTreeKeyDown(e: React.KeyboardEvent) {
@@ -1696,9 +1726,8 @@ export function FileTree({
       }
       return
     }
-    if (readOnly || (focused && isDbGroupPath(focused.path))) return
-    const targetParent = focused ? documentPages || focused.type === 'dir' ? focused.path : parentOf(focused.path) : rootPath
-    const destinationWritable = !focused || visibleNodes.get(focused.path)?.editable !== false
+    const { blocked, destinationWritable, internalDir: targetParent } = pasteTarget()
+    if (blocked) return
 
     // Ctrl/⌘ + C(복사)·X(잘라내기)·V(붙여넣기)·D(복제). 트리 노드는 select-none이라
     // 가로챌 텍스트 선택이 없어 네이티브 클립보드를 덮어써도 안전하다.
@@ -1715,8 +1744,7 @@ export function FileTree({
         return
       }
       if (k === 'v') {
-        handled()
-        if (destinationWritable) void pasteInto(targetParent)
+        // Leave default behavior so the browser dispatches a paste event with OS clipboardData.
         return
       }
       if (k === 'd') {
@@ -1917,6 +1945,7 @@ export function FileTree({
         ref={listRef}
         tabIndex={-1}
         onKeyDown={handleTreeKeyDown}
+        onPaste={handleTreePaste}
         onClick={e => {
           if (!(e.target as HTMLElement).closest('button,input,a,[role="button"]')) clearSelection()
         }}
