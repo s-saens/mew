@@ -100,7 +100,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await tabBar.locator('[data-agent-popup-tab-close="one"]').count(), 1)
       assert.equal(await topBar.locator('[data-agent-context-controls]').count(), 0)
       assert.equal(await controls.locator('[data-agent-context-count]').count(), 0)
-      const clear = controls.getByRole('button', { name: '대화 비우기', exact: true })
+      const clear = controls.locator(':scope > button')
+      const contextClear = controls.locator('[data-agent-context-clear]')
+      const inputCenter = await chat.locator('[data-agent-input]').evaluate(el => { const box = el.getBoundingClientRect(); return box.left + box.width / 2 })
+      const loneBox = (await contextClear.boundingBox())!
+      assert.ok(Math.abs(loneBox.x + loneBox.width / 2 - inputCenter) <= 1, 'Clear is centered until the count arrives')
       const clearBefore = (await clear.boundingBox())!
       await page.evaluate("window.dispatchEvent(new Event('context-update'))")
       await controls.getByText('15.6K / 1M').waitFor()
@@ -120,7 +124,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(clearBox.y, toggle.y)
       assert.equal(inputBox.y - clearBox.y - clearBox.height, 4)
       assert.ok(Math.abs(inputBox.x + inputBox.width - clearBox.x - clearBox.width) <= 2, 'the X sits at the right edge')
-      assert.ok(Math.abs(countBox.x + countBox.width / 2 - inputBox.x - inputBox.width / 2) <= 1, 'the context count is centered over the input')
+      const contextClearBox = (await contextClear.boundingBox())!
+      assert.ok(contextClearBox.x >= countBox.x + countBox.width, 'Clear follows the context count')
+      assert.ok(Math.abs((countBox.x + contextClearBox.x + contextClearBox.width) / 2 - inputCenter) <= 1, 'the count and Clear are centered together over the input')
       assert.equal(await clear.innerText(), '')
       assert.equal(await clear.locator('svg').count(), 1)
       const backdrop = page.locator('[data-agent-popup-backdrop]')
@@ -204,7 +210,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-session-open]:focus').waitFor()
       assert.equal(await controls.count(), 0)
       await page.locator('[data-agent-session-open]').dblclick()
-      await controls.getByRole('button', { name: '대화 비우기' }).click()
+      await controls.locator('[data-agent-context-clear]').click()
       await footer.waitFor({ state: 'detached' })
       assert.equal(await controls.count(), 0)
       // Clicking the close button on the only popup tab ends the session, removes its card, and closes the popup.
