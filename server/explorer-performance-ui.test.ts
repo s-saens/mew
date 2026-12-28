@@ -27,7 +27,7 @@ window.reveal=path=>{setSelected(path);setSignal(n=>n+1)};
 return <div style={{height:480,width:320}}><FileTree project='.workspace' tree={tree} documentPages={docs} treeInvalidation={invalidation} refreshSignal={refreshSignal} selectedPath={selected} revealSignal={signal}
 readOnly searchFocusSignal={0} newFileSignal={{n:0,parentPath:null}} presence={{}} registerSearchCancel={noop}
 onAccountStateChange={location.search.includes('zoom') ? state=>window.saves.push(state.centerAnchor?.path) : undefined}
-accountState={restored?{openDirs:['folder'],scrollTop:0,centerAnchor:{tree:'.workspace',path:'folder/item-0800.md',fraction:0.5},directoryChildren:{folder:window.items('folder')}}:{openDirs:[],scrollTop:0}} onSelect={path=>window.selected=path} onFileCreated={noop} onFolderCreated={noop} onRenamed={noop} onDeleted={noop} onNotice={text=>window.notices.push(text)} loadChildren={load}/></div>;
+accountState={restored?{openDirs:['folder'],scrollTop:0,centerAnchor:{tree:'.workspace',path:'folder/item-0800.md',fraction:0.5},directoryChildren:{folder:window.items('folder')}}:{openDirs:[],scrollTop:0}} onSelect={(path,options)=>{window.selected=path;window.options=options}} onFileCreated={noop} onFolderCreated={noop} onRenamed={noop} onDeleted={noop} onNotice={text=>window.notices.push(text)} loadChildren={load}/></div>;
 }
 createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvider><Fixture/></I18nProvider></React.StrictMode>);`
   const bundle = await build({ input: 'virtual:explorer.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:explorer.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, async load(id) { if (id === 'virtual:explorer.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8')) } }] })
@@ -88,10 +88,12 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await last.waitFor()
     await page.waitForFunction(`(() => {const row=document.querySelector('[data-path="folder/item-0999.md"]'); const list=document.querySelector('[data-tree-key] > div');const r=row.getBoundingClientRect(),s=list.getBoundingClientRect();return r.top>=s.top && r.bottom<=s.bottom})()`)
     await last.click()
-    assert.equal(await page.evaluate('window.selected'), undefined, 'selecting a virtualized row does not open it')
+    assert.equal(await page.evaluate('window.selected'), 'folder/item-0999.md')
+    assert.deepEqual(await page.evaluate('window.options'), { preview: true }, 'a virtualized row opens a preview on one click')
     assert.equal(await last.getAttribute('data-selected'), 'true')
     await last.dblclick()
     assert.equal(await page.evaluate('window.selected'), 'folder/item-0999.md')
+    assert.deepEqual(await page.evaluate('window.options'), { preview: false })
     assert.ok(await page.locator('[data-path^="folder/item-"]').count() < 100)
 
     // An obsolete reply cannot resurrect a directory removed from the root.
@@ -174,6 +176,44 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       assert.deepEqual(saves, { during: 0, paths: ['folder/item-0313.md'] }, 'save the center once before navigation')
       assert.deepEqual(errors, [])
     }
+    await page.evaluate('localStorage.clear()')
+    await page.goto(`http://mew-explorer.test/?zoom=1${docs ? '&docs' : ''}`)
+    await page.evaluate('window.block=true')
+    const toggle = docs ? folder.locator('..').getByRole('button').first() : folder
+    await toggle.click()
+    await page.waitForFunction('!!window.waiting.folder')
+    const firstFrame = await folder.evaluate(button => {
+      const view = button.ownerDocument.defaultView!
+      const fixture = view as unknown as { waiting: { folder: (items: unknown[]) => void }; items: (name: string, count: number) => unknown[] }
+      const children = button.closest('[data-tree-sticky-depth]')!.nextElementSibling!
+      return new Promise(resolve => {
+        const cacheKey = 'mew:tree-children:.workspace'
+        view.localStorage.removeItem(cacheKey)
+        const observer = new view.MutationObserver(() => {
+          const row = children.querySelector('[data-path]')
+          if (!row) return
+          observer.disconnect()
+          const cached = () => JSON.parse(view.localStorage.getItem(cacheKey) ?? '{}').folder?.length ?? 0
+          const before = cached()
+          view.dispatchEvent(new view.Event('pagehide'))
+          resolve({ height: children.clientHeight, row: row.clientHeight, full: children.scrollHeight, before, flushed: cached() })
+        })
+        observer.observe(children, { childList: true, subtree: true })
+        fixture.waiting.folder(fixture.items('folder', 150))
+      }) as Promise<{ height: number; row: number; full: number; before: number; flushed: number }>
+    })
+    assert.equal(firstFrame.before, 0, 'the fallback snapshot stays out of the opening frame')
+    assert.equal(firstFrame.flushed, 150, 'pagehide flushes the pending cache')
+    assert.ok(firstFrame.row > 0 && firstFrame.height >= firstFrame.row && firstFrame.height < firstFrame.full, JSON.stringify(firstFrame))
+    assert.ok(await page.locator('[data-path^="folder/"]').count() < 64, 'mid-sized listings also window their rows')
+    const first = page.locator('[data-path="folder/item-0000.md"]')
+    const next = page.locator('[data-path="folder/item-0001.md"]')
+    await first.click()
+    await next.click({ modifiers: ['Shift'] })
+    assert.equal(await first.getAttribute('data-selected'), 'true', 'reused rows see the current selection anchor')
+    assert.equal(await next.getAttribute('data-selected'), 'true')
+    assert.equal(await page.evaluate('window.selected'), 'folder/item-0000.md')
+    assert.deepEqual(errors, [])
     await page.close()
   }
 })

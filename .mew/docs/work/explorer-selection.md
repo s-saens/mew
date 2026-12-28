@@ -1,8 +1,8 @@
 ---
 title: "Explorer selection and double-click opening"
-description: "Records icon opening, Ctrl/Cmd+click tabs, explorer selection, bulk operations, explicit folder expansion, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
+description: "Records icon opening, Ctrl/Cmd+click tabs, explorer selection, bulk operations, folder expansion and rendering performance, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
 created: "2026-11-01"
-updated: "2026-12-16"
+updated: "2026-12-28"
 ---
 
 ## Purpose and resulting behavior
@@ -61,3 +61,18 @@ Local checks passed for all 14 tests in the explorer selection, document pages, 
 A single click on a file, page, or map icon opens the item directly. Names still support selection. The [explorer contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus) covers modifiers and double-clicks.
 
 All 14 local explorer selection, document page, and tree selection tests passed, including icon clicks, double-clicks, and modifiers in Chromium. Targeted lint passed. The repository type check reported errors in unrelated agent and runtime files. No build or deployment ran.
+
+## 2026-12-28 — Reduce work when opening folders and child files
+
+The [explorer](../features/projects-files-search/file-folder-exploration-and-operations.md#navigation-and-operations) now windows mid-sized lists, reuses unchanged rows, and displays the first child as soon as the listing arrives. [Fallback cache writes](../development/browser-storage.md#explorer-restoration-and-virtual-rows) run after the opening motion. The [row title measurements](database-row-title-renames.md#2026-12-28--read-short-headers-in-one-pass) cover server work separately.
+
+A local headless Chromium fixture used production React, a 480 px panel, and a cached folder with 150 Markdown children. The table shows medians over seven repetitions after warmup. The fixture timed synthetic clicks through the first child or active-row DOM update and a layout read. It excluded network, editor loading and animation completion.
+
+| Interaction | Files before | Files after | Documents before | Documents after |
+| --- | ---: | ---: | ---: | ---: |
+| Reopen folder | 10.7 ms | 5.3 ms | 16.7 ms | 5.5 ms |
+| Select first child | 2.7 ms | 1.2 ms | 3.6 ms | 1.2 ms |
+
+Both scopes mounted 35 of 150 children in this viewport. Row view renders fell from 302 to 36 on reopen and from 152 to 3 on selection. These counts exclude the lightweight parent components that supply row props.
+
+All 37 focused browser and unit tests passed, including first-row visibility, cache flushing, virtual navigation, selection, touch, sticky headers, and title synchronization. TypeScript and documentation checks passed. Lint passed with warnings outside the changed files. The separate `server/search-panel-ui.test.ts` keyboard focus outline assertion failed with both the original and updated tree code. No physical-device test, application build, deployment or server restart ran.

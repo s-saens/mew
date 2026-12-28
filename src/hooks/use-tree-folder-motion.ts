@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import type { DirectoryChildren } from '../utils/treePersistence'
 
 function folderParts(list: HTMLElement, path: string) {
   const header = list.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.closest<HTMLElement>('[data-tree-sticky-depth]')
@@ -10,7 +11,7 @@ function folderParts(list: HTMLElement, path: string) {
 type Motion = { path: string; closing: boolean; stop: (commit: boolean) => void }
 
 /** Animate explicit toggles only. Restoration and tab reveals need final geometry immediately. */
-export function useTreeFolderMotion(root: RefObject<HTMLElement | null>, loading: Set<string>) {
+export function useTreeFolderMotion(root: RefObject<HTMLElement | null>, loading: Set<string>, cached: DirectoryChildren) {
   const running = useRef<Motion | null>(null)
   const opening = useRef<string | null>(null)
 
@@ -21,13 +22,17 @@ export function useTreeFolderMotion(root: RefObject<HTMLElement | null>, loading
     const zoom = list.currentCSSZoom || 1
     const start = list.scrollTop
     // The wrapper stays in normal flow while its sticky header follows the viewport.
-    const distance = close ? Math.max(0, (header.getBoundingClientRect().top - header.parentElement!.getBoundingClientRect().top) / zoom) : 0
+    const rect = header.getBoundingClientRect()
+    const distance = close ? Math.max(0, (rect.top - header.parentElement!.getBoundingClientRect().top) / zoom) : 0
     const height = Math.min(children.getBoundingClientRect().height / zoom, distance + list.clientHeight)
     if (!height || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       if (distance) list.scrollTop = start - distance
       return close?.()
     }
 
+    // Replace the loading line in place. Never collapse a ready first row back to zero.
+    const firstRow = Math.min(height, rect.height / zoom)
+    if (!close && firstRow === height) return
     const anchor = list.style.overflowAnchor
     list.style.overflowAnchor = 'none'
     let frame = 0
@@ -52,11 +57,11 @@ export function useTreeFolderMotion(root: RefObject<HTMLElement | null>, loading
     const begin = performance.now()
     function tick(now: number) {
       if (!children.isConnected) return stop(false)
-      const progress = Math.min(1, Math.max(0, now - begin) / (distance ? 260 : 180))
+      const progress = Math.min(1, Math.max(0, now - begin) / (distance ? 260 : 140))
       const remaining = (1 - progress) ** 3
-      const fraction = close ? remaining : 1 - remaining
-      children.style.height = `${height * fraction}px`
-      children.style.opacity = String(Math.sqrt(fraction))
+      const currentHeight = close ? height * remaining : height - (height - firstRow) * remaining
+      children.style.height = `${currentHeight}px`
+      if (close) children.style.opacity = String(Math.sqrt(remaining))
       if (distance) list.scrollTop = start - distance * (1 - remaining)
       if (progress < 1) frame = requestAnimationFrame(tick)
       else stop(true)
@@ -66,7 +71,7 @@ export function useTreeFolderMotion(root: RefObject<HTMLElement | null>, loading
 
   useLayoutEffect(() => {
     const path = opening.current
-    if (path === null || !root.current || loading.has(path)) return
+    if (path === null || !root.current || (loading.has(path) && !cached[path])) return
     opening.current = null
     animate(root.current, path)
   })

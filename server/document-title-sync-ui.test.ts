@@ -7,6 +7,7 @@ import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
 import { connectTestBrowser } from './test-browser.ts'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import { DocumentPages } from './document-pages.ts'
 import { changeTaskList, readTaskList } from './task-list.ts'
 import { taskDocumentsNeedMigration } from './task-markdown.ts'
@@ -23,6 +24,9 @@ test('document titles stay synchronized after explorer, editor, and task edits a
   const pages = new DocumentPages(docs)
   const source = `
 import React from 'react';import {createRoot} from 'react-dom/client';
+import * as yrs from 'ywasm';
+import {registerYrs} from '${repo}/src/runtime/yrs.ts';
+registerYrs(async () => yrs);
 import {FileTree} from '${repo}/src/components/FileTree.tsx';
 import {EditorPane} from '${repo}/src/components/EditorPane.tsx';
 import {useTabs} from '${repo}/src/hooks/useTabs.ts';
@@ -59,13 +63,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const bundle = await build({ input: 'virtual:title-sync.tsx', write: false, platform: 'browser', output: { format: 'esm', codeSplitting: false },
     onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
-    plugins: [{ name: 'title-sync-fixture', resolveId: id => {
+    plugins: [yrsBrowserPlugin(), { name: 'title-sync-fixture', resolveId: id => {
       if (id === 'virtual:title-sync.tsx') return id
       // Workspace package symlinks may point at another checkout.
       if (id === '@mew/editor') return path.join(repo, 'packages/editor/src/index.ts')
       if (id === '@mew/editor/frontmatter') return path.join(repo, 'packages/editor/src/utils/frontmatter.ts')
     }, load(id) {
       if (id === 'virtual:title-sync.tsx') return source
+      if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(fs.readFileSync(id.slice(0, -4), 'utf8'))
       if (id.endsWith('.css')) { styles.push(fs.readFileSync(id, 'utf8')); return { code: '', moduleType: 'js' } }
     } }],
   })

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { build } from 'rolldown'
 import { parse, stringify } from 'yaml'
@@ -48,7 +49,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (id === '@mew/editor') return path.join(root, 'packages/editor/src/index.ts')
       if (id === '@mew/editor/frontmatter') return path.join(root, 'packages/editor/src/utils/frontmatter.ts')
       if (id.endsWith('.css')) return 'virtual:style'
-    }, load(id) { if (id === 'virtual:database-title.tsx') return source; if (id === 'virtual:style') return '' } }],
+    }, load(id) {
+      if (id === 'virtual:database-title.tsx') return source
+      if (id === 'virtual:style') return ''
+      if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))
+    } }],
   })
   const script = bundle.output.find(item => item.type === 'chunk')!.code
   const browser = await connectTestBrowser()

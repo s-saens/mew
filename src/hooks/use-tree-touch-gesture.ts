@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 
 const MENU_HOLD_MS = 500
 // Match tabs/dock: arm before the browser long-press feedback (~500ms).
@@ -11,13 +11,13 @@ export function useTreeTouchGesture({ enabled, onMenu, onDragCancel }: {
   onMenu: (x: number, y: number) => void
   onDragCancel: () => void
 }) {
-  const [element, setElement] = useState<HTMLButtonElement | null>(null)
   const callbacks = useRef({ onMenu, onDragCancel })
   useLayoutEffect(() => { callbacks.current = { onMenu, onDragCancel } })
   const touchInput = useRef(false)
   const suppressClickUntil = useRef(0)
 
-  useEffect(() => {
+  // Attach and clean up with the button. Storing it in state rendered every new row twice.
+  const ref = useCallback((element: HTMLButtonElement | null) => {
     if (!element || !enabled) return
     const source = element
     let gesture: { id: number; x: number; y: number; startX: number; startY: number; moved: boolean; phase: 'pending' | 'armed' | 'menu' | 'drag' } | null = null
@@ -190,10 +190,10 @@ export function useTreeTouchGesture({ enabled, onMenu, onDragCancel }: {
       reset()
       source.removeEventListener('touchstart', start)
     }
-  }, [enabled, element])
+  }, [enabled])
 
   return {
-    ref: setElement,
+    ref,
     onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
       touchInput.current = event.pointerType === 'touch'
       event.currentTarget.draggable = enabled && !touchInput.current

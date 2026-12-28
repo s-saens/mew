@@ -1,5 +1,5 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
-import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
+import { remoteStorageName, scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { ArrowUpRight, Download } from 'iconoir-react'
 import { useI18n } from '../i18n'
 import { pageRepresentative, documentPageLabel, documentPageTarget, remapPagePath, type DocumentPageMutation } from '../../shared/document-pages'
@@ -13,7 +13,7 @@ import { useTreeMoveAnimation } from '../hooks/use-tree-move-animation'
 import { useTreeTouchGesture } from '../hooks/use-tree-touch-gesture'
 import type { SidebarCreateRequest } from '../hooks/use-sidebar-create'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TreeNode } from '../api/client'
 import { ConfirmDialog, setPathDragData, useDialog, useUploadConfirmation } from '@mew/ui'
 import { getBinding, matchesShortcut } from '@mew/shortcuts'
@@ -81,6 +81,7 @@ interface NodeCtx {
   openPage: (node: TreeNode, opts?: TreeOpenOptions) => void
   selectedPath: string | null
   openPaths?: ReadonlySet<string>
+  openPageFiles: ReadonlyMap<string, string>
   focused: Focused
   selection: ReadonlySet<string>
   selectionWritable: boolean
@@ -345,28 +346,51 @@ function TreeHeader({ depth, open, children }: { depth: number; open: boolean; c
   </div>
 }
 
-function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCtx }) {
+type TreeRowProps = {
+  node: TreeNode
+  depth: number
+  actions: React.RefObject<NodeCtx>
+  readOnly: boolean
+  documentPages: boolean
+  isPage: boolean
+  selected: boolean
+  active: boolean
+  opened?: boolean
+  isMenuTarget: boolean
+  isDropTarget: boolean
+  matchPath?: string
+  publicShare?: PublicShareMode
+  presence?: string[]
+  title?: string
+  pageFile?: string
+  hasChildren?: boolean
+  open?: boolean
+  hasLink?: boolean
+  controls?: React.ReactNode
+  children?: React.ReactNode
+}
+
+// Keep row props local. Only expanded rows need to receive a new subtree on each update.
+const TreeRow = memo(function TreeRow({
+  node, depth, actions, readOnly, documentPages, isPage, selected, active, opened, isMenuTarget,
+  isDropTarget, matchPath, publicShare, presence, title, pageFile, hasChildren, open = false, hasLink, controls, children,
+}: TreeRowProps) {
   useUiLocale()
-  const readOnly = ctx.readOnly || node.editable === false
-  const publicShare = ctx.publicShares ? ctx.publicShares.get(node.path) : node.publicShare
-  const matchPath = ctx.searchPaths?.get(node.path)
   const searchProps = { 'data-search-match': matchPath ? true : undefined, 'data-search-file': matchPath }
   const highlight = (label: string) => matchPath ? <mark className="rounded bg-accent/25 px-0.5 font-semibold text-ink">{label}</mark> : label
   const touch = useTreeTouchGesture({
     enabled: !readOnly,
     onMenu: (x, y) => {
-      ctx.openPopover(node.path, node.type, x, y, true)
+      actions.current.openPopover(node.path, node.type, x, y, true)
     },
-    onDragCancel: ctx.endDrag,
+    onDragCancel: () => actions.current.endDrag(),
   })
-
-  const isPage = ctx.documentPages && !node.project && (node.type === 'dir' || /\.md$/i.test(node.name))
 
   // Single click opens a preview tab that the next single click replaces; double click pins it.
   function openItem(newTab: boolean, pin = false) {
     const options = newTab ? { preview: false, forceNewTab: true } : { preview: !pin }
-    if (isPage) ctx.openPage(node, options)
-    else ctx.onSelect(node.path, options)
+    if (isPage) actions.current.openPage(node, options)
+    else actions.current.onSelect(node.path, options)
   }
 
   function handleClick(event: React.MouseEvent) {
@@ -375,9 +399,9 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
       openItem(true)
       return
     }
-    ctx.selectNode(node.path, node.type, clickSelection(event))
+    actions.current.selectNode(node.path, node.type, clickSelection(event))
     if ((isPage || node.type === 'file') && shouldOpenItem(event)) openItem(false)
-    else if (node.type === 'dir' && !ctx.documentPages && shouldOpenItem(event)) ctx.toggleDir(node.path)
+    else if (node.type === 'dir' && !documentPages && shouldOpenItem(event)) actions.current.toggleDir(node.path)
   }
 
   function handleDoubleClick(event: React.MouseEvent) {
@@ -389,11 +413,9 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     e.preventDefault()
     e.stopPropagation()
     if (touch.isTouchInput()) return
-    ctx.openPopover(node.path, node.type, e.clientX, e.clientY)
+    actions.current.openPopover(node.path, node.type, e.clientX, e.clientY)
   }
 
-  const isMenuTarget = ctx.menuPath === node.path
-  const selected = ctx.selection.has(node.path)
   const holdHighlight = 'data-[touch-holding=true]:bg-surface-raised'
   const touchProps = {
     'data-menu-target': isMenuTarget || undefined,
@@ -405,16 +427,183 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
   }
 
   function handleDragStart(e: React.DragEvent) {
-    if (ctx.selection.has(node.path) && !ctx.selectionWritable) { e.preventDefault(); return }
+    if (actions.current.selection.has(node.path) && !actions.current.selectionWritable) { e.preventDefault(); return }
     // Touch uses its own 1s hold; reject an early browser-native drag takeover.
     if (touch.isTouchInput() && e.nativeEvent.isTrusted) {
       e.preventDefault()
       return
     }
     setPathDragData(e.dataTransfer, node.path, node.type)
-    e.dataTransfer.setData('application/x-mew-project', ctx.project)
-    ctx.beginDrag(node.path, node.type)
+    e.dataTransfer.setData('application/x-mew-project', actions.current.project)
+    actions.current.beginDrag(node.path, node.type)
   }
+
+  if (isDatabaseGroupNode(node)) {
+    const db = node.databaseGroup
+    const label = db.title || uiText('제목 없음')
+    return <div className="group/db isolate" data-database-group={db.id}>
+      <TreeHeader depth={depth} open={open}>
+        <div className={`flex min-w-0 items-center rounded outline-accent -outline-offset-2 has-[[data-path]:focus-visible]:outline-2 ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : ''}`}`} style={{ paddingLeft: depth * 14 + 4 }}>
+          {hasChildren ? <button type="button" aria-label={uiText('{p0} 하위 문서', { p0: label })} aria-expanded={open}
+            onClick={() => { actions.current.toggleDir(node.path); actions.current.focusNode(node.path, 'dir') }} className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg>
+          </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
+          </span>}
+          <button type="button" data-path={node.path} data-database-node={db.id} style={{ scrollMarginTop: treeRowOffset(depth) }}
+            onClick={event => {
+              if (event.detail > 1) return
+              if (opensNewTab(event)) { actions.current.onSelect(db.ownerPath, { preview: false, forceNewTab: true }); return }
+              actions.current.selectNode(node.path, 'dir', clickSelection(event))
+              if (shouldOpenItem(event)) actions.current.onSelect(db.ownerPath, { preview: true })
+            }}
+            onDoubleClick={event => {
+              if (!shouldOpenItem(event)) return
+              actions.current.onSelect(db.ownerPath, { preview: false })
+            }}
+            aria-pressed={selected}
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-none">
+            <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" /><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" /></svg></span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+          </button>
+        </div>
+      </TreeHeader>
+      {children}
+    </div>
+  }
+
+  if (isPage) {
+    const folder = node.type === 'dir'
+    const label = title !== undefined ? title || uiText('제목 없음') : documentPageLabel(folder ? node.path : node.name) || (folder ? node.name : node.name.replace(/\.md$/i, ''))
+    return <div className="group/page isolate" data-document-page={node.path}
+      onDragOver={event => { if (hasExternalFiles(event.dataTransfer)) return; event.stopPropagation(); if (!actions.current.canDropInto(node.path)) { actions.current.onDragOverDir(null); return }; event.preventDefault(); actions.current.onDragOverDir(node.path) }}
+      onDrop={event => { if (hasExternalFiles(event.dataTransfer)) return; event.preventDefault(); event.stopPropagation(); if (actions.current.canDropInto(node.path)) actions.current.onDropDir(node.path) }}>
+      <TreeHeader depth={depth} open={open}>
+        <div className={`flex min-w-0 items-center rounded outline-accent -outline-offset-2 has-[[data-path]:focus-visible]:outline-2 ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : opened ? 'bg-surface-raised/50' : ''}`} ${isDropTarget ? 'ring-1 ring-accent' : ''}`} style={{ paddingLeft: depth * 14 + 4 }}>
+          {hasChildren ? <button type="button" aria-label={uiText('{p0} 하위 문서', { p0: label })} aria-expanded={open}
+            onClick={() => { actions.current.toggleDir(node.path); actions.current.focusNode(node.path, 'dir') }} className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg>
+          </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
+          </span>}
+          <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: treeRowOffset(depth) }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={() => actions.current.endDrag()}
+            onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-none ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
+            <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg></span>
+            <span className="min-w-0 flex-1 truncate">{highlight(label)}</span>
+            <PresenceDots colors={presence ?? []} />
+          </button>
+          {!readOnly && <button type="button" aria-label={uiText('{p0}에 하위 문서 추가', { p0: label })}
+            onClick={() => actions.current.startCreate(node.path, 'file')} className="mr-1 flex h-7 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:opacity-0 sm:group-hover/page:opacity-100 sm:group-focus-within/page:opacity-100">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>}
+          <PublicShareBadge mode={publicShare} className="mr-2" />
+        </div>
+      </TreeHeader>
+      {children}
+    </div>
+  }
+
+  if (node.type === 'file') {
+    return (
+      <div className="flex w-full items-center gap-0.5">
+        <button
+          type="button"
+          {...searchProps}
+          data-path={node.path}
+          data-tab-target
+          draggable={!readOnly}
+          onDragStart={handleDragStart}
+          onDragEnd={() => actions.current.endDrag()}
+          onClick={handleClick}
+          onDoubleClick={handleDoubleClick}
+          aria-current={active ? 'page' : undefined}
+          {...touchProps}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} data-[touch-dragging=true]:bg-accent/15 data-[touch-dragging=true]:ring-1 data-[touch-dragging=true]:ring-accent ${
+            selected ? 'bg-accent/20 hover:bg-accent/25 font-medium' : `hover:bg-surface-raised ${active || isMenuTarget ? 'bg-surface-raised font-medium' : opened ? 'bg-surface-raised/50' : ''}`
+          }`}
+          style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
+        >
+          <span data-open-icon className="flex shrink-0 cursor-pointer"><FileTypeIcon name={node.path} /></span>
+          <span className="min-w-0 flex-1 truncate">{highlight(title !== undefined ? `${title || uiText('제목 없음')}.md` : node.name)}</span>
+          <PresenceDots colors={presence ?? []} />
+          <PublicShareBadge mode={publicShare} />
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="isolate"
+      // 폴더(및 그 안의 파일)로 드롭하면 이 폴더로 이동한다. 자식 폴더는 자기 dragover에서
+      // stopPropagation하므로, 하위 파일 위에서 놓으면 가장 가까운 폴더(=여기)가 대상이 된다.
+      onDragOver={(e) => {
+        // 바깥에서 끌어온 파일이면 이 폴더에 업로드, 사이드바 항목이면 이 폴더로 이동
+        const external = hasExternalFiles(e.dataTransfer)
+        e.stopPropagation()
+        if (external ? readOnly : !actions.current.canDropInto(node.path)) { actions.current.onDragOverDir(null); return }
+        e.preventDefault()
+        e.dataTransfer.dropEffect = external ? 'copy' : 'move'
+        actions.current.onDragOverDir(node.path)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (hasExternalFiles(e.dataTransfer)) {
+          if (readOnly) return
+          actions.current.onDropFiles(node.path, e.dataTransfer.files)
+          return
+        }
+        if (!actions.current.canDropInto(node.path)) return
+        actions.current.onDropDir(node.path)
+      }}
+    >
+      <TreeHeader depth={depth} open={open}>
+        <div className="relative isolate flex w-full items-center gap-0.5">
+          <button
+            type="button"
+            data-path={node.path}
+            aria-expanded={open}
+            draggable={!readOnly}
+            onDragStart={handleDragStart}
+            onDragEnd={() => actions.current.endDrag()}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            {...touchProps}
+            className={`flex min-w-0 ${hasLink ? 'max-w-[calc(100%-28px)]' : 'flex-1'} items-center gap-1.5 rounded px-2 py-1 text-left text-sm font-medium text-ink-secondary select-none [-webkit-touch-callout:none] ${hasLink ? 'after:absolute after:inset-0 after:rounded' : ''} before:absolute before:inset-0 before:-z-10 before:rounded data-[touch-holding=true]:before:bg-surface-raised data-[touch-dragging=true]:before:bg-accent/15 data-[touch-dragging=true]:before:ring-1 data-[touch-dragging=true]:before:ring-accent ${selected ? 'hover:before:bg-accent/25' : 'hover:before:bg-surface-raised'} focus-visible:outline-none focus-visible:before:outline-2 focus-visible:before:outline-accent ${isDropTarget ? 'before:bg-accent/15 before:ring-1 before:ring-accent' : selected ? 'before:bg-accent/20' : isMenuTarget ? 'before:bg-surface-raised' : ''}`}
+            style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
+          >
+            <span data-folder-toggle aria-hidden="true" className="relative z-10 flex shrink-0 items-center justify-center">
+              {node.project && node.icon ? <ProjectIcon icon={node.icon} size={14} /> : <FolderTypeIcon open={open} />}
+            </span>
+            <span className="min-w-0 truncate">{node.name}</span>
+            {node.project && (
+              <span className="ml-1 rounded bg-accent/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent">
+                Project
+              </span>
+            )}
+          </button>
+          {controls}
+          <PublicShareBadge mode={publicShare} className="relative z-10 ml-auto mr-2" />
+        </div>
+      </TreeHeader>
+      {children}
+    </div>
+  )
+})
+
+function Node({ node, depth, ctx, actions }: { node: TreeNode; depth: number; ctx: NodeCtx; actions: React.RefObject<NodeCtx> }) {
+  const isPage = ctx.documentPages && !node.project && !isDatabaseGroupNode(node) && (node.type === 'dir' || /\.md$/i.test(node.name))
+  const openFile = node.type === 'dir' ? ctx.openPageFiles.get(node.path) : undefined
+  const loadedChildren = node.children ?? ctx.directoryChildren[node.path]
+  const page = useMemo(() => {
+    if (!isPage || node.type === 'file' && !node.databases?.length) return
+    const all = loadedChildren ?? []
+    const representative = node.type === 'dir' ? pageRepresentative(node.path, all) : undefined
+    const rawChildren = node.type === 'dir' ? all.filter(child => child !== representative && !isMocNode(child)) : []
+    const ownerDbs = resolveOwnerDatabases(representative?.databases, node.databases)
+    const { children } = partitionDocumentChildren(node.path, representative?.path ?? node.rowPage?.path ?? openFile ?? node.path, rawChildren, ownerDbs)
+    return { representative, children }
+  }, [isPage, node, loadedChildren, openFile])
 
   const renameEditing = ctx.editing?.mode === 'rename' && ctx.editing.path === node.path ? ctx.editing : null
   if (renameEditing) {
@@ -430,132 +619,66 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     )
   }
 
+  const pageFile = isPage ? page?.representative?.path ?? node.rowPage?.path ?? openFile : undefined
+  const file = pageFile ?? node.path
+  const props = {
+    node, depth, actions, isPage, documentPages: ctx.documentPages,
+    readOnly: ctx.readOnly || node.editable === false,
+    selected: ctx.selection.has(node.path),
+    active: node.path === ctx.selectedPath || file === ctx.selectedPath,
+    opened: ctx.openPaths?.has(file),
+    isMenuTarget: ctx.menuPath === node.path,
+    isDropTarget: ctx.dropDir === node.path,
+    matchPath: ctx.searchPaths?.get(node.path),
+    publicShare: ctx.publicShares ? ctx.publicShares.get(node.path) : node.publicShare,
+    presence: ctx.presence[file],
+  }
   if (isDatabaseGroupNode(node)) {
-    const db = node.databaseGroup
     const rows = node.children ?? []
     const hasChildren = rows.length > 0
     const open = hasChildren && ctx.openDirs.has(node.path)
-    const label = db.title || uiText('제목 없음')
-    const active = node.path === ctx.selectedPath
-    return <div className="group/db isolate" data-database-group={db.id}>
-      <TreeHeader depth={depth} open={open}>
-        <div className={`flex min-w-0 items-center rounded outline-accent -outline-offset-2 has-[[data-path]:focus-visible]:outline-2 ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : ''}`}`} style={{ paddingLeft: depth * 14 + 4 }}>
-          {hasChildren ? <button type="button" aria-label={uiText('{p0} 하위 문서', { p0: label })} aria-expanded={open}
-            onClick={() => { ctx.toggleDir(node.path); ctx.focusNode(node.path, 'dir') }} className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg>
-          </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
-          </span>}
-          <button type="button" data-path={node.path} data-database-node={db.id} style={{ scrollMarginTop: treeRowOffset(depth) }}
-            onClick={event => {
-              if (event.detail > 1) return
-              if (opensNewTab(event)) { ctx.onSelect(db.ownerPath, { preview: false, forceNewTab: true }); return }
-              ctx.selectNode(node.path, 'dir', clickSelection(event))
-              if (shouldOpenItem(event)) ctx.onSelect(db.ownerPath, { preview: true })
-            }}
-            onDoubleClick={event => {
-              if (!shouldOpenItem(event)) return
-              ctx.onSelect(db.ownerPath, { preview: false })
-            }}
-            aria-pressed={selected}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-none">
-            <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" /><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" /></svg></span>
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-          </button>
-        </div>
-      </TreeHeader>
+    return <TreeRow {...props} hasChildren={hasChildren} open={open}>
       {open && <TreeChildren depth={depth} documentPages>
         <NodeList nodes={rows} depth={depth + 1} ctx={ctx} />
       </TreeChildren>}
-    </div>
+    </TreeRow>
   }
-
   if (isPage) {
-    const folder = node.type === 'dir'
-    const loadedChildren = node.children ?? ctx.directoryChildren[node.path]
-    const all = loadedChildren ?? []
-    const representative = folder ? pageRepresentative(node.path, all) : undefined
-    const rawChildren = folder ? all.filter(child => child !== representative && !isMocNode(child)) : []
-    const ownerDbs = resolveOwnerDatabases(representative?.databases, node.databases)
-    const pageFile = representative?.path ?? node.rowPage?.path ?? (folder && ctx.selectedPath && documentPageTarget(ctx.selectedPath) === node.path ? ctx.selectedPath : undefined)
-      ?? (folder ? Array.from(ctx.openPaths ?? []).find(path => documentPageTarget(path) === node.path) : undefined)
-    const { dbNodes, children } = partitionDocumentChildren(node.path, pageFile ?? node.path, rawChildren, ownerDbs)
-    const hasChildren = (folder && (loadedChildren === undefined || children.length > 0)) || dbNodes.length > 0
+    const children = page?.children ?? []
+    const hasChildren = (node.type === 'dir' && loadedChildren === undefined) || children.length > 0
     const open = hasChildren && ctx.openDirs.has(node.path)
-    const preview = ctx.documentTitles[pageFile ?? node.path] ?? ctx.documentTitles[node.path]
-    const title = preview ?? ctx.confirmedRowTitles.get(node) ?? node.rowPage?.title ?? representative?.rowPage?.title
-    const label = title !== undefined ? title || uiText('제목 없음') : documentPageLabel(folder ? node.path : node.name) || (folder ? node.name : node.name.replace(/\.md$/i, ''))
-    const active = node.path === ctx.selectedPath || pageFile === ctx.selectedPath
+    const title = ctx.documentTitles[file] ?? ctx.documentTitles[node.path] ?? ctx.confirmedRowTitles.get(node) ?? node.rowPage?.title ?? page?.representative?.rowPage?.title
     const creating = ctx.editing?.mode === 'create-file' && ctx.editing.parentPath === node.path ? ctx.editing : null
-    return <div className="group/page isolate" data-document-page={node.path}
-      onDragOver={event => { if (hasExternalFiles(event.dataTransfer)) return; event.stopPropagation(); if (!ctx.canDropInto(node.path)) { ctx.onDragOverDir(null); return }; event.preventDefault(); ctx.onDragOverDir(node.path) }}
-      onDrop={event => { if (hasExternalFiles(event.dataTransfer)) return; event.preventDefault(); event.stopPropagation(); if (ctx.canDropInto(node.path)) ctx.onDropDir(node.path) }}>
-      <TreeHeader depth={depth} open={open}>
-        <div className={`flex min-w-0 items-center rounded outline-accent -outline-offset-2 has-[[data-path]:focus-visible]:outline-2 ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : ctx.openPaths?.has(pageFile ?? node.path) ? 'bg-surface-raised/50' : ''}`} ${ctx.dropDir === node.path ? 'ring-1 ring-accent' : ''}`} style={{ paddingLeft: depth * 14 + 4 }}>
-          {hasChildren ? <button type="button" aria-label={uiText('{p0} 하위 문서', { p0: label })} aria-expanded={open}
-            onClick={() => { ctx.toggleDir(node.path); ctx.focusNode(node.path, 'dir') }} className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg>
-          </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
-          </span>}
-          <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: treeRowOffset(depth) }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
-            onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-none ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
-            <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg></span>
-            <span className="min-w-0 flex-1 truncate">{highlight(label)}</span>
-            <PresenceDots colors={ctx.presence[pageFile ?? node.path] ?? []} />
-          </button>
-          {!readOnly && <button type="button" aria-label={uiText('{p0}에 하위 문서 추가', { p0: label })}
-            onClick={() => ctx.startCreate(node.path, 'file')} className="mr-1 flex h-7 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:opacity-0 sm:group-hover/page:opacity-100 sm:group-focus-within/page:opacity-100">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          </button>}
-          <PublicShareBadge mode={publicShare} className="mr-2" />
-        </div>
-      </TreeHeader>
-      {(open || creating) && <TreeChildren depth={depth} documentPages>
-        {creating && <InlineInput value={creating.value} onChange={ctx.setEditValue} onCommit={ctx.submitEdit} onCancel={ctx.cancelEdit} error={creating.error} placeholder={uiText('새 문서 이름')} paddingLeft={(depth + 1) * 14 + 24} />}
-        {open && <>
-          {ctx.loadingDirs.has(node.path) && loadedChildren === undefined && <div className="py-1 text-xs text-ink-muted" style={{ paddingLeft: (depth + 1) * 14 + 24 }}>{uiText('불러오는 중…')}</div>}
-          <NodeList nodes={children} depth={depth + 1} ctx={ctx} />
-        </>}
-      </TreeChildren>}
-    </div>
+    const subtree = (open || creating) && <TreeChildren depth={depth} documentPages>
+      {creating && <InlineInput value={creating.value} onChange={ctx.setEditValue} onCommit={ctx.submitEdit} onCancel={ctx.cancelEdit} error={creating.error} placeholder={uiText('새 문서 이름')} paddingLeft={(depth + 1) * 14 + 24} />}
+      {open && <>
+        {ctx.loadingDirs.has(node.path) && loadedChildren === undefined && <div className="py-1 text-xs text-ink-muted" style={{ paddingLeft: (depth + 1) * 14 + 24 }}>{uiText('불러오는 중…')}</div>}
+        <NodeList nodes={children} depth={depth + 1} ctx={ctx} />
+      </>}
+    </TreeChildren>
+    return <TreeRow {...props} title={title} pageFile={pageFile} hasChildren={hasChildren} open={open}>{subtree}</TreeRow>
   }
 
-  if (node.type === 'file') {
-    const isSelected = node.path === ctx.selectedPath
-    return (
-      <div className="flex w-full items-center gap-0.5">
-        <button
-          type="button"
-          {...searchProps}
-          data-path={node.path}
-          data-tab-target
-          draggable={!readOnly}
-          onDragStart={handleDragStart}
-          onDragEnd={ctx.endDrag}
-          onClick={handleClick}
-          onDoubleClick={handleDoubleClick}
-          aria-current={isSelected ? 'page' : undefined}
-          {...touchProps}
-          className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} data-[touch-dragging=true]:bg-accent/15 data-[touch-dragging=true]:ring-1 data-[touch-dragging=true]:ring-accent ${
-            selected ? 'bg-accent/20 hover:bg-accent/25 font-medium' : `hover:bg-surface-raised ${isSelected || isMenuTarget ? 'bg-surface-raised font-medium' : ctx.openPaths?.has(node.path) ? 'bg-surface-raised/50' : ''}`
-          }`}
-          style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
-        >
-          <span data-open-icon className="flex shrink-0 cursor-pointer"><FileTypeIcon name={node.path} /></span>
-          <span className="min-w-0 flex-1 truncate">{highlight(ctx.documentTitles[node.path] !== undefined ? `${ctx.documentTitles[node.path] || uiText('제목 없음')}.md` : node.name)}</span>
-          <PresenceDots colors={ctx.presence[node.path] ?? []} />
-          <PublicShareBadge mode={publicShare} />
-        </button>
-      </div>
-    )
-  }
+  if (node.type === 'file') return <TreeRow {...props} title={ctx.documentTitles[node.path]} />
 
   const projectLink = node.project && ctx.openProject !== undefined
+  const hasLink = projectLink || node.path === ctx.documentsFolder?.path
+  const controls = (hasLink || node.git || node.project) && <>
+    {projectLink && <SubprojectLink name={node.name} unavailable={!ctx.canOpenProjects}
+      className="relative z-10" data-subproject-link={node.path} onClick={() => ctx.openProject?.(node.path)} />}
+    {node.path === ctx.documentsFolder?.path && <button type="button"
+      aria-label={ctx.wikiLabel} data-tip={ctx.wikiLabel} data-documents-link
+      onClick={ctx.documentsFolder.onOpen}
+      className="relative z-10 mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+      <ArrowUpRight width={14} height={14} aria-hidden="true" />
+    </button>}
+    {node.git && !projectLink && ctx.openGit && <span className="relative z-10 flex shrink-0"><GitButton onClick={() => ctx.openGit?.(node.path)} title={uiText("{p0} Git 열기", { p0: node.name })} /></span>}
+    {node.project && !projectLink && ctx.canUseCommands && <span className="relative z-10 flex shrink-0"><CommandButtonMenu project={ctx.project} directory={node.path} workspacePath={ctx.workspacePath ?? undefined} /></span>}
+  </>
   const isOpen = ctx.openDirs.has(node.path)
-  const isDropTarget = ctx.dropDir === node.path
+  if (!isOpen) return <TreeRow {...props} hasLink={hasLink} controls={controls} />
   // 이 폴더의 MOC는 파일 목록에서 빼고, 펼쳤을 때 맨 첫 줄에 따로 세운다
-  const nodeChildren = node.children ?? ctx.directoryChildren[node.path]
+  const nodeChildren = loadedChildren
   const rawDocuments = ctx.documentsFolder && (node.path === ctx.documentsFolder.path || node.path.startsWith(`${ctx.documentsFolder.path}/`))
   const moc = rawDocuments ? null : nodeChildren?.find(isMocNode) ?? null
   const children = moc ? nodeChildren?.filter((c) => !isMocNode(c)) : nodeChildren
@@ -564,111 +687,47 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
       ? ctx.editing
       : null
 
-  return (
-    <div className="isolate"
-      // 폴더(및 그 안의 파일)로 드롭하면 이 폴더로 이동한다. 자식 폴더는 자기 dragover에서
-      // stopPropagation하므로, 하위 파일 위에서 놓으면 가장 가까운 폴더(=여기)가 대상이 된다.
-      onDragOver={(e) => {
-        // 바깥에서 끌어온 파일이면 이 폴더에 업로드, 사이드바 항목이면 이 폴더로 이동
-        const external = hasExternalFiles(e.dataTransfer)
-        e.stopPropagation()
-        if (external ? readOnly : !ctx.canDropInto(node.path)) { ctx.onDragOverDir(null); return }
-        e.preventDefault()
-        e.dataTransfer.dropEffect = external ? 'copy' : 'move'
-        ctx.onDragOverDir(node.path)
-      }}
-      onDrop={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        if (hasExternalFiles(e.dataTransfer)) {
-          if (readOnly) return
-          ctx.onDropFiles(node.path, e.dataTransfer.files)
-          return
-        }
-        if (!ctx.canDropInto(node.path)) return
-        ctx.onDropDir(node.path)
-      }}
-    >
-      <TreeHeader depth={depth} open={isOpen}>
-        <div className="relative isolate flex w-full items-center gap-0.5">
-          <button
-            type="button"
-            data-path={node.path}
-            aria-expanded={isOpen}
-            draggable={!readOnly}
-            onDragStart={handleDragStart}
-            onDragEnd={ctx.endDrag}
-            onClick={handleClick}
-            onDoubleClick={handleDoubleClick}
-            {...touchProps}
-            className={`flex min-w-0 ${projectLink || node.path === ctx.documentsFolder?.path ? 'max-w-[calc(100%-28px)]' : 'flex-1'} items-center gap-1.5 rounded px-2 py-1 text-left text-sm font-medium text-ink-secondary select-none [-webkit-touch-callout:none] ${projectLink || node.path === ctx.documentsFolder?.path ? 'after:absolute after:inset-0 after:rounded' : ''} before:absolute before:inset-0 before:-z-10 before:rounded data-[touch-holding=true]:before:bg-surface-raised data-[touch-dragging=true]:before:bg-accent/15 data-[touch-dragging=true]:before:ring-1 data-[touch-dragging=true]:before:ring-accent ${selected ? 'hover:before:bg-accent/25' : 'hover:before:bg-surface-raised'} focus-visible:outline-none focus-visible:before:outline-2 focus-visible:before:outline-accent ${isDropTarget ? 'before:bg-accent/15 before:ring-1 before:ring-accent' : selected ? 'before:bg-accent/20' : isMenuTarget ? 'before:bg-surface-raised' : ''}`}
-            style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
-          >
-            <span data-folder-toggle aria-hidden="true" className="relative z-10 flex shrink-0 items-center justify-center">
-              {node.project && node.icon ? <ProjectIcon icon={node.icon} size={14} /> : <FolderTypeIcon open={isOpen} />}
-            </span>
-            <span className="min-w-0 truncate">{node.name}</span>
-            {node.project && (
-              <span className="ml-1 rounded bg-accent/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent">
-                Project
-              </span>
-            )}
-          </button>
-          {projectLink && <SubprojectLink name={node.name} unavailable={!ctx.canOpenProjects}
-            className="relative z-10" data-subproject-link={node.path} onClick={() => ctx.openProject?.(node.path)} />}
-          {node.path === ctx.documentsFolder?.path && <button type="button"
-            aria-label={ctx.wikiLabel} data-tip={ctx.wikiLabel} data-documents-link
-            onClick={ctx.documentsFolder.onOpen}
-            className="relative z-10 mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-            <ArrowUpRight width={14} height={14} aria-hidden="true" />
-          </button>}
-          {node.git && !projectLink && ctx.openGit && <span className="relative z-10 flex shrink-0"><GitButton onClick={() => ctx.openGit?.(node.path)} title={uiText("{p0} Git 열기", { p0: node.name })} /></span>}
-          {node.project && !projectLink && ctx.canUseCommands && <span className="relative z-10 flex shrink-0"><CommandButtonMenu project={ctx.project} directory={node.path} workspacePath={ctx.workspacePath ?? undefined} /></span>}
-          <PublicShareBadge mode={publicShare} className="relative z-10 ml-auto mr-2" />
-        </div>
-      </TreeHeader>
-      {isOpen && (
-        <TreeChildren depth={depth}>
-          {moc && (
-            <MocItem
-              path={moc.path}
-              depth={depth + 1}
-              active={moc.path === ctx.selectedPath}
-              opened={ctx.openPaths?.has(moc.path)}
-              presenceColors={ctx.presence[moc.path] ?? []}
-              onSelect={ctx.onSelect}
-              selected={ctx.selection.has(moc.path)}
-              onPick={event => ctx.selectNode(moc.path, 'file', clickSelection(event))}
-              search={ctx.search}
-              publicShare={ctx.publicShares ? ctx.publicShares.get(moc.path) : moc.publicShare}
-              onMenu={ctx.readOnly ? undefined : (x, y, selectFirst) => ctx.openPopover(moc.path, 'file', x, y, selectFirst)}
-            />
-          )}
-          {createEditing && (
-            <InlineInput
-              value={createEditing.value}
-              onChange={ctx.setEditValue}
-              onCommit={ctx.submitEdit}
-              onCancel={ctx.cancelEdit}
-              error={createEditing.error}
-              placeholder={createEditing.mode === 'create-folder' ? uiText("새 폴더 이름") : uiText("새 파일 이름")}
-              paddingLeft={(depth + 1) * 14 + 8}
-            />
-          )}
-          {ctx.loadingDirs.has(node.path) && nodeChildren === undefined && (
-            <div className="py-1 text-xs text-ink-muted" style={{ paddingLeft: (depth + 1) * 14 + 8 }}>{uiText("불러오는 중…")}</div>
-          )}
-          {children && <NodeList nodes={children} depth={depth + 1} ctx={ctx} />}
-        </TreeChildren>
+  const subtree = (
+    <TreeChildren depth={depth}>
+      {moc && (
+        <MocItem
+          path={moc.path}
+          depth={depth + 1}
+          active={moc.path === ctx.selectedPath}
+          opened={ctx.openPaths?.has(moc.path)}
+          presenceColors={ctx.presence[moc.path] ?? []}
+          onSelect={ctx.onSelect}
+          selected={ctx.selection.has(moc.path)}
+          onPick={event => ctx.selectNode(moc.path, 'file', clickSelection(event))}
+          search={ctx.search}
+          publicShare={ctx.publicShares ? ctx.publicShares.get(moc.path) : moc.publicShare}
+          onMenu={ctx.readOnly ? undefined : (x, y, selectFirst) => ctx.openPopover(moc.path, 'file', x, y, selectFirst)}
+        />
       )}
-    </div>
+      {createEditing && (
+        <InlineInput
+          value={createEditing.value}
+          onChange={ctx.setEditValue}
+          onCommit={ctx.submitEdit}
+          onCancel={ctx.cancelEdit}
+          error={createEditing.error}
+          placeholder={createEditing.mode === 'create-folder' ? uiText("새 폴더 이름") : uiText("새 파일 이름")}
+          paddingLeft={(depth + 1) * 14 + 8}
+        />
+      )}
+      {ctx.loadingDirs.has(node.path) && nodeChildren === undefined && (
+        <div className="py-1 text-xs text-ink-muted" style={{ paddingLeft: (depth + 1) * 14 + 8 }}>{uiText("불러오는 중…")}</div>
+      )}
+      {children && <NodeList nodes={children} depth={depth + 1} ctx={ctx} />}
+    </TreeChildren>
   )
+  return <TreeRow {...props} hasLink={hasLink} controls={controls} open>{subtree}</TreeRow>
 }
 
 function findTreeNode(nodes: readonly TreeNode[], targetPath: string, cache: DirectoryChildren): TreeNode | undefined {
   for (const node of nodes) {
     if (node.path === targetPath) return node
-    if (node.type !== 'dir') continue
+    if (node.type !== 'dir' || !targetPath.startsWith(node.path + '/')) continue
     const children = node.children ?? cache[node.path]
     if (children) {
       const found = findTreeNode(children, targetPath, cache)
@@ -679,19 +738,32 @@ function findTreeNode(nodes: readonly TreeNode[], targetPath: string, cache: Dir
 }
 
 function NodeList({ nodes, depth, ctx }: { nodes: TreeNode[]; depth: number; ctx: NodeCtx }) {
+  // Event handlers on reused rows must see the latest selection, permissions and callbacks.
+  const actions = useRef(ctx)
+  useLayoutEffect(() => { actions.current = ctx })
   const groups = useMemo(() => {
     const result: TreeNode[][] = []
-    const leaf = (node: TreeNode) => node.type === 'file' || !ctx.openDirs.has(node.path)
+    let run: TreeNode[] | undefined
     for (const node of nodes) {
-      if (leaf(node) && result.at(-1)?.[0] && leaf(result.at(-1)![0])) result.at(-1)!.push(node)
-      else result.push([node])
+      // A Markdown file can expand into database groups and needs a variable-height wrapper.
+      if (ctx.openDirs.has(node.path)) {
+        run = undefined
+        result.push([node])
+      } else {
+        if (!run) {
+          run = []
+          result.push(run)
+        }
+        run.push(node)
+      }
     }
     return result
   }, [nodes, ctx.openDirs])
-  return <>{groups.flatMap(group => group.length >= 200 && !group.some(node => ctx.editing?.mode === 'rename' ? ctx.editing.path === node.path : ctx.editing?.parentPath === node.path)
+  const editingPath = ctx.editing?.mode === 'rename' ? ctx.editing.path : ctx.editing?.parentPath
+  return <>{groups.flatMap(group => group.length >= 64 && (!editingPath || !group.some(node => node.path === editingPath))
     ? <VirtualTreeRows key={group[0].path} nodes={group} pinned={[ctx.focused?.path, ctx.menuPath]}
-        render={node => <Node node={node} depth={depth} ctx={ctx} />} />
-    : group.map(node => <Node key={node.path} node={node} depth={depth} ctx={ctx} />))}</>
+        render={node => <Node node={node} depth={depth} ctx={ctx} actions={actions} />} />
+    : group.map(node => <Node key={node.path} node={node} depth={depth} ctx={ctx} actions={actions} />))}</>
 }
 
 export function FileTree({
@@ -825,26 +897,6 @@ export function FileTree({
   const [directoryChildren, setDirectoryChildren] = useState<DirectoryChildren>(() => (
     accountState?.directoryChildren ?? (persistsDirectoryChildren ? loadDirectoryChildren(persistedProject) : {})
   ))
-  const gitPaths = useMemo(() => {
-    const result = new Set<string>()
-    const visit = (nodes: TreeNode[]) => nodes.forEach((node) => {
-      if (node.git) result.add(node.path)
-      if (node.children) visit(node.children)
-    })
-    visit(tree)
-    Object.values(directoryChildren).forEach(visit)
-    return result
-  }, [directoryChildren, tree])
-  const projectPaths = useMemo(() => {
-    const result = new Set<string>()
-    const visit = (nodes: TreeNode[]) => nodes.forEach((node) => {
-      if (node.project) result.add(node.path)
-      const children = node.children ?? directoryChildren[node.path]
-      if (children) visit(children)
-    })
-    visit(tree)
-    return result
-  }, [directoryChildren, tree])
   const creatingProjectRef = useRef(false)
   const [creatingProject, setCreatingProject] = useState(false)
   const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set())
@@ -1015,14 +1067,28 @@ export function FileTree({
   }, [createRequest])
 
   useEffect(() => {
+    writeBrowserStorage(openDirsKey(persistedProject), JSON.stringify([...openDirs]))
+  }, [openDirs, persistedProject])
+
+  useEffect(() => {
+    if (!persistsDirectoryChildren) return
     const savedChildren = childrenForOpenDirs(openDirs, directoryChildren)
-    try {
-      writeBrowserStorage(openDirsKey(persistedProject), JSON.stringify([...openDirs]))
-    } catch {
-      // 로컬 캐시 실패로 트리 렌더와 서버 계정 상태 저장을 중단하지 않는다.
-    }
-    if (persistsDirectoryChildren) saveDirectoryChildren(persistedProject, savedChildren)
     onAccountStateChangeRef.current?.({ openDirs: [...openDirs], scrollTop: treeScrollRef.current, centerAnchor: centerAnchorRef.current, directoryChildren: savedChildren })
+
+    // Cache writes check the browser's entire storage budget. Coalesce the opening
+    // and listing updates after motion, keeping the workspace snapshot immediate.
+    const scope = remoteStorageName(persistedProject)
+    const flush = () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', flush)
+      if (remoteStorageName(persistedProject) === scope) saveDirectoryChildren(persistedProject, savedChildren)
+    }
+    const timer = window.setTimeout(flush, 200)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', flush)
+    }
   }, [directoryChildren, openDirs, persistedProject, persistsDirectoryChildren])
 
   // Nested Docs/project trees share this scroll surface. Keep the center stable while
@@ -1686,7 +1752,7 @@ export function FileTree({
   function handleTreeKeyDown(e: React.KeyboardEvent) {
     if (editing || (e.target as HTMLElement).closest('input,textarea,[contenteditable="true"]')) return
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')
-    const item = visibleItems.find(item => item.path === row?.dataset.path)
+    const item = row?.dataset.path ? visibleNodes.get(row.dataset.path) : undefined
     const handled = () => { e.preventDefault(); e.stopPropagation() }
     if (e.key === 'Escape') { handled(); clearSelection(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
@@ -1781,7 +1847,7 @@ export function FileTree({
   const [collapsedSearchDirs, setCollapsedSearchDirs] = useState<Set<string>>(new Set())
   useEffect(() => { setCollapsedSearchDirs(new Set()) }, [search?.query])
   const displayedOpenDirs = useMemo(() => searchTree ? new Set([...searchTree.openDirs].filter(path => !collapsedSearchDirs.has(path))) : openDirs, [searchTree, collapsedSearchDirs, openDirs])
-  const animateFolder = useTreeFolderMotion(listRef, loadingDirs)
+  const animateFolder = useTreeFolderMotion(listRef, loadingDirs, directoryChildren)
   const searchScroll = useRef<number | null>(null)
   useLayoutEffect(() => {
     const list = listRef.current
@@ -1796,6 +1862,7 @@ export function FileTree({
     if (!documentPages || !rootMoc?.databases?.length) return rawRootNodes
     return partitionDocumentChildren('', rootMoc.path, rawRootNodes, rootMoc.databases).children
   }, [documentPages, rawRootNodes, rootMoc])
+  const documentsFolderPath = documentsFolder?.path
   const visibleNodes = useMemo(() => {
     const result = new Map<string, TreeNode>()
     const visit = (nodes: TreeNode[]) => nodes.forEach(node => {
@@ -1818,16 +1885,16 @@ export function FileTree({
         const ownerDbs = resolveOwnerDatabases(representative?.databases, node.databases)
         visit(partitionDocumentChildren(node.path, representative?.path ?? node.path, rawChildren, ownerDbs).children)
       } else {
-        const rawDocuments = documentsFolder && (node.path === documentsFolder.path || node.path.startsWith(documentsFolder.path + '/'))
+        const rawDocuments = documentsFolderPath && (node.path === documentsFolderPath || node.path.startsWith(documentsFolderPath + '/'))
         const moc = rawDocuments ? undefined : children.find(isMocNode)
         if (moc) result.set(moc.path, moc)
-        visit(children.filter(child => !moc || !isMocNode(child)))
+        visit(moc ? children.filter(child => !isMocNode(child)) : children)
       }
     })
     if (rootMoc) result.set(rootMoc.path, rootMoc)
     visit(rootNodes)
     return result
-  }, [rootMoc, rootNodes, displayedOpenDirs, directoryChildren, documentPages, documentsFolder])
+  }, [rootMoc, rootNodes, displayedOpenDirs, directoryChildren, documentPages, documentsFolderPath])
   useTreePinnedSurface(listRef, visibleNodes, !compact)
   // Bridge save acknowledgement to the next authoritative directory listing.
   // A refreshed node has its own saved title and drops this temporary label.
@@ -1841,8 +1908,17 @@ export function FileTree({
       if (page?.rowPage?.path === file) confirmedRowTitles.set(page, confirmed.title)
     })
   }, [documentPages, titleRoot, visibleNodes, confirmedRowTitles])
-  const visibleItems = useMemo(() => [...visibleNodes.values()].map(({ path, type, editable }) => ({ path, type, editable })), [visibleNodes])
-  const selectedItems = visibleItems.filter(item => selection.paths.has(item.path))
+  const visibleItems = useMemo(() => [...visibleNodes.values()], [visibleNodes])
+  const selectedItems = useMemo(() => {
+    const item = ({ path, type, editable }: TreeNode): TreeSelectionItem => ({ path, type, editable })
+    if (!selection.paths.size) return []
+    if (selection.paths.size === 1) {
+      const node = visibleNodes.get([...selection.paths][0])
+      return node ? [item(node)] : []
+    }
+    // Bulk operations follow display order, including offscreen rows.
+    return visibleItems.filter(node => selection.paths.has(node.path)).map(item)
+  }, [selection.paths, visibleItems, visibleNodes])
   const selectionWritable = !readOnly && selectedItems.length > 0 && selectedItems.every(item => item.editable !== false && !isDbGroupPath(item.path))
   const multipleSelected = selectedItems.length > 1
   const rootMenu = popover?.path === rootPath
@@ -1857,7 +1933,20 @@ export function FileTree({
   const rootCreateEditing =
     (editing?.mode === 'create-file' || editing?.mode === 'create-folder') && editing.parentPath === rootPath ? editing : null
 
+  const openPageFiles = useMemo(() => {
+    const files = new Map<string, string>()
+    if (documentPages) {
+      if (selectedPath) files.set(documentPageTarget(selectedPath), selectedPath)
+      for (const path of openPaths ?? []) {
+        const target = documentPageTarget(path)
+        if (!files.has(target)) files.set(target, path)
+      }
+    }
+    return files
+  }, [documentPages, selectedPath, openPaths])
+
   const ctx: NodeCtx = {
+    openPageFiles,
     search,
     searchPaths: searchTree?.matched,
     project,
@@ -2106,12 +2195,12 @@ export function FileTree({
           }}
           onCreateSubproject={
             !multipleSelected && selectionWritable && !creatingProject && popover.type === 'dir' && popover.path !== '' && popover.path !== rootPath
-              && !popover.path.split('/').includes('.mew') && !projectPaths.has(popover.path)
+              && !popover.path.split('/').includes('.mew') && !visibleNodes.get(popover.path)?.project
               ? () => { void makeSubproject(popover.path); setPopover(null) }
               : undefined
           }
           onInitGit={
-            !multipleSelected && selectionWritable && canUseGit && popover.type === 'dir' && popover.path !== '' && !gitPaths.has(popover.path)
+            !multipleSelected && selectionWritable && canUseGit && popover.type === 'dir' && popover.path !== '' && !visibleNodes.get(popover.path)?.git
               ? () => {
                   initGit(popover.path)
                   setPopover(null)
