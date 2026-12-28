@@ -30,13 +30,18 @@ export function fullProjectContext(parts: ProjectContextParts, execution?: Agent
 export function projectContextParts(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, skills: SkillSummary[], locale?: string) {
   const guidance = readAgentGuidance(locale)
   const commit = skills.find(skill => skill.name === 'commit')
+  const isFile = (p: string) => { try { return fs.statSync(p).isFile() } catch { return false } }
+  const docEntry = (dir: string) => {
+    const agent = path.join(dir, 'AGENT.md')
+    return isFile(agent) ? [agent] : [path.join(dir, 'README.md')]
+  }
   const agentCandidates = [
     path.join(binding.projectRoot, 'AGENTS.md'),
-    ...['AGENT.md', 'README.md'].map(p => path.join(binding.docsRoot, p)),
+    ...docEntry(binding.docsRoot),
     ...settings.entrypoints.map(p => path.join(binding.projectRoot, p)),
   ]
-  if (cwd !== binding.projectRoot) agentCandidates.push(path.join(cwd, 'AGENTS.md'), path.join(cwd, 'docs/AGENT.md'), path.join(cwd, 'docs/README.md'))
-  const existing = (list: string[]) => [...new Set(list)].filter(p => { try { return fs.statSync(p).isFile() } catch { return false } })
+  if (cwd !== binding.projectRoot) agentCandidates.push(path.join(cwd, 'AGENTS.md'), ...docEntry(path.join(cwd, 'docs')))
+  const existing = (list: string[]) => [...new Set(list)].filter(isFile)
   const agentEntries = existing(agentCandidates)
   const fallbackCandidates = [path.join(binding.projectRoot, 'README.md'), ...(cwd !== binding.projectRoot ? [path.join(cwd, 'README.md')] : [])]
   const entries = agentEntries.length ? agentEntries : existing(fallbackCandidates)
@@ -55,10 +60,12 @@ export function projectContextParts(binding: AgentContextBinding, settings: Proj
     recorderCommand: `${shellQuote(process.execPath)} ${shellQuote(fileURLToPath(new URL('./git-change-intent-cli.ts', import.meta.url)))} --cwd ${shellQuote(binding.projectRoot)}`,
     paths,
     readingList: [
-      `Root ${JSON.stringify(binding.projectRoot)}`,
-      cwd !== binding.projectRoot && `Cwd ${JSON.stringify(cwd)}`,
-      `Documents ${JSON.stringify(binding.docsRoot)} — read AGENT.md and README.md if present.`,
-      entries.length ? `Root-relative entries ${JSON.stringify(entries.map(p => path.relative(binding.projectRoot, p)))}` : 'No entries. Keep existing structure. Documents setup in Mew settings.',
+      [
+        `Root: ${compactPath(binding.projectRoot)}`,
+        cwd !== binding.projectRoot && `Cwd: ${compactPath(cwd)}`,
+        `Docs: ${compactPath(binding.docsRoot)}`,
+      ].filter(Boolean).join(' | '),
+      entries.length ? `Entries: ${entries.map(p => compactPath(path.relative(binding.projectRoot, p))).join(', ')}` : 'No entries; keep structure (Documents setup in Mew settings).',
       ...settings.entrypoints.filter(p => !entries.includes(path.join(binding.projectRoot, p))).map(p => `Report missing entrypoint: ${JSON.stringify(p)}`),
     ].filter(Boolean).join('\n'),
     project: settings.instructions,
@@ -75,4 +82,5 @@ export function stripMewContext(text: string): string {
   return text.replace(/\s*<mew-context version="1">[\s\S]*?<\/mew-context>/g, '').trimEnd()
 }
 
+function compactPath(value: string): string { return /[\s,|"]/.test(value) ? JSON.stringify(value) : value }
 function shellQuote(value: string): string { return "'" + value.replaceAll("'", "'\\''") + "'" }

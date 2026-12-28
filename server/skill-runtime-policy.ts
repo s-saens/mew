@@ -51,30 +51,30 @@ export function skillLibraryPrompt(cwd: string, policy = currentSkillPolicy(cwd)
 }
 
 const builtinUses = new Map([
-  ['chinese-technical-docs', 'Simplified Chinese docs/translation'],
-  ['english-technical-docs', 'English docs/translation'],
-  ['japanese-technical-docs', 'Japanese docs/translation'],
-  ['korean-technical-docs', 'Korean docs/translation'],
-  ['compact-docs', 'Lossless wiki/technical prose compression'],
-  ['helper-agents', 'Run another agent as a helper in Mew terminals, only on user request'],
-  ['mew-project-setting', 'Project setup, build/deploy, outputs, publishing, docs, tests first by default'],
-  ['commit', 'Approved logical commits and message editing, including /commit and AI commits'],
+  ['chinese-technical-docs', 'zh-CN docs/trans'],
+  ['english-technical-docs', 'en docs/trans'],
+  ['japanese-technical-docs', 'ja docs/trans'],
+  ['korean-technical-docs', 'ko docs/trans'],
+  ['compact-docs', 'lossless doc compression'],
+  ['helper-agents', 'terminal helper agent (on request)'],
+  ['mew-project-setting', 'setup, build/deploy, publish, docs, tests-first'],
+  ['commit', 'approved logical commits/messages (/commit, AI)'],
 ])
 
 export function compactSkillCatalog({ enabled }: RuntimeSkillPolicy): string {
   if (!enabled.length) return 'No skills are enabled. Explicit requests still apply.'
-  const lines = ['Mew skills policy — supersedes prior/native catalogs. Dependencies only within enabled workflows. Honor explicit requests.']
+  const lines = ['Mew skills policy: replaces prior/native catalogs; deps only in enabled workflows; honor explicit requests.']
   const bundled: string[] = []
   for (const skill of enabled) {
     // Edited common copies can still be labeled builtin. Only shorten packaged files.
     const packaged = skill.name === 'commit' ? COMMIT_SEED : path.join(PACKAGE_SKILLS, skill.name, 'SKILL.md')
     const usage = skill.path === packaged && builtinUses.get(skill.name)
     const description = usage || skill.description.replace(/\s+/g, ' ').trim()
-    const entry = `- ${skill.name}${description ? ` — ${description}` : ''}`
+    const entry = `${skill.name}${description ? `: ${description}` : ''}`
     if (usage && skill.name !== 'commit') bundled.push(entry)
     else lines.push(`${entry} ${JSON.stringify(skill.path)}`)
   }
-  if (bundled.length) lines.push(`Bundled files ${JSON.stringify(path.join(PACKAGE_SKILLS, '<name>', 'SKILL.md'))}`, ...bundled)
+  if (bundled.length) lines.push(`Bundled ${JSON.stringify(path.join(PACKAGE_SKILLS, '<name>', 'SKILL.md'))}`, ...bundled)
   return lines.join('\n')
 }
 

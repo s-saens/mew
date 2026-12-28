@@ -26,13 +26,12 @@ const currentRecorder = `**Change intent recorder**
 - Ensure hints match the diff. They are advisory, provide no commit authorization, and do not replace diff verification. Skip if the recorder is unavailable or the folder is outside Git.`
 const formerRecorder = `Before an authorized commit, record a brief task purpose and explicit changed file paths using the supplied Change intent recorder, after any required canonical documentation updates. When leaving changes uncommitted, record the same hint at task completion. Record only files whose pending changes belong to this task; omit files containing unrelated edits. Record only checks actually performed; never include secrets or private conversation. Do not add source comments solely for commit summaries. Intent hints are advisory, must match actual changes, and do not authorize commits or replace diff verification. If the recorder is unavailable or the folder is not a Git repository, continue without it.`
 
-const reportSkills = 'Unless required, skip skill announcements. If used, end with one localized “Used skills: <names>” line (ko “사용된 스킬: <names>”), unique names only.'
-const discovery = `- Follow project rules, structure, doc owners and decisions. Read listed entries; skip root README.md unless listed or overview/setup needed. Report missing references. Stay in-project.
-- Select current sections via wiki paths/descriptions or other paths/headings/text. MOC navigation/registration optional. No recursive docs/archive/history reads.
-- Preserve history. Exclude secrets and temporary debug logs from docs.`
-const intent = '- After required docs, record before approved commit or finishing uncommitted. Verify against diff. Only task-exclusive pending paths and actual checks. No secrets, chat or summary-only source comments. Skip outside Git or if unavailable.'
-const git = '- Check Git branch/status first. Use existing main checkout even elsewhere. If unsafe/unavailable, stop and explain. Branch/worktree creation or auto-merge only on request. Preserve branches, worktrees and staged/unstaged/untracked work. Never auto-stash/reset/clean/overwrite/delete to switch.'
-const execution = '- Build/deploy only on current request, overriding saved rules (top Command Button available). Run applicable type checks, tests, lint and doc checks.'
+const reportSkills = 'Skip skill announcements unless required; if used, end with 1 unique line: "Used skills: <names>" (ko: "사용된 스킬: <names>").'
+const discovery = `Follow project rules, structure, owners, decisions; stay in-project; report missing refs. Read listed entries (skip root README.md unless listed or overview/setup needed).
+Select current sections by wiki path/description or path/heading/text; MOCs optional; no recursive docs/archive/history reads. Keep history; no secrets/temp logs in docs.`
+const intent = 'Record intent after required docs, before commit or uncommitted finish (skip outside Git/if unavailable): match diff; task-exclusive pending paths & actual checks only; no secrets, chat, summary-only comments.'
+const git = 'Git: check branch/status first; use existing main checkout (even elsewhere), else stop & explain. New branch/worktree/auto-merge only on request. Preserve branches, worktrees, dirty/untracked work; never auto-stash/reset/clean/overwrite/delete.'
+const execution = 'Build/deploy only on current request (overrides saved rules; Command Button ok). Run applicable type, test, lint, doc checks.'
 
 export function routeDefaultProse(text: string, start: string[], changes: string[], finish: string[]) {
   switch (text.replaceAll('\r\n', '\n')) {
@@ -56,21 +55,30 @@ export function routeDefaultProse(text: string, start: string[], changes: string
 }
 
 export const compactPresets = new Map<string, string>([
-  [guidanceOptions.commit.always, 'Commit only task files per completed change.'],
+  [guidanceOptions.language.ko, 'Reply in Korean.'],
+  [guidanceOptions.language.en, 'Reply in English.'],
+  [guidanceOptions.language.ja, 'Reply in Japanese.'],
+  [guidanceOptions.language.zh, 'Reply in Simplified Chinese.'],
+  [guidanceOptions.language.mew, 'Reply in user message language.'],
+  [guidanceOptions.detail.concise, 'Concise replies: results & essentials.'],
+  [guidanceOptions.detail.detailed, 'Detailed replies: reasoning & checks.'],
+  [guidanceOptions.subagents.explicit, 'Subagents only on explicit request.'],
+  [guidanceOptions.subagents.never, 'No subagents; complete in main agent.'],
+  [guidanceOptions.commit.always, 'Commit task files per completed change.'],
   [guidanceOptions.commit.requested, 'Commit only on request.'],
-  [guidanceOptions.commitLanguage.en, '- English commit title/body. Keep repo prefixes/style.'],
-  [guidanceOptions.commitLanguage.ko, '- Korean commit title/body. Keep repo prefixes/style.'],
-  [guidanceOptions.commitLanguage.ja, '- Japanese commit title/body. Keep repo prefixes/style.'],
-  [guidanceOptions.commitLanguage.zh, '- Simplified Chinese commit title/body. Keep repo prefixes/style.'],
-  [guidanceOptions.testing.required, '- Add/update automated tests for behavior changes, regression tests for fixes. Docs-only exempt. Run relevant tests before finishing within project limits. Report blockers and verified passes only.'],
-  [guidanceOptions.codeQuality.required, '- Small single-purpose units. Clear names/flow, explicit interfaces/dependencies/errors. Split or isolate UI/I/O for clarity, testing or maintenance. Reuse where suitable. Avoid duplication, dead/speculative code, size caps, excess wrappers and unrelated rewrites.'],
-  [guidanceOptions.debugger.enabled, '- If logs/tests fall short, use an available debugger within permissions. Inspect variables/stack at breakpoints. Disconnect and clean up temporary processes.'],
-  [guidanceOptions.documentation.required, '- Code/feature/config/procedure changes → update canonical docs now. Link affected usage, implementation and operations contracts.'],
-  [guidanceOptions.decisionRecords.required, '- Significant architecture/tech, shared contracts or reversals → project ADR format/location/numbering. Include context, decision, alternatives, rationale, consequences and status. Link and preserve superseded records. Routine edits exempt.'],
-  [guidanceOptions.workRecords.required, '- Existing work log → implementation purpose, behavior, checks, results and limits. Separate local from deployed/applied. Link contracts. No duplicate log for routine prose.'],
-  [guidanceOptions.documentWriting.required, '- Concise reader-focused project language/format. Preserve facts, conditions, code, links and uncertainty. No invented results or unrelated rewrites.'],
-  [guidanceOptions.documentStructure.required, '- Group by topic/audience in project structure. Distinguish contracts, guides, decisions and history. Link one owner per fact. Clear names/headings. Split for discovery/upkeep. Avoid arbitrary limits or fragmentation.'],
-  [guidanceOptions.documentDescriptions.required, '- New/changed Markdown in .mew/wiki/, .mew/docs/, wiki/ needs accurate nonempty frontmatter description covering subject/scope. Refresh on scope/status changes. Elsewhere (root README.md, public docs/ included) omit new discovery descriptions by default. Preserve project metadata/rules.'],
-  [guidanceOptions.documentLinks.required, '- Moved/renamed docs or headings → repair inbound links and anchors now. Follow project link conventions. MOCs optional.'],
-  [guidanceOptions.documentChecks.required, '- After edits run allowed metadata/link/format checks. No checker → inspect changed metadata and local links manually. Report checks, failures and blockers.'],
+  [guidanceOptions.commitLanguage.en, 'Commit: English title/body; keep repo prefixes/style.'],
+  [guidanceOptions.commitLanguage.ko, 'Commit: Korean title/body; keep repo prefixes/style.'],
+  [guidanceOptions.commitLanguage.ja, 'Commit: Japanese title/body; keep repo prefixes/style.'],
+  [guidanceOptions.commitLanguage.zh, 'Commit: Simplified Chinese title/body; keep repo prefixes/style.'],
+  [guidanceOptions.testing.required, 'Tests: add/update for behavior changes, regression tests for fixes (docs-only exempt); run relevant tests within limits; report blockers & verified passes only.'],
+  [guidanceOptions.codeQuality.required, 'Code: small single-purpose units, clear names/flow, explicit interfaces/deps/errors; isolate UI/I/O & reuse; avoid duplication, dead/speculative code, size caps, excess wrappers, unrelated rewrites.'],
+  [guidanceOptions.debugger.enabled, 'Debug: if logs/tests fall short, use available debugger (within perms) for vars/stack; disconnect & clean temp processes.'],
+  [guidanceOptions.documentation.required, 'Code/feature/config/ops changes -> update canonical docs now; link affected usage/impl/ops contracts.'],
+  [guidanceOptions.decisionRecords.required, 'Major arch/tech/shared-contract changes or reversals -> project ADR (context, decision, alternatives, rationale, consequences, status); link & keep superseded (routine edits exempt).'],
+  [guidanceOptions.workRecords.required, 'Existing work log: purpose, behavior, checks, results, limits; separate local vs deployed/applied; link contracts (skip routine prose).'],
+  [guidanceOptions.documentWriting.required, 'Style: concise, reader-focused, project lang/format; keep facts, conditions, code, links, uncertainty; no invented results or unrelated rewrites.'],
+  [guidanceOptions.documentStructure.required, 'Structure: group by topic/audience in project layout; separate contracts, guides, decisions, history; 1 owner/fact (link); clear names/headings; split for discovery/upkeep (no arbitrary caps/fragmentation).'],
+  [guidanceOptions.documentDescriptions.required, 'Frontmatter description: nonempty (subject/scope) on new/changed .mew/wiki/, .mew/docs/, wiki/ MD; update on scope/status change; omit elsewhere (incl. root README.md, public docs/); keep project metadata/rules.'],
+  [guidanceOptions.documentLinks.required, 'Moves/renames (files/headings): fix inbound links & anchors now (project style; MOCs optional).'],
+  [guidanceOptions.documentChecks.required, 'Doc checks: run allowed metadata/link/format checks (else inspect changed metadata & local links); report checks, failures, blockers.'],
 ])

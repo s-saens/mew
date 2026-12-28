@@ -9,13 +9,9 @@ export function isAgentExecutionOptions(value: unknown): value is AgentExecution
 }
 
 export function agentExecutionOptionsLine(options: AgentExecutionOptions): string {
-  const build = options.build
-    ? 'Build on: run the project build after implementation changes and fix failures before finishing.'
-    : 'Build off: skip the project build for this request.'
-  const deploy = options.deploy
-    ? 'Deploy on: after verification, deploy using the documented workflow and verify target and result.'
-    : 'Deploy off: do not deploy for this request.'
-  return `Execution toggles (explicit user instructions overriding older saved build/deploy rules; launcher/server lifecycle still requires a separate explicit request): ${build} ${deploy}`
+  const build = options.build ? 'Build on: run after code changes, fix failures.' : 'Build off: skip.'
+  const deploy = options.deploy ? 'Deploy on: after checks, run documented deploy & verify target/result.' : 'Deploy off: skip.'
+  return `Execution toggles (override saved build/deploy; launcher/server lifecycle separate): ${build} ${deploy}`
 }
 
 export function agentExecutionOptionsText(options: AgentExecutionOptions): string {

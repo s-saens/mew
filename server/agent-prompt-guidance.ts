@@ -10,8 +10,8 @@ import { compactPresets, routeDefaultProse } from './compact-agent-rules.ts'
 import { documentationLocale, documentationSkills } from './documentation-skills.ts'
 import { compactSkillCatalog, skillLibraryPrompt, type RuntimeSkillPolicy } from './skill-runtime-policy.ts'
 
-const wait = 'Needed background results → wait or status tool now. Never rerun or rely on notifications. Detached services exempt.'
-const titleRule = 'Once per reply, right before the final answer, call mew-edit set_session_title with a short title for the whole conversation in the user language. Never mention or retry it.'
+const wait = 'Bg results needed: wait or status tool now; never rerun/rely on notifications (detached exempt).'
+const titleRule = 'Once per reply before final answer: mew-edit set_session_title (short user-lang title); never mention/retry.'
 
 function projectRules(parts: ProjectContextParts) {
   const inline: string[] = [], start: string[] = [], finish: string[] = []
@@ -37,14 +37,14 @@ function projectRules(parts: ProjectContextParts) {
     else start.push(text)
   }
   start.push(parts.readingList)
-  if (parts.project) start.push('Project rules override Mew defaults', parts.project)
+  if (parts.project) start.push(`Project (> Mew): ${parts.project}`)
   if (parts.documentation) {
     const locale = documentationLocale(parts.guidance)
     const language = locale ? documentationSkills[locale].language : 'response language, else user language'
-    docs.push(`- Default source: ${language}. Honor explicit/project languages, preserve file languages. Read matching technical-docs skill before planning/editing. Resolve references from real skill path. Requested translations only, final source → each target directly with target skill. No unrelated rewrites.`)
+    docs.push(`Doc lang: default source ${language} (explicit/project/file langs prevail). Read matching technical-docs skill first (resolve refs from real skill path). Requested translations only: final source -> each target via target skill; no unrelated rewrites.`)
   }
-  if (parts.commit) finish.push('- Authorized by user or preference → read listed commit skill, split logically. No runtime copies.')
-  finish.push(`Change intent recorder: ${parts.recorderCommand}\nstdin JSON {"purpose":"brief reason","files":["repo-relative paths"],"verification":"optional checks run"} — disposable metadata only, no staging or commit authority.`)
+  if (parts.commit) finish.push('Authorized commit (user/pref): read commit skill, split logically; no runtime copies.')
+  finish.push(`Change intent recorder: ${parts.recorderCommand}\nstdin {"purpose":"...","files":["rel paths"],"verification":"opt"} (advisory; no stage/commit authority)`)
   return { inline, start, code, changes, docs, finish }
 }
 
@@ -61,17 +61,17 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
   if (parts) {
     const rules = projectRules(parts)
     inline.push(...rules.inline)
-    section('Before any work', rules.start)
-    section('Before edits', rules.changes)
-    section('Code/tests/debug', rules.code)
+    section('Start', rules.start)
+    section('Edits', rules.changes)
+    section('Code', rules.code)
     section('Docs', rules.docs)
-    section('Before commit/edit completion', rules.finish)
+    section('Finish', rules.finish)
   }
   section('Skills', [compactSkillCatalog(policy)])
   const body = lines.join('\n') + '\n'
-  const version = createHash('sha256').update(JSON.stringify(inline)).update(body).digest('hex').slice(0, 16)
+  const version = createHash('sha256').update(JSON.stringify(inline)).update(body).digest('hex').slice(0, 8)
   const directory = path.resolve(DATA_DIR, 'prompt-guidance')
-  const file = path.join(directory, randomBytes(12).toString('base64url') + '.txt')
+  const file = path.join(directory, randomBytes(6).toString('base64url') + '.txt')
   const dispose = () => {
     try { fs.rmSync(file, { force: true }) }
     catch (error) { console.warn('Could not remove temporary agent guidance', error) }
@@ -85,13 +85,14 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
   }
 
   const text = contextBlock([
-    'You are working through mew. User/project rules prevail.',
-    `Read applicable lines from ${JSON.stringify(file)} unless retained at revision ${version}. Follow them. Report access failures.`,
+    parts
+      ? (execution ? 'Mew: user/project rules prevail. Preserve work; push needs explicit request.' : 'Mew: user/project rules prevail. Preserve work; push/build/deploy & launcher/server lifecycle need explicit requests.')
+      : 'Mew: user/project rules prevail.',
+    `Read lines from ${JSON.stringify(file)} unless revision ${version} retained; report errors.`,
     index.join(', '),
-    parts && 'Preserve work. Push/build/deploy and launcher/server lifecycle each require explicit requests.',
     execution && agentExecutionOptionsLine(execution),
     ...inline,
-    `Auto-select only below. Read entry and skill file first.\n${policy.enabled.map(skill => skill.name).join(' ') || '(none)'}`,
+    `Auto-select only below (read entry/skill first): ${policy.enabled.map(skill => skill.name).join(' ') || '(none)'}`,
     wait,
     sessionTitle && titleRule,
   ].filter(Boolean).join('\n'))
