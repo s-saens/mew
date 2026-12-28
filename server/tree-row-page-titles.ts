@@ -14,6 +14,15 @@ export interface RowPageMeta {
   rowId: string
 }
 
+function parseRowPageHeader(header: string): RowPageMeta | null {
+  if (!header.includes('_mew_database') || !header.includes('_mew_row')) return null
+  const doc = parseDocument(header)
+  const title = doc.get('title')
+  const database = doc.get('_mew_database'), row = doc.get('_mew_row')
+  if (doc.errors.length || typeof database !== 'string' || !database.trim() || typeof row !== 'string' || !row.trim()) return null
+  return { title: typeof title === 'string' && title.trim() ? title : null, databaseId: database.trim(), rowId: row.trim() }
+}
+
 /** Read a bound page title and DB linkage IDs. */
 export async function readRowPageMeta(root: string, relativePath: string, canList?: (file: string) => boolean): Promise<RowPageMeta | null | undefined> {
   const file = path.resolve(root, relativePath)
@@ -24,21 +33,21 @@ export async function readRowPageMeta(root: string, relativePath: string, canLis
     try {
       const stat = await handle.stat()
       if (!stat.isFile()) return
-      // Most files have no YAML. Probe the opening delimiter before streaming any lines.
-      const prefix = Buffer.alloc(8)
+      // A single read covers most headers without creating a line stream per page.
+      const prefix = Buffer.allocUnsafe(4096)
       const { bytesRead } = await handle.read(prefix, 0, prefix.length, 0)
-      const opening = /^(?:\uFEFF)?---\r?\n/.exec(prefix.toString('utf8', 0, bytesRead))
+      const opening = /^(?:\uFEFF)?---\r?\n/.exec(prefix.toString('utf8', 0, Math.min(bytesRead, 8)))
       if (!opening) return null
+      const start = Buffer.byteLength(opening[0])
+      const body = prefix.toString('utf8', start, bytesRead)
+      const end = body.search(/(?:^|\r\n?|\n)---(?=[\r\n])/)
+      if (end >= 0) return parseRowPageHeader(body.slice(0, end).replace(/\r\n?/g, '\n'))
+
+      // A partial line at the buffer boundary may still be a delimiter or a YAML value.
       const lines: string[] = []
-      for await (const line of handle.readLines({ start: Buffer.byteLength(opening[0]), end: maxHeaderBytes - 1, highWaterMark: 4096 })) {
-        if (line !== '---') { lines.push(line); continue }
-        const header = lines.join('\n')
-        if (!header.includes('_mew_database') || !header.includes('_mew_row')) return null
-        const doc = parseDocument(header)
-        const title = doc.get('title')
-        const database = doc.get('_mew_database'), row = doc.get('_mew_row')
-        if (doc.errors.length || typeof database !== 'string' || !database.trim() || typeof row !== 'string' || !row.trim()) return null
-        return { title: typeof title === 'string' && title.trim() ? title : null, databaseId: database.trim(), rowId: row.trim() }
+      for await (const line of handle.readLines({ start, end: maxHeaderBytes - 1, highWaterMark: prefix.length })) {
+        if (line === '---') return parseRowPageHeader(lines.join('\n'))
+        lines.push(line)
       }
       return null
     } finally { await handle.close() }

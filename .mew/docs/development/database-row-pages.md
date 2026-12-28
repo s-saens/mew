@@ -1,8 +1,8 @@
 ---
 title: "Database row pages and field synchronization"
-description: "Defines row-page paths, virtual database grouping in the Documents browser, navigation to the owning document, saved Wiki labels, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, linked page deletion, recovery, and live updates."
+description: "Defines row-page paths, virtual database grouping in the Documents browser, navigation to the owning document, saved Wiki labels and bounded frontmatter reads, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, linked page deletion, recovery, and live updates."
 created: "2026-11-03"
-updated: "2026-12-20"
+updated: "2026-12-28"
 상위파일: "document-pages.md"
 ---
 
@@ -19,6 +19,8 @@ Filenames retain Korean characters and spaces, while path separators and OS-rese
 Primary page title input publishes the same immediate explorer and open-tab previews as Task titles. Until confirmation, opening a page uses its existing path. `EditorDbApi.previewPageTitle` is an optional synchronous host hook; the Mew host resolves scoped absolute paths and publishes the preview. Completion follows the preview through confirmed path remapping and removes only the matching draft. A failed save restores the confirmed title while retaining newer input. After a primary title save or row event, the table refreshes linked page paths without replacing newer local title drafts.
 
 Wiki directory listings read the saved frontmatter title, `_mew_database`, and `_mew_row` of each readable DB row page, including a folder's representative. A row with a manually chosen, older, or collision-adjusted filename therefore shows the same title after reopening the Wiki. Content changes invalidate the containing directory. When a representative changes, its folder label in the parent directory also refreshes. The Files explorer continues to list filenames.
+
+For each eligible Markdown file, `server/tree-row-page-titles.ts` checks the opening delimiter and looks for a complete closing line in the first 4 KiB. If the header extends past that buffer or the delimiter ends at EOF without a newline, the bounded line reader handles it up to the existing 8 MiB limit. Both paths use the same YAML parser and access checks. Body text cannot supply missing row identifiers.
 
 ### Document browser grouping
 

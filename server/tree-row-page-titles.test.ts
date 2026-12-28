@@ -11,6 +11,25 @@ import { readRowPageTitle } from './tree-row-page-titles.ts'
 
 const row = (title: string) => '\uFEFF---\r\ntitle: ' + JSON.stringify(title) + '\r\n_mew_database: database\r\n_mew_row: row\r\n---\r\nBody'
 
+test('Documents reads short and split headers without treating body text as row metadata', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'mew-tree-header-')))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const read = async (text: string) => {
+    await fs.writeFile(path.join(root, 'page.md'), text)
+    return readRowPageTitle(root, 'page.md')
+  }
+  const title = '페이지 제목'
+  const header = row(title).split('---\r\nBody')[0]
+  assert.equal(await read(row(title)), title)
+  assert.equal(await read(header + '---'), title)
+  assert.equal(await read('---\ntitle: Example\n---\n' + row(title)), null)
+  for (const offset of [4092, 4093, 4094, 4095, 4096, 5000]) {
+    const padding = '#' + 'x'.repeat(offset - Buffer.byteLength(header) - 2) + '\n'
+    assert.equal(await read(header + padding + '---\nBody'), title)
+    assert.equal(await read(header + padding + '---extra\n'), null)
+  }
+})
+
 test('Documents lists saved DB titles at their existing paths and respects representative visibility', async t => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-tree-row-titles-'))
   t.after(() => fs.rm(temp, { recursive: true, force: true }))
