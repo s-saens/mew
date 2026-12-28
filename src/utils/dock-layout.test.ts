@@ -136,3 +136,11 @@ test('a saved layout with split agent panels collapses into one panel at the fir
   assert.deepEqual(state.tree, { axis: 'row', ratio: .3, first: { id: 'agent' }, second: { axis: 'col', ratio: .7, first: { id: 'editor' }, second: { id: 'terminal' } } })
   assert.deepEqual(state.groups.map(group => group.id).sort(), ['agent', 'editor', 'terminal'])
 })
+
+test('settings joins the layout at the right edge and survives a saved layout', () => {
+  const all: DockGroup[] = [{ id: 'editor', kind: 'editor' }, { id: 'git', kind: 'git' }, { id: 'settings', kind: 'settings' }]
+  const tree = addDockGroup({ axis: 'row', ratio: .5, first: { id: 'editor' }, second: { id: 'git' } }, all[2], all)
+  assert.deepEqual(dockIds(tree), ['editor', 'git', 'settings'])
+  const saved = normalizeDock({ version: 1, groups: all, tree, tabs: {}, active: {} })
+  assert.deepEqual(saved.tree, tree)
+})

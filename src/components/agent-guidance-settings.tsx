@@ -7,7 +7,7 @@ import { useI18n } from '../i18n'
 import { documentationGuidanceKeys, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../../shared/agent-guidance'
 import { defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../../shared/agent-capacity-retry'
 import { AgentCapacityRetryFields, type CapacityRetryDraft } from './agent-capacity-retry-fields'
-import { popupBox, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
+import { popupBox, popupFrame, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
 import { DefaultGuidanceTip } from './agent-default-guidance-tip'
 import { guidanceScopeCopy } from './agent-guidance-scope-copy'
 import { documentationGuidanceCopy } from './agent-documentation-guidance-copy'
@@ -188,7 +188,7 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
     <SettingsList>{keys.map(guidanceField)}</SettingsList>
     {keys.some(key => data.settings[key] === 'custom') && <SettingsHint>{text.customHint}</SettingsHint>}
   </SettingsGroup>
-  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} size="popup" className="flex flex-col text-ink">
+  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} className={`${popupFrame} max-w-xl`}>
     <div ref={setPanel} data-cmd-overlay className="flex min-h-0 flex-1 flex-col gap-2">
       <HoverTipLayer className="contents" portalTarget={panel}>
         <header className="flex shrink-0 items-center gap-2 pl-1">

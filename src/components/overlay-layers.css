@@ -9,8 +9,9 @@
   --layer-tooltip: 1900;
 }
 
-/* A full-area popup: the theme background at 55% over one strong blur. The tint repeats the
-   fixed `body::before` box so its gradient continues across the popup's edge. */
+/* A popup inside a panel covers that panel: the theme background at 55% over one strong blur. The tint
+   repeats the fixed `body::before` box so its gradient continues across the popup's edge.
+   App-wide popups keep a container above a dim scrim; phones give every popup this full-area form below. */
 .mew-popup-backdrop {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -96,6 +97,40 @@
 }
 :root:not(.dark) .fixed.inset-0[class*='bg-black/'] > :is(.bg-surface-deep, .bg-surface, .bg-surface-raised) {
   box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000), 0 0 0 100vmax var(--mew-modal-scrim);
+}
+
+/* Phones: every app-wide popup covers the screen without a box of its own. The media viewer stays black. */
+@media (width < 48rem) {
+  :root:root :is(.mew-dialog-overlay, .fixed.inset-0[class*='bg-black/']):not(.media-preview-overlay, .mew-project-selection-overlay) {
+    background-color: transparent;
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      pointer-events: none;
+      background-color: var(--color-surface-deep);
+      background-image: var(--theme-background-image, none);
+      background-position: -8vw -8vh;
+      background-size: 116vw 116vh;
+      background-attachment: fixed;
+      opacity: .55;
+    }
+    > :is(.mew-dialog, .bg-surface-deep, .bg-surface, .bg-surface-raised):not([role='listbox'], [role='menu'], [role='tooltip']) {
+      max-width: none;
+      max-height: 100%;
+      border-color: transparent;
+      border-radius: 0;
+      background: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: none;
+      /* Content starts at the top; short questions, which describe themselves, stay in the middle. */
+      &:not([aria-describedby]) { height: 100%; }
+    }
+  }
 }
 
 /* Every detachable panel shares title dragging and inactive appearance. */

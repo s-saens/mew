@@ -14,9 +14,8 @@ async function assertPlacement(dialog: Locator, page: Page) {
   const viewport = page.viewportSize()!
   assert.ok(rect)
   assert.ok(Math.abs(rect.x + rect.width / 2 - viewport.width / 2) <= 1, 'dialog is horizontally centered')
-  if (viewport.width < 640) {
-    assert.equal(rect.width, viewport.width, 'mobile sheet spans the viewport')
-    assert.ok(Math.abs(rect.y + rect.height - viewport.height) <= 1, 'mobile sheet meets the bottom edge')
+  if (viewport.width < 768) {
+    assert.ok(rect.width >= viewport.width - 48 && rect.height >= viewport.height - 48, 'phone popup fills the viewport inside its gutter')
   } else {
     assert.ok(Math.abs(rect.y + rect.height / 2 - viewport.height / 2) <= 1, 'desktop panel centers its current content height')
   }

@@ -6,7 +6,7 @@ import { canAutoFocusInput, SelectField, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
-import { popupBackdrop, popupBox, pressedBackdrop, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
+import { popupBackdrop, popupBox, popupContainer, pressedBackdrop, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
 import { SharedMcpConnection } from './shared-mcp-connection'
 import { mcpManagerCopy } from './mcp-manager-copy'
 import { buildMcpConnectionConfig, McpCloudflareFields, McpConnectionFields, McpGroupFields, type McpConnectionMode } from './mcp-manager-fields'
@@ -214,7 +214,7 @@ export function McpManager({
   const currentUsage = server?.usage ?? group?.usage
 
   return createPortal(<div data-cmd-overlay data-popup-backdrop className={popupBackdrop} onMouseDown={event => { if (pressedBackdrop(event.target)) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} data-popup-backdrop className={`flex h-full w-full flex-col gap-2 text-ink ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} className={`${popupContainer} ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
       if (event.key !== 'Tab') return
       const root = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
       const nodes = Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
@@ -239,7 +239,7 @@ export function McpManager({
           <RefreshDouble width={14} height={14} aria-hidden />{canReloadSession ? copy.applyReload : copy.applyNew}
         </button>}
       </div>}
-      <div data-popup-backdrop className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
+      <div className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
         <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
           <div className="flex items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => setReload(value => value + 1))}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" className={roundButton} aria-label={copy.add} data-tip={copy.add} disabled={busy || loading || !canManage} onClick={() => startDraft('connection')}><Plus width={16} height={16} aria-hidden /></button></div>
           <div className="flex shrink-0 items-center gap-1"><SettingsTabs label={copy.scope} value={scope} disabled={busy || loading} className="flex-1" onChange={value => guarded(() => setScope(value))} options={[{ value: 'common', label: copy.common, icon: Globe }, { value: 'project', label: copy.project, icon: Folder }]} /><button type="button" className={button} aria-label={copy.createGroup} data-tip={copy.createGroup} disabled={!canManage || loading || busy} onClick={() => startDraft('group')}><Folder width={16} height={16} aria-hidden /><Plus width={12} height={12} aria-hidden /></button></div>

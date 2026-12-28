@@ -134,8 +134,15 @@ Popups are translucent over a strongly blurred view of the screen behind them. T
 
 | Type | Use | Surface |
 | --- | --- | --- |
-| Backdrop popup | Conversations, pickers, search, settings, and other content that takes over a panel or screen | Theme background tint at 55% over a 16px blur, covering the whole area. Content sits directly on it, without an outer box, border, corner radius, or shadow. When it covers only part of the screen, add a 1px `edge` line on the exposed side |
+| Panel popup | Conversations, pickers, search, and other content opened inside one panel | Theme background tint at 55% over a 16px blur, covering the whole panel. Content sits directly on it, without an outer box, border, corner radius, or shadow |
+| App popup | Dialogs, managers, and confirmations opened above the whole app | A container on a 50% black scrim: the 70% tint over a 16px blur, an `edge-bright` border, a 12px radius, and `shadow-2xl`. Phones use the full-screen form below |
 | Anchored popup | Menus, selection lists, tooltips, and small detail popups | Theme background tint at 70% over a 16px blur, an `edge-bright` border, an 8px radius, and `shadow-xl`. In dark themes, add an 8% `ink` layer over the tint so the popup stands out |
+
+Choose by where the popup belongs, not by its size. A borderless popup must have a panel's edges around it; a popup that floats above several panels needs its own container.
+
+Below 768px, every app popup covers the screen like a panel popup: the 55% tint and blur, with no scrim, container border, radius, or shadow. Content starts at the top, and a short question stays in the middle. The media viewer keeps its black background.
+
+Settings that users keep open while they work, such as the full Settings screen, belong in a dock panel on desktop and in a full-screen popup on phones.
 
 Build the tint in this way:
 
@@ -157,9 +164,9 @@ Elements inside a popup are slightly translucent too:
 - Blur once, on the outer layer. Inner elements use a translucent fill without their own `backdrop-filter`.
 - Keep text, icons, and the filled primary button opaque. Never set `opacity` on a container to make it translucent.
 - Keep code blocks, media, and documents on an opaque surface when content behind them would hurt reading. Use `ink` or `ink-soft` for text that must be read, and leave `ink-muted` for optional metadata: a vivid button behind the blur can lower the contrast of `ink-secondary` and `ink-muted` below 4.5:1. Raise the tint's opacity if essential text still falls below that.
-- Center the content of a backdrop popup at a readable width, up to 576px (`max-w-xl`) for lists and pickers, with an 8–12px side inset. Pressing the empty backdrop closes it.
+- Center the content of a panel popup at a readable width, up to 576px (`max-w-xl`) for lists and pickers, with an 8–12px side inset. Pressing the empty backdrop, or the scrim around an app popup, closes it.
 
-Shared CSS implements this. Use `mew-popup-backdrop` for backdrop popups and `mew-overlay-surface` for anchored popups; do not set a popup background, blur, or gradient in one component. Composition differs slightly for anchored popups: they draw the gradient at 40% on the popup itself, because a separate layer would scroll with long lists, so their opacity rises to about 80% where the gradient is strongest. The main input inside a popup and other nested controls follow the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents).
+Shared CSS implements this. Use `mew-popup-backdrop` for panel popups, `DialogFrame` for app popups, and `mew-overlay-surface` for anchored popups; do not set a popup background, blur, or gradient in one component. Composition differs slightly for anchored popups: they draw the gradient at 40% on the popup itself, because a separate layer would scroll with long lists, so their opacity rises to about 80% where the gradient is strongest. The main input inside a popup and other nested controls follow the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents).
 
 ## Lists and search
 
@@ -170,7 +177,7 @@ Lists of sessions, files, results, and other items share one pattern: a pill sea
 | Column | Up to 576px wide and centered when it is the main content; 8px between the search field and the list; `text-xs` |
 | Search field | 36px high, `rounded-full bg-ink/5 px-0.5`, no border; transparent input with an `ink-secondary` placeholder |
 | Search buttons | 32px round buttons with 16px icons; search on the left, clear on the right only when there is text. The search icon turns `accent` when there is text; hover uses `bg-accent/10 text-accent` |
-| Row | Full width, 10px side and 8px vertical inset, 2px between lines, no card, fill, or border. In a backdrop popup, the hover fill has an 8px radius (`rounded-lg`) |
+| Row | Full width, 10px side and 8px vertical inset, 2px between lines, no card, fill, or border. In a panel or app popup, the hover fill has an 8px radius (`rounded-lg`) |
 | Row content | Optional icon and one-line title in `ink`; optional preview of up to two lines in `ink-secondary`; time or metadata in `ink-muted` |
 | No results | Centered `ink-muted` text with a 12px vertical inset |
 | Error | 4px radius, `border-danger/40 bg-surface/90 text-danger`, above the list |

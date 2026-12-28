@@ -109,8 +109,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const valueOf = (name: string) => field(name).locator('[data-guidance-value]').textContent()
       await field('응답 언어').waitFor()
       const guidanceBounds = (await dialog.boundingBox())!
-      assert.ok(guidanceBounds.width === Math.min(576, width - 24) && guidanceBounds.height >= 780, JSON.stringify(guidanceBounds))
-      assert.deepEqual(await dialog.evaluate(el => { const view = el.ownerDocument.defaultView!, box = view.getComputedStyle(el); return [box.backgroundColor, box.borderTopWidth, view.getComputedStyle(el.parentElement!).backdropFilter] }), ['rgba(0, 0, 0, 0)', '0px', 'blur(16px)'], 'content sits on one blurred backdrop without its own box')
+      assert.ok(guidanceBounds.width === Math.min(576, width - 24) && guidanceBounds.height >= (width >= 768 ? 670 : 780), JSON.stringify(guidanceBounds))
+      assert.deepEqual(await dialog.evaluate(el => {
+        const view = el.ownerDocument.defaultView!, box = view.getComputedStyle(el)
+        return [box.backgroundColor === 'rgba(0, 0, 0, 0)', box.borderTopColor === 'rgba(0, 0, 0, 0)', box.boxShadow === 'none', view.getComputedStyle(el.parentElement!).backdropFilter]
+      }), width >= 768 ? [false, false, false, 'none'] : [true, true, true, 'blur(16px)'], 'desktop keeps a container; phones cover the screen without one')
       const closeBounds = (await dialog.getByRole('button', { name: '닫기', exact: true }).boundingBox())!
       assert.equal(closeBounds.width, width >= 768 ? 28 : 32)
       assert.equal(closeBounds.height, width >= 768 ? 28 : 32)
@@ -327,7 +330,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await page.evaluate(`window.fixtureTheme(${dark})`)
         const triggerBounds = (await field('응답 언어').boundingBox())!
         const bounds = (await page.getByRole('listbox', { name: '응답 언어' }).boundingBox())!
-        if (width >= 768) assert.ok(Math.abs(bounds.x - triggerBounds.x) <= 1, `language listbox aligns horizontally with its trigger at ${width}px (${dark ? 'dark' : 'light'})`)
+        if (width >= 768) assert.ok(bounds.x <= triggerBounds.x + 1 && bounds.x + bounds.width >= triggerBounds.x + triggerBounds.width - 1 && bounds.x + bounds.width <= guidanceBounds.x + guidanceBounds.width, `language listbox covers its trigger inside the popup at ${width}px (${dark ? 'dark' : 'light'})`)
         assert.ok(Math.abs(bounds.y - (triggerBounds.y + triggerBounds.height + 4)) <= 1, `language listbox opens directly below its trigger at ${width}px (${dark ? 'dark' : 'light'})`)
         await page.screenshot({ path: `/tmp/mew-language-guidance-${width}-${dark ? 'dark' : 'light'}.png` })
       }

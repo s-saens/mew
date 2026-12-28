@@ -93,7 +93,7 @@ export function layoutIconRects(value: LayoutSnapshot): (PopupRect & { role: 'ch
   const rects: ReturnType<typeof layoutIconRects> = [{ x: 1, y: 1, width: 62, height: 4, role: 'chrome' }, { x: 1, y: 7, width: 3, height: 40, role: 'chrome' }]
   let x = 6, width = 57
   if (layout.open.sidebar) { const w = Math.min(18, layout.sidebarWidth / 1200 * 57); rects.push({ x, y: 7, width: w, height: 40, role: 'panel' }); x += w + 2; width -= w + 2 }
-  const visible = new Set(layout.dock.groups.filter(group => layout.open[group.kind] && !(group.kind in layout.tools && layout.tools[group.kind as 'memo' | 'tasks'] === 'popup')).map(group => group.id))
+  const visible = new Set(layout.dock.groups.filter(group => group.kind !== 'settings' && layout.open[group.kind] && !(group.kind in layout.tools && layout.tools[group.kind as 'memo' | 'tasks'] === 'popup')).map(group => group.id))
   const walk = (node: DockNode | null, rect: PopupRect) => {
     if (!node) return
     if ('id' in node) { rects.push({ ...rect, role: layout.dock.groups.find(group => group.id === node.id)?.kind === 'editor' ? 'editor' : 'panel' }); return }

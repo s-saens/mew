@@ -330,16 +330,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.deepEqual(await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
       const view = el.ownerDocument.defaultView!
       return [view.getComputedStyle(el).backdropFilter, view.getComputedStyle(el.firstElementChild!).backgroundColor]
-    }), ['blur(16px)', 'rgba(0, 0, 0, 0)'], 'settings content sits on one blurred backdrop without its own surface')
+    }), ['none', 'color(srgb 0.105882 0.145098 0.176471 / 0.7)'], 'a desktop settings popup keeps its own translucent container')
     const checkOverlayAppearance = async (label: string) => {
       assert.ok((await backgroundAlpha(glassComponents)).every(alpha => Math.abs(alpha - .7) < .005), `${label}: overlays keep the theme's background opacity`)
       assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (inactive ? 'none' : 'blur(16px)')), `${label}: active overlays blur only the translucent background`)
+      if (page.viewportSize()!.width >= 768) return
       const settings = await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
         const view = el.ownerDocument.defaultView!
         const tint = view.getComputedStyle(el, '::before')
         return { opacity: tint.opacity, gradient: tint.backgroundImage === view.getComputedStyle(el.ownerDocument.body, '::before').backgroundImage, attachment: tint.backgroundAttachment.split(',')[0], blur: view.getComputedStyle(el).backdropFilter, content: view.getComputedStyle(el.firstElementChild!).backgroundColor }
       })
-      assert.deepEqual(settings, { opacity: '0.55', gradient: true, attachment: 'fixed', blur: 'blur(16px)', content: 'rgba(0, 0, 0, 0)' }, `${label}: settings content sits on the shared theme background tint`)
+      assert.deepEqual(settings, { opacity: '0.55', gradient: true, attachment: 'fixed', blur: 'blur(16px)', content: 'rgba(0, 0, 0, 0)' }, `${label}: phone settings sit on the shared theme background tint`)
     }
     await language.click()
     const glassList = page.getByRole('listbox', { name: '언어', exact: true })

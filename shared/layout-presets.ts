@@ -59,7 +59,7 @@ export function normalizeLayoutSnapshot(value: unknown): LayoutSnapshot {
 /** Compare geometry and panel kinds, never generated group IDs, sessions or active tabs. */
 export function layoutFingerprint(value: LayoutSnapshot): string {
   const layout = normalizeLayoutSnapshot(value)
-  const visible = new Set(layout.dock.groups.filter(group => layout.open[group.kind] && !(group.kind in layout.tools && layout.tools[group.kind as 'memo' | 'tasks'] === 'popup')).map(group => group.id))
+  const visible = new Set(layout.dock.groups.filter(group => group.kind !== 'settings' && layout.open[group.kind] && !(group.kind in layout.tools && layout.tools[group.kind as 'memo' | 'tasks'] === 'popup')).map(group => group.id))
   const geometry: (string | number)[][] = []
   const walk = (node: DockNode | null, x = 0, y = 0, width = 1, height = 1) => {
     if (!node) return

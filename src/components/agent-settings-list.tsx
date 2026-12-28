@@ -6,8 +6,10 @@ import { uiText } from '@mew/ui/i18n-core'
 /** Popup, tab, search and row parts shared by agent guidance, skills and MCP. They follow the agent conversation popup. */
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 
-/** One blurred scrim holds the content directly. Mark empty areas with `data-popup-backdrop` so pressing them closes the popup. */
-export const popupBackdrop = 'mew-dialog-overlay mew-popup-backdrop fixed inset-0 z-[1100] flex flex-col items-center'
+/** These popups open over the whole app, so they keep a container. `overlay-layers.css` removes it on phones. */
+export const popupBackdrop = 'mew-dialog-overlay fixed inset-0 z-[1100] flex flex-col items-center justify-center bg-black/50'
+export const popupFrame = 'flex h-[80vh] flex-col gap-2 text-ink max-md:h-full md:p-3'
+export const popupContainer = `mew-dialog w-full overflow-hidden rounded-xl border border-edge-bright bg-surface shadow-2xl ${popupFrame}`
 export const pressedBackdrop = (target: EventTarget) => target instanceof Element && target.matches('[data-popup-backdrop]')
 export const popupBox = 'rounded-lg border border-edge bg-surface/75'
 export const roundButton = 'flex size-7 shrink-0 items-center justify-center rounded-full border border-edge/70 bg-surface-deep/90 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:size-8'

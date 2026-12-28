@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, BookStack, PlugTypeA, Trash, Xmark, RefreshDouble, Plus } from 'iconoir-react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 
-import { popupBackdrop, popupBox, pressedBackdrop, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsTabs } from './agent-settings-list'
+import { popupBackdrop, popupBox, popupContainer, pressedBackdrop, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsTabs } from './agent-settings-list'
 import { SharedMcpConnection } from './shared-mcp-connection'
 import { SkillLibraryManager } from './skill-library-manager'
 import { McpManager } from './mcp-manager'
@@ -235,7 +235,7 @@ export function NativeHarnessModal({
     hadDetail.current = showingDetail
   }, [showingDetail, selected?.id, creating])
   return createPortal(<div data-cmd-overlay data-popup-backdrop className={popupBackdrop} onMouseDown={event => { if (pressedBackdrop(event.target)) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText("에이전트 확장 관리")} data-popup-backdrop className={`flex h-full w-full flex-col gap-2 text-ink ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText("에이전트 확장 관리")} className={`${popupContainer} ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
       if (event.key !== 'Tab') return
       const focusRoot = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
       const nodes = Array.from(focusRoot?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
@@ -263,7 +263,7 @@ export function NativeHarnessModal({
           {lastImported.originalWritable && <button type="button" className={`${button} text-danger-strong`} disabled={busy} onClick={removeImportedOriginal}><Trash width={14} height={14} aria-hidden />{copy.deleteDuplicate}</button>}
         </div>}
       </div>}
-      <div data-popup-backdrop className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
+      <div className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
         <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
           <div className="shrink-0 space-y-2">
             <div className="flex items-center gap-1.5">

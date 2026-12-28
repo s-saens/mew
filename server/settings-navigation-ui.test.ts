@@ -20,6 +20,8 @@ const params=new URL(location.href).searchParams;
 const palette=THEME_PRESETS.find(theme=>theme.id===params.get('theme')).palette;
 applyThemePalette(palette);
 const noop=()=>{};
+const docked=params.has('docked');
+const Frame=({children})=>docked?<div data-frame style={{width:Number(params.get('docked')),height:600}}>{children}</div>:children;
 function Background(){
   const [background,setBackground]=useState(true);
   useOverlayDismiss(background&&(()=>setBackground(false)));
@@ -29,11 +31,11 @@ function Fixture(){
   const [open,setOpen]=useState(true);
   return <><Background/>
     <button onClick={()=>setOpen(true)}>Open settings</button>
-    {open&&<SettingsModal canEditIgnore={false}
+    {open&&<Frame><SettingsModal docked={docked} canEditIgnore={false}
       themeSettings={{palette,custom:[]}} fontPreferences={{ui:'Arial',markdown:'Arial',mono:'monospace'}}
       mewcatRequest={params.has('mewcat')?1:undefined} mewcatSkin={null} mewcatHideDesktop={false}
       onClose={()=>setOpen(false)}
-      onFontPreferencesChange={noop} onThemeSettingsChange={noop} onMewcatSkinChange={noop} onMewcatHideDesktopChange={noop}/>}</>;
+      onFontPreferencesChange={noop} onThemeSettingsChange={noop} onMewcatSkinChange={noop} onMewcatHideDesktopChange={noop}/></Frame>}</>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({
@@ -139,11 +141,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
       await page.getByRole('button', { name: 'Open settings', exact: true }).click()
       await categories.getByRole('button', { name: 'Appearance', exact: true }).click()
-      await page.setViewportSize({ width: 767, height: 844 })
+      await page.setViewportSize({ width: 500, height: 844 })
       await backButton.waitFor()
       await back()
       await categories.waitFor()
       assert.equal(await modal.isVisible(), true)
+
+      // A docked panel follows its own width, not the screen's, and stays open on Escape.
+      await page.setViewportSize({ width: 1200, height: 844 })
+      await page.goto(`${url}&docked=700`)
+      const panel = page.getByRole('region', { name: 'Settings', exact: true })
+      await panel.waitFor()
+      assert.equal(await modal.count(), 0, 'a docked panel opens no dialog')
+      assert.equal(await panel.evaluate(el => el === el.ownerDocument.activeElement), true, 'opening moves focus into the panel')
+      await panel.getByRole('button', { name: 'Shortcuts', exact: true }).click()
+      assert.equal(await panel.getByRole('button', { name: 'Appearance', exact: true }).isVisible(), true, 'a wide panel keeps the categories beside the section')
+      await page.keyboard.press('Escape')
+      assert.equal(await panel.isVisible(), true, 'Escape keeps the panel')
+      await page.locator('[data-frame]').evaluate(el => el.setAttribute('style', 'width:360px;height:600px'))
+      await panel.getByRole('button', { name: 'Appearance', exact: true }).waitFor({ state: 'hidden' })
+      await panel.getByRole('button', { name: 'Back', exact: true }).click()
+      await panel.getByRole('button', { name: 'Appearance', exact: true }).waitFor()
+      await panel.getByRole('button', { name: 'Close', exact: true }).click()
+      await panel.waitFor({ state: 'detached' })
       assert.deepEqual(errors, [])
       await page.close()
     }

@@ -1,12 +1,15 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { createPortal } from 'react-dom'
+import { DockGrip } from './DockWorkspace'
 import { DockSettingsPanel } from './dock-settings-panel'
+import { PanelCloseButton } from './panel-close-button'
 import type { MobileDockPanel } from '../utils/mobile-dock'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
-import { useEffect, useId, useState, type Ref } from 'react'
-import { ArrowLeft, Bell, Emoji, EyeClosed, KeyCommand, LayoutLeft, NavArrowRight, Palette, Xmark } from 'iconoir-react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
+import { ArrowLeft, Bell, Emoji, EyeClosed, KeyCommand, LayoutLeft, NavArrowRight, Palette, Settings, Xmark } from 'iconoir-react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
+import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 
 import { DEFAULT_SHORTCUTS, formatKeyCombo, resetAllBindings, resetBinding, setBinding, useShortcutBindings } from '@mew/shortcuts'
 import { LOCALES, LOCALE_NAMES, localizeShortcut, useI18n, type Locale, type TranslationKey } from '../i18n'
@@ -23,6 +26,8 @@ export type SettingsSection = 'appearance' | 'notifications' | 'dock' | 'mewcat'
 type Section = SettingsSection
 
 interface SettingsModalProps {
+  /** Fill the desktop dock panel instead of opening a popup. */
+  docked?: boolean
   mewcatHostRef?: Ref<HTMLDivElement>
   mewcatRequest?: number
   sectionRequest?: { section: SettingsSection; id: number }
@@ -52,14 +57,16 @@ const group = 'border-t border-edge pt-3 first:border-t-0 first:pt-0'
 const iconButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-8'
 const smallButton = 'rounded border border-edge-strong px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
-/** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. */
-export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
+/** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. The width of its own box decides between one and two columns. */
+export function SettingsModal({ docked = false, mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
   useUiLocale()
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
   const initialSection: Section = sectionRequest?.id ? sectionRequest.section : mewcatRequest ? 'mewcat' : 'appearance'
   const [section, setSection] = useState<Section>(initialSection)
-  // Mobile begins with the category list; the selected panel is a second screen.
-  const [mobileSection, setMobileSection] = useState<Section | null>(sectionRequest?.id || mewcatRequest ? initialSection : null)
+  // A narrow box begins with the category list; the selected section is a second screen.
+  const [narrowSection, setNarrowSection] = useState<Section | null>(sectionRequest?.id || mewcatRequest ? initialSection : null)
+  const panel = useRef<HTMLDivElement>(null)
+  const categories = useRef<HTMLElement>(null)
   const { t } = useI18n()
   const sectionLabel = (id: Section) => t(SECTION_LABEL[id])
   const [previousMewcatRequest, setPreviousMewcatRequest] = useState(mewcatRequest)
@@ -67,7 +74,7 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
     setPreviousMewcatRequest(mewcatRequest)
     if (mewcatRequest) {
       setSection('mewcat')
-      setMobileSection('mewcat')
+      setNarrowSection('mewcat')
     }
   }
   const [previousSectionRequestId, setPreviousSectionRequestId] = useState(sectionRequest?.id ?? 0)
@@ -75,14 +82,16 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
     setPreviousSectionRequestId(sectionRequest?.id ?? 0)
     if (sectionRequest?.id) {
       setSection(sectionRequest.section)
-      setMobileSection(sectionRequest.section)
+      setNarrowSection(sectionRequest.section)
     }
   }
 
-  useOverlayDismiss(onClose, {
+  useEffect(() => { if (docked) panel.current?.focus({ preventScroll: true }) }, [docked])
+  // Escape and Back keep a docked panel open, as they do for other panels.
+  useOverlayDismiss(docked ? false : onClose, {
     closeOnBack: () => {
-      if (mobileSection && window.matchMedia('(width < 768px)').matches) {
-        setMobileSection(null)
+      if (!categories.current?.getClientRects().length) {
+        setNarrowSection(null)
         return false
       }
       return true
@@ -98,83 +107,97 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
     ...(canEditIgnore ? (['ignore'] as Section[]) : []),
   ]
 
-  return createPortal(
-    <div ref={setPortalContainer} role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ zIndex: 'var(--layer-settings)' }} className="mew-dialog-overlay mew-popup-backdrop fixed inset-0 flex flex-col items-center justify-center" data-size="settings" onClick={onClose}>
-      <div
-        className="flex h-full w-full max-w-[740px] overflow-hidden text-ink md:py-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <nav className={`${mobileSection ? 'hidden md:flex' : 'flex'} w-28 shrink-0 flex-col gap-1 border-r border-edge p-2 sm:w-40 max-md:w-full max-md:gap-1.5 max-md:border-r-0`}>
-          <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2 text-sm font-semibold text-ink-bright">
-            {t('settings.title')}
-            <button
-              type="button"
-              onClick={onClose}
-              className={`${iconButton} md:hidden`}
-              aria-label={t('settings.close')}
-            >
-              <Xmark width={14} height={14} aria-hidden />
-            </button>
-          </div>
-          {sections.map((id) => {
-            const Icon = SECTION_ICON[id]
-            return <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setSection(id)
-                setMobileSection(id)
-              }}
-              className={`flex min-h-8 items-center gap-2 rounded px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-12 max-md:text-sm max-md:rounded-md max-md:border max-md:border-edge max-md:bg-surface/75 max-md:px-3 max-md:text-ink ${
-                section === id ? 'bg-ink/10 font-medium text-ink' : 'text-ink-secondary hover:bg-ink/10 hover:text-ink'
-              }`}
-            >
-              <Icon width={16} height={16} className="shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{sectionLabel(id)}</span>
-              <NavArrowRight width={12} height={12} className="shrink-0 text-ink-muted md:hidden" aria-hidden />
-            </button>
-          })}
-        </nav>
+  const body = (
+    <div className="@container flex h-full min-h-0 w-full text-ink">
+      <nav ref={categories} className={`${narrowSection ? 'hidden @lg:flex' : 'flex'} w-40 shrink-0 flex-col gap-1 overflow-y-auto border-r border-edge p-2 @max-lg:w-full @max-lg:gap-1.5 @max-lg:border-r-0`}>
+        {!docked && <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2 text-sm font-semibold text-ink-bright">
+          {t('settings.title')}
+          <button
+            type="button"
+            onClick={onClose}
+            className={`${iconButton} @lg:hidden`}
+            aria-label={t('settings.close')}
+          >
+            <Xmark width={14} height={14} aria-hidden />
+          </button>
+        </div>}
+        {sections.map((id) => {
+          const Icon = SECTION_ICON[id]
+          return <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setSection(id)
+              setNarrowSection(id)
+            }}
+            className={`flex min-h-8 items-center gap-2 rounded px-2 text-left text-xs hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-accent @max-lg:min-h-9 @max-lg:rounded-md @max-lg:border @max-lg:border-edge @max-lg:bg-surface/75 @max-lg:px-3 @max-lg:text-ink pointer-coarse:@max-lg:min-h-12 pointer-coarse:@max-lg:text-sm ${
+              section === id ? '@lg:bg-ink/10 @lg:font-medium text-ink' : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <Icon width={16} height={16} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{sectionLabel(id)}</span>
+            <NavArrowRight width={12} height={12} className="shrink-0 text-ink-muted @lg:hidden" aria-hidden />
+          </button>
+        })}
+      </nav>
 
-        <div className={`${mobileSection ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
-          <div className="flex items-center justify-between gap-2 min-h-9 border-b border-edge pr-2 pl-3 max-md:pl-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMobileSection(null)}
-                className={`${iconButton} md:hidden`}
-                aria-label={t('settings.back')}
-              >
-                <ArrowLeft width={14} height={14} aria-hidden />
-              </button>
-              <div className="truncate text-sm font-semibold text-ink-bright">{sectionLabel(section)}</div>
-            </div>
+      <div className={`${narrowSection ? 'flex' : 'hidden @lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
+        <div className="flex items-center justify-between gap-2 min-h-9 border-b border-edge pr-2 pl-3 @max-lg:pl-2">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className={iconButton}
-              aria-label={t('settings.close')}
+              onClick={() => setNarrowSection(null)}
+              className={`${iconButton} @lg:hidden`}
+              aria-label={t('settings.back')}
             >
-              <Xmark width={14} height={14} aria-hidden />
+              <ArrowLeft width={14} height={14} aria-hidden />
             </button>
+            <div className="truncate text-sm font-semibold text-ink-bright">{sectionLabel(section)}</div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
-            {section === 'appearance' && (
-              <AppearancePanel
-                portalContainer={portalContainer}
-                themeSettings={themeSettings}
-                fonts={fontPreferences}
-                onFontsChange={onFontPreferencesChange}
-                onThemeSettingsChange={onThemeSettingsChange}
-              />
-            )}
-            {section === 'notifications' && <div className={group}><MewcatNotificationSettings hasCat={mewcatSkin !== null} portalContainer={portalContainer} /></div>}
-            {section === 'dock' && <DockSettingsPanel available={dockAvailable} portalContainer={portalContainer} />}
-            {section === 'mewcat' && <div className="flex flex-col gap-3"><div className={group}><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /></div><div className={group}><MewcatSizeSettings /></div><div className={group}><MewcatBreakSettings /></div></div>}
-            {section === 'shortcuts' && <ShortcutsPanel />}
-            {section === 'ignore' && <IgnorePanel />}
-          </div>
+          {!docked && <button
+            type="button"
+            onClick={onClose}
+            className={iconButton}
+            aria-label={t('settings.close')}
+          >
+            <Xmark width={14} height={14} aria-hidden />
+          </button>}
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          {section === 'appearance' && (
+            <AppearancePanel
+              portalContainer={portalContainer}
+              themeSettings={themeSettings}
+              fonts={fontPreferences}
+              onFontsChange={onFontPreferencesChange}
+              onThemeSettingsChange={onThemeSettingsChange}
+            />
+          )}
+          {section === 'notifications' && <div className={group}><MewcatNotificationSettings hasCat={mewcatSkin !== null} portalContainer={portalContainer} /></div>}
+          {section === 'dock' && <DockSettingsPanel available={dockAvailable} portalContainer={portalContainer} />}
+          {section === 'mewcat' && <div className="flex flex-col gap-3"><div className={group}><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /></div><div className={group}><MewcatSizeSettings /></div><div className={group}><MewcatBreakSettings /></div></div>}
+          {section === 'shortcuts' && <ShortcutsPanel />}
+          {section === 'ignore' && <IgnorePanel />}
+        </div>
+      </div>
+    </div>
+  )
+
+  if (docked) return <div ref={panel} role="region" aria-label={t('settings.title')} tabIndex={-1} className="mew-panel-surface flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface text-ink outline-none">
+    <div data-dock-tab-bar className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
+      <HoverTipLayer className="contents">
+        <DockGrip group="settings" />
+        <h2 className="flex min-w-0 flex-1 items-center gap-1.5 truncate px-1 text-xs font-medium"><Settings width={14} height={14} className="shrink-0" aria-hidden />{t('settings.title')}</h2>
+        <PanelCloseButton aria-label={t('settings.close')} onClick={onClose} />
+      </HoverTipLayer>
+    </div>
+    <div className="min-h-0 flex-1">{body}</div>
+  </div>
+
+  return createPortal(
+    <div ref={setPortalContainer} role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ zIndex: 'var(--layer-settings)' }} className="mew-dialog-overlay fixed inset-0 flex flex-col items-center justify-center bg-black/50" data-size="settings" onClick={onClose}>
+      <div className="mew-dialog h-[70vh] w-full max-w-[740px] overflow-hidden rounded-xl border border-edge-bright bg-surface shadow-2xl max-md:h-full" onClick={(e) => e.stopPropagation()}>
+        {body}
       </div>
       <div ref={mewcatHostRef} data-settings-mewcat-host className="contents" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} />
     </div>, document.body

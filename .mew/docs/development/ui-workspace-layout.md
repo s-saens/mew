@@ -14,7 +14,7 @@ Workspace zoom converts the visible viewport bottom into zoomed CSS coordinates 
 
 For a positioned Dock (`data-position`), reserve insets only in the workspace. Mobile horizontal docks stay 48px high and vertical docks 48px wide. Protect the panel footer when the Dock is top/side, hidden, or unavailable. The older unpositioned Dock fallback retains its fixed-edge spacing.
 
-Body portals do not inherit workspace padding. `DialogFrame` and `SettingsModal` use `.mew-dialog-overlay` with the greater of each dialog gutter and device inset. Keep the backdrop viewport-sized and the dialog/internal scrolling inside the safe area. Settings and mobile project selection fill that area; project selection uses a transparent surface without a dark backdrop. Preserve focus, dismissal, layers, and desktop size limits.
+Body portals do not inherit workspace padding. `DialogFrame` and `SettingsModal` use `.mew-dialog-overlay` with the greater of each dialog gutter and device inset. Keep the backdrop viewport-sized and the dialog/internal scrolling inside the safe area. Phone popups and mobile project selection fill that area; project selection uses a transparent surface without a dark backdrop. Preserve focus, dismissal, layers, and desktop size limits.
 
 A focused panel root (`[data-workspace-panel]` or `.mew-panel-surface`) draws its frame as a click-through `::after` overlay above its content, so images, tab bars, and other positioned elements never cover it (`server/panel-focus-frame-ui.test.ts`).
 

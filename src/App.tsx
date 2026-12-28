@@ -124,6 +124,7 @@ const DocsSettingsModal = deferredComponent(async () => ({ default: (await impor
 const ServerFileExplorer = deferredDialog(async () => ({ default: (await import('./components/ServerFileExplorer')).ServerFileExplorer }), { title: t => t('header.fileExplorer'), className: 'flex h-[min(680px,90dvh)] max-w-2xl flex-col' })
 const AccountSettingsModal = deferredDialog(async () => ({ default: (await import('./components/AccountSettingsModal')).AccountSettingsModal }), { title: t => t('settings.myAccount'), className: 'flex max-h-[90dvh] max-w-[520px] flex-col' })
 const SettingsModal = deferredDialog(async () => ({ default: (await import('./components/SettingsModal')).SettingsModal }), { title: t => t('settings.title'), size: 'settings', className: 'flex flex-col', overlayClassName: 'z-[var(--layer-settings)]' })
+const SettingsPanel = deferredComponent(async () => ({ default: (await import('./components/SettingsModal')).SettingsModal }))
 const RemoteAccessModal = deferredDialog(async () => ({ default: (await import('./components/remote-access-settings')).RemoteAccessModal }), { title: () => 'Mewlink', className: 'flex max-h-[90dvh] max-w-lg flex-col' })
 const AgentSetupModal = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => uiText('에이전트 설정'), className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 const DatabaseListModal = deferredDialog(async () => ({ default: (await import('./components/DatabaseListModal')).DatabaseListModal }), { title: t => t('header.database'), className: 'flex h-[80dvh] max-w-4xl flex-col' })
@@ -431,11 +432,19 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
   const mobileForegroundPanel = mobilePanelStack.at(-1) ?? null
   const openDockPanels = (['editor', 'projects', ...WORKSPACE_PANEL_IDS] as const).filter(panel =>
     panel === 'projects' ? false : panel === 'editor' ? editorOpen : panel === 'memo' ? memoOpen : workspacePanelOpen[panel])
-  const focusedDockPanel = focusedWorkspacePanel && openDockPanels.some(panel => panel === focusedWorkspacePanel) ? focusedWorkspacePanel : null
+  // Settings docks beside the workspace panels; without a desktop workspace it opens as a popup.
+  const settingsDocked = desktopMode && projectView === 'workspace' && hasProject === true
+  const focusedDockPanel = focusedWorkspacePanel && (focusedWorkspacePanel === 'settings' ? settingsDocked && settingsOpen : openDockPanels.some(panel => panel === focusedWorkspacePanel)) ? focusedWorkspacePanel : null
   useEffect(() => {
     if (!workspaceUiLoaded || !deviceLayoutRestored || chromeStateLoadedScopeRef.current !== deviceLayoutScope) return
     if (focusedWorkspacePanel && !focusedDockPanel) setFocusedWorkspacePanel(null)
   }, [focusedWorkspacePanel, focusedDockPanel, setFocusedWorkspacePanel, workspaceUiLoaded, deviceLayoutRestored, deviceLayoutScope, api])
+
+  const openSettings = useCallback(() => {
+    dockRef.current?.restore()
+    setSettingsOpen(true)
+    if (isDesktop()) setFocusedWorkspacePanel('settings')
+  }, [isDesktop, setFocusedWorkspacePanel])
 
   const openWorkspacePanel = useCallback((panel: WorkspacePanelId) => {
     workspacePanelSetters[panel](true)
@@ -1313,6 +1322,25 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
   if (caps.terminal) mobileDockPanels.push('terminal')
   if (caps.git) mobileDockPanels.push('git')
   if (caps.collaboration && auth.email) mobileDockPanels.push('memo')
+  const settingsProps = {
+    mewcatHostRef: setSettingsMewcatHost,
+    mewcatRequest: mewcatSettingsRequest,
+    sectionRequest: settingsSectionRequest,
+    dockAvailable: mobileDockPanels,
+    canEditIgnore: caps.system,
+    fontPreferences,
+    themeSettings,
+    mewcatSkin,
+    onFontPreferencesChange: setFontPreferences,
+    onThemeSettingsChange: setThemeSettings,
+    onMewcatSkinChange: setMewcatSkin,
+    onClose: () => {
+      setFontPreferences((fonts) => normalizeFontPreferences(fonts))
+      setSettingsOpen(false)
+      setMewcatSettingsRequest(0)
+      setSettingsSectionRequest(previous => ({ ...previous, id: 0 }))
+    },
+  }
   const selectDockPanel = (panel: MobileDockPanel, toggle = true) => {
     if (!mobileDockPanels.includes(panel)) return
     const closeFocused = isDesktop() && toggle && focusedDockPanel === panel
@@ -1593,7 +1621,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
       openExplorer: caps.serverFiles ? () => setServerFileExplorerOpen(true) : undefined,
       openSchedules: caps.schedules ? () => setScheduleOpen(true) : undefined,
     })
-    const stopSettingsShortcut = captureSettingsShortcut(() => setSettingsOpen(true))
+    const stopSettingsShortcut = captureSettingsShortcut(openSettings)
     const stopUpdatesShortcut = caps.system ? captureUpdatesShortcut(() => setUpdatesOpen(true)) : undefined
     const stopCommentShortcut = captureCommentShortcut({
       enabled: () => !isGuest && caps.collaboration,
@@ -1691,7 +1719,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
       window.removeEventListener('keydown', handleKeyDown)
     }
     // 보조창 열림 상태는 Ctrl+L이 어디로 보낼지 고를 때 읽는다 — 닫힌 창으로 보내지 않게 최신 값이어야 한다
-  }, [active, saveCurrentTab, closeTab, activePath, activeTab, activeRelativePath, activeFile.path, activeFile.project, tabs, setActivePath, caps, canUseTerminal, rootProjectPath, auth.email, focusedEditor, isGuest, canOpenProjects, project, sidebarOpen, agentOpen, terminalOpen, mobilePanelStack, openWorkspacePanel, docsExpanded, sidebarCreate, toggleWorkspacePanel, switchCurrentWindowTabRight, switchCurrentWindowTabLeft, api, focusedPaneId])
+  }, [active, saveCurrentTab, closeTab, activePath, activeTab, activeRelativePath, activeFile.path, activeFile.project, tabs, setActivePath, caps, canUseTerminal, rootProjectPath, auth.email, focusedEditor, isGuest, canOpenProjects, project, sidebarOpen, agentOpen, terminalOpen, mobilePanelStack, openWorkspacePanel, docsExpanded, sidebarCreate, toggleWorkspacePanel, switchCurrentWindowTabRight, switchCurrentWindowTabLeft, api, focusedPaneId, openSettings])
 
   /** 에이전트 로컬 링크 — 같은 mew의 알맞은 프로젝트와 문서 탭으로 연다. */
   const openMentionedFile = useCallback(
@@ -1736,7 +1764,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
     if (action.kind === 'open_project') { await ensureProject(action.path); return }
     if (action.kind === 'open_panel') {
       if (action.panel === 'projects') { if (!canOpenProjects) throw new Error('MEWCAT_FORBIDDEN'); setOpenProjectDialog(true) }
-      else if (action.panel === 'settings') setSettingsOpen(true)
+      else if (action.panel === 'settings') openSettings()
       else if (action.panel === 'documents') { setDocsExpanded(true); openWorkspacePanel('sidebar') }
       else { if (!caps[action.panel]) throw new Error('MEWCAT_FORBIDDEN'); openWorkspacePanel(action.panel) }
       return
@@ -1762,7 +1790,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
     openWorkspacePanel('agent')
     await waitForView(() => mewcatHandledTab.current === id)
     showToast(t('mewcat.assistant.draftReady'))
-  }, [applyWorkspace, auth.email, caps, canOpenProjects, openWorkspacePanel, refreshTree, showToast, t, fetchWorkspace, fetchFile, api])
+  }, [applyWorkspace, auth.email, caps, canOpenProjects, openWorkspacePanel, refreshTree, showToast, t, fetchWorkspace, fetchFile, api, openSettings])
 
   const handleMewcatAction = useCallback((action: MewcatAction) => hostRef.current?.onAction
     ? hostRef.current.onAction(action) : performMewcatAction(action), [performMewcatAction])
@@ -1944,7 +1972,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
     ...(caps.system ? [{ id: 'mew-update', group: 'mew' as const, label: uiText('업데이트'), hint: 'Ctrl+U', icon: <Download width={16} height={16} />, onSelect: () => setUpdatesOpen(true) }] : []),
     ...(isOwner ? [{ id: 'agent-setup', group: 'mew' as const, label: uiText('에이전트 설정'), icon: <Settings width={16} height={16} />, onSelect: () => setAgentSetupOpen(true) }] : []),
     ...(isOwner ? [{ id: 'mewlink', group: 'mew' as const, label: 'Mewlink', icon: <Link width={16} height={16} />, onSelect: () => setRemoteAccessOpen(true) }] : []),
-    { id: 'settings', group: 'mew', label: t('settings.title'), hint: 'Ctrl+,', icon: <Settings width={16} height={16} />, onSelect: () => setSettingsOpen(true) },
+    { id: 'settings', group: 'mew', label: t('settings.title'), hint: 'Ctrl+,', icon: <Settings width={16} height={16} />, onSelect: openSettings },
   ]
 
   const projectAdd = canOpenProjects && <ProjectAddInline paths={projectPaths} basePath={rootProjectPath ?? ''}
@@ -2030,7 +2058,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
               </button>
             </HoverTipLayer>
             <HeaderMenu items={headerMenuItems} notifications={!isGuest}
-              onOpenNotificationSettings={!isGuest ? () => { setSettingsSectionRequest(previous => ({ section: 'notifications', id: previous.id + 1 })); setSettingsOpen(true) } : undefined}
+              onOpenNotificationSettings={!isGuest ? () => { setSettingsSectionRequest(previous => ({ section: 'notifications', id: previous.id + 1 })); openSettings() } : undefined}
               account={!isGuest && authEmail ? { email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl, mfaMissing: auth.hasPassword !== false && auth.mfaEnabled === false, onSelect: () => setAccountSettingsOpen(true) } : undefined} />
           </div>
         </header>
@@ -2236,13 +2264,16 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
         {caps.collaboration && auth.email && <DockPanel floating={toolPresentation.memo === 'popup'} storageKey={popupKey('memo')} legacyStorageKey={projectUiPath ? `mew:popup:${authEmail}:${projectUiPath}:memo` : undefined} id="memo" kind="memo" visible={memoOpen} tabs={['memo']} mobileSelected onFocus={() => bringWorkspacePanelToFront('memo')}>
           {memoMounted.current && <DeferredSharedMemo session={memoSession} open={memoOpen} />}
         </DockPanel>}
+        <DockPanel id="settings" kind="settings" visible={settingsOpen && settingsDocked} tabs={['settings']}>
+          {settingsOpen && settingsDocked && <SettingsPanel docked {...settingsProps} />}
+        </DockPanel>
         </DockWorkspace>
 
         </>}
       </div>
       </div>}
 
-      {active && <WorkspaceMewcat onOpenSettings={() => { setMewcatSettingsRequest(request => request + 1); setSettingsOpen(true) }} portalTarget={settingsOpen && !desktopMode ? settingsMewcatHost : null} hidden={projectView !== 'workspace'} skin={mewcatSkin} assistant={{ account: auth.email ?? 'guest', enabled: caps.agent && assistantChoiceLoaded, runtime: assistantChoice?.runtime ?? mewcatRuntime, preset: assistantChoice, projectRoot: rootProjectPath, onAction: handleMewcatAction, onRuntimeChange: selectMewcatRuntime, onConnect: () => { setMewcatPicker(true); openWorkspacePanel('agent'); showToast(t('mewcat.assistant.guide')) } }} />}
+      {active && <WorkspaceMewcat onOpenSettings={() => { setMewcatSettingsRequest(request => request + 1); openSettings() }} portalTarget={settingsOpen && !desktopMode ? settingsMewcatHost : null} hidden={projectView !== 'workspace'} skin={mewcatSkin} assistant={{ account: auth.email ?? 'guest', enabled: caps.agent && assistantChoiceLoaded, runtime: assistantChoice?.runtime ?? mewcatRuntime, preset: assistantChoice, projectRoot: rootProjectPath, onAction: handleMewcatAction, onRuntimeChange: selectMewcatRuntime, onConnect: () => { setMewcatPicker(true); openWorkspacePanel('agent'); showToast(t('mewcat.assistant.guide')) } }} />}
 
       {projectView === 'workspace' && <MobileDock active={desktopMode ? focusedDockPanel ?? '' : mobileForegroundPanel ?? 'editor'} openPanels={desktopMode ? mobileDockPanels.filter(panel => panel === 'editor' ? editorOpen : panel === 'memo' ? memoOpen : workspacePanelOpen[panel]) : undefined} available={mobileDockPanels} hidden={mobileKeyboardOpen} portalTarget={sidebarDockHost}
         position={dockPosition} onSelect={selectDockPanel} onNavigate={navigateMobileDock} />}
@@ -2252,27 +2283,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
         hasPassword={auth.hasPassword} authenticationMethod={auth.authenticationMethod}
         onClose={() => setAccountSettingsOpen(false)} onLoggedOut={onLoggedOut} onProfileChanged={onProfileChanged} onMfaChanged={onMfaChanged} />}
 
-      {settingsOpen && (
-        <SettingsModal
-          mewcatHostRef={setSettingsMewcatHost}
-          mewcatRequest={mewcatSettingsRequest}
-          sectionRequest={settingsSectionRequest}
-          dockAvailable={mobileDockPanels}
-          canEditIgnore={caps.system}
-          fontPreferences={fontPreferences}
-          themeSettings={themeSettings}
-          mewcatSkin={mewcatSkin}
-          onFontPreferencesChange={setFontPreferences}
-          onThemeSettingsChange={setThemeSettings}
-          onMewcatSkinChange={setMewcatSkin}
-          onClose={() => {
-            setFontPreferences((fonts) => normalizeFontPreferences(fonts))
-            setSettingsOpen(false)
-            setMewcatSettingsRequest(0)
-            setSettingsSectionRequest(previous => ({ ...previous, id: 0 }))
-          }}
-        />
-      )}
+      {settingsOpen && !settingsDocked && <SettingsModal {...settingsProps} />}
 
       {remoteAccessOpen && isOwner && <RemoteAccessModal onClose={() => setRemoteAccessOpen(false)} />}
       {agentSetupOpen && isOwner && <AgentSetupModal onClose={() => setAgentSetupOpen(false)} />}

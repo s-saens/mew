@@ -113,7 +113,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const choices = dialog.getByRole('navigation').getByRole('button')
     assert.equal(await choices.count(), 3)
     const chooser = await dialog.boundingBox()
-    assert.ok(chooser && chooser.width <= 304 && chooser.height <= 165, 'the initial chooser stays compact on both desktop and mobile')
+    assert.ok(chooser && (mobile ? chooser.width >= panelWidth - 48 && chooser.height >= 796 : chooser.width <= 304 && chooser.height <= 165), 'the initial chooser stays compact on desktop and fills the phone screen')
     let previousTile: Awaited<ReturnType<typeof dialog.boundingBox>> = null
     for (const choice of await choices.all()) {
       const tile = await choice.boundingBox()

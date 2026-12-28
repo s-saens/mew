@@ -26,7 +26,7 @@ async function pixels(page: Page, points: Point[]) {
 
 const distance = (a: number[], b: number[]) => a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0)
 
-test('light modal scrims darken only outside translucent panels on desktop/mobile', { timeout: 60_000 }, async () => {
+test('light modal scrims darken only outside translucent panels on desktop and disappear on phones', { timeout: 60_000 }, async () => {
   const source = `import React,{useState} from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {DialogFrame} from '${root}/packages/ui/src/dialog-frame.tsx';
@@ -82,6 +82,16 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           return { alpha: context.getImageData(0, 0, 1, 1).data[3] / 255, backdrop: style.backdropFilter, filter: style.filter,
             opacity: style.opacity, wrapper: view.getComputedStyle(el.parentElement!).backgroundColor, shadow: style.boxShadow }
         })
+        if (width < 768) {
+          const box = await panel.boundingBox()
+          assert.deepEqual([styles.alpha, styles.backdrop, styles.shadow], [0, 'none', 'none'], `${label}: phone popup has no container`)
+          assert.equal(await panel.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el.parentElement!).backdropFilter), 'blur(16px)', `${label}: phone popup blurs the whole screen`)
+          assert.ok(box && box.width >= width - 48 && box.height >= 844 - 48, `${label}: phone popup fills the screen`)
+          await page.keyboard.press('Escape')
+          await panel.waitFor({ state: 'detached' })
+          assert.deepEqual(errors, [], `${label}: no runtime errors`)
+          continue
+        }
         assert.ok(Math.abs(styles.alpha - .7) < .005, `${label}: translucent panel`)
         assert.equal(styles.backdrop, 'blur(16px)', `${label}: blurred backdrop`)
         assert.equal(styles.filter, 'none', `${label}: sharp foreground`)
