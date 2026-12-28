@@ -3733,7 +3733,7 @@ function AgentSessionView({
     const measure = () => {
       const style = getComputedStyle(composer)
       // Layout heights, not getBoundingClientRect: the popup scales in, and no resize fires when that transform ends.
-      const layoutHeight = (element: HTMLElement) => element.getBoundingClientRect().height / workspaceZoomRatio()
+      const layoutHeight = (element: HTMLElement) => parseFloat(getComputedStyle(element).height) || 0
       const actionInset = Math.ceil(layoutHeight(actions)) + 4
       const togglesHeight = toggles ? Math.ceil(layoutHeight(toggles)) + 4 : 0
       const contentHeight = togglesHeight + (reply ? layoutHeight(reply) : 0)

@@ -4,7 +4,7 @@ parent: "mew-agents"
 title: "Agent Input, Mentions, Skills, and Attachments"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-27"
+updated: "2026-12-28"
 status_hash: "a10e27bcc06cebe98975858548ff907b5953bfbcf197fe2ef971d9294144858f"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-composer-toggles.tsx", "src/hooks/use-agent-execution-options.ts", "shared/agent-execution-options.ts", "src/components/agent-document-tag.tsx", "src/utils/agent-attachments.ts", "src/components/agent-composer-add-menu.tsx", "src/components/MentionTextarea.tsx", "src/components/agent-composer-input.tsx", "src/components/agent-composer-documents.tsx", "src/components/agent-composer-attachments.tsx", "src/components/agent-media-preview-dialog.tsx", "src/utils/agent-composer-document.ts", "src/components/drawing/DrawingEditor.tsx", "src/utils/clipboard-files.ts", "src/utils/agentInputMentions.ts", "src/index.css", "server/skills.ts"]
 commits: []
@@ -161,7 +161,7 @@ Store new attachments in `.mew/temp/assets/`. Continue recognizing historical `.
 
 - Position the cursor according to the navigation direction after browsing input history ([input specification](agent-input-mentions-skills-and-attachments.md)).
 
-- Calculate the input area's minimum height from the minimum editor height, the controls row, and computed composer padding and borders. Automatically reflect row size changes; if the minimum exceeds the saved height, increase only the displayed height while the editor viewport ends above the controls row ([input specification](agent-input-mentions-skills-and-attachments.md)).
+- Calculate the input area's minimum height from the minimum editor height, the controls row, and computed composer padding and borders. Use layout heights that ignore transforms, so the popup's opening scale cannot leave the composer too short and push Send past its bottom edge. Automatically reflect row size changes; if the minimum exceeds the saved height, increase only the displayed height while the editor viewport ends above the controls row ([input specification](agent-input-mentions-skills-and-attachments.md)).
 
 - Provide @ project/file/folder mentions, / skill selection, attachments, previews, input history, and input height adjustment.
 
@@ -183,6 +183,8 @@ Store new attachments in `.mew/temp/assets/`. Continue recognizing historical `.
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-28: `server/agent-composer-toggles-ui.test.ts` reproduced Send overflowing a composer with a user-set height when it was measured during the popup's opening scale. It passes at 1100px and 390px in both themes with transform-independent heights. The project build was not run.
 
 - 2026-12-23: Sent question copy now preserves inline photo, video, file, and document reference tokens—both via the copy button (including attachment-only questions and unreferenced metadata attachments without duplicating titled document references) and via native text selection copy across inline tags. Passed all 15 tests across `server/agent-history-ui.test.ts` (isolated Chromium at 1100px and 390px in light and dark themes), `src/utils/agent-attachments.test.ts`, and `src/utils/agent-attachment-prompt.test.ts`, plus App/Node `tsc --noEmit`, targeted `oxlint` (0 errors, only pre-existing warnings), and `npm run check:docs`. No build or server restart.
 

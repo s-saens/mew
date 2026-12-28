@@ -213,6 +213,30 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(worktreeBox.x < buildBox.x && buildBox.x < deployBox.x, 'buttons sit left-to-right: worktree, build, deploy')
       assert.ok(worktreeBox.x - inputBox.x <= 16, 'worktree button sits at the far left above the input box')
 
+      // A height set by the user also caps the composer, so a minimum that is too small shows as overflow.
+      const resizer = chat.getByRole('separator', { name: '입력창 높이 조절' })
+      await resizer.press('ArrowUp')
+      await resizer.press('ArrowDown')
+      // The popup scales in. A measurement taken mid-scale must not leave the composer too short for its controls.
+      const controlOverflow = await chat.evaluate(async host => {
+        const view = host.ownerDocument.defaultView!
+        const frames = async () => { for (let i = 0; i < 4; i++) await new Promise(resolve => view.requestAnimationFrame(resolve)) }
+        const actions = host.querySelector('[data-agent-composer-actions]') as typeof host
+        host.style.transition = 'none'
+        host.style.scale = '0.9'
+        actions.style.height = '72px'
+        await frames()
+        host.style.scale = ''
+        await frames()
+        const overflow = host.querySelector('[data-composer-send]')!.getBoundingClientRect().bottom + 4
+          - host.querySelector('[data-agent-input]')!.getBoundingClientRect().bottom
+        actions.style.height = ''
+        host.style.transition = ''
+        await frames()
+        return overflow
+      })
+      assert.ok(controlOverflow <= 1, `send button stays inside the input box after the popup scales in (overflow ${controlOverflow}px)`)
+
       // Toggling worktree on acquires an isolated slot and reconnects the session in the slot cwd.
       await worktreeBtn.click()
       await page.waitForFunction(`document.querySelector('[data-agent-session-host="chat"] [data-worktree-isolation-toggle]')?.getAttribute('aria-pressed') === 'true'`)
