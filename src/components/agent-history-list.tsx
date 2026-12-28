@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Search, Trash, Xmark } from 'iconoir-react'
-import { ActionMenu, ActionMenuItem, useDialog } from '@mew/ui'
+import { Copy, Search, Trash, Xmark } from 'iconoir-react'
+import { ActionMenu, ActionMenuItem, copyText, useDialog } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useWorkspaceApi } from '../api/workspace-api-context'
@@ -331,7 +331,7 @@ export function AgentHistoryRows({
             attachmentLabels={attachmentLabels}
             itemClassName={itemClassName}
             onPick={onPick}
-            onMenu={onDelete ? (target, x, y, trigger) => setMenu({ session: target, x, y, trigger }) : undefined}
+            onMenu={(target, x, y, trigger) => setMenu({ session: target, x, y, trigger })}
           />
         )
       })}
@@ -344,16 +344,28 @@ export function AgentHistoryRows({
           onClose={() => setMenu(null)}
         >
           <ActionMenuItem
-            danger
-            icon={<Trash width={15} height={15} aria-hidden="true" />}
+            icon={<Copy width={15} height={15} aria-hidden="true" />}
             onClick={() => {
               const target = menu.session
               setMenu(null)
-              void handleDelete(target)
+              void copyText(target.sessionId)
             }}
           >
-            {t('common.delete')}
+            {uiText('세션ID 복사')}
           </ActionMenuItem>
+          {onDelete && (
+            <ActionMenuItem
+              danger
+              icon={<Trash width={15} height={15} aria-hidden="true" />}
+              onClick={() => {
+                const target = menu.session
+                setMenu(null)
+                void handleDelete(target)
+              }}
+            >
+              {t('common.delete')}
+            </ActionMenuItem>
+          )}
         </ActionMenu>
       )}
       {dialogs.dialog}

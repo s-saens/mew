@@ -86,9 +86,23 @@ createRoot(document.getElementById('root')).render(
         body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>`,
       })
     })
+    await page.addInitScript(`(() => {
+      const copied = [];
+      window.copied = copied;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text) => { copied.push(text); } },
+      });
+    })()`)
     await page.goto('http://mew-history-delete.test/')
     const first = page.getByRole('button', { name: /First task/ })
     await first.waitFor()
+    await first.click({ button: 'right' })
+    const copyMenu = page.getByRole('menu')
+    await copyMenu.waitFor()
+    await copyMenu.getByRole('menuitem', { name: '세션ID 복사' }).click()
+    assert.deepEqual(await page.evaluate('window.copied'), ['first-id'])
+    assert.deepEqual(await page.evaluate('window.picked'), [])
     await first.click({ button: 'right' })
     const menu = page.getByRole('menu')
     await menu.waitFor()
@@ -134,6 +148,7 @@ createRoot(document.getElementById('root')).render(
     await row.dispatchEvent('click')
     const mobileMenu = mobile.getByRole('menu')
     await mobileMenu.waitFor()
+    assert.equal(await mobileMenu.getByRole('menuitem', { name: '세션ID 복사' }).count(), 1)
     assert.equal(await mobileMenu.getByRole('menuitem', { name: '삭제' }).count(), 1)
     assert.deepEqual(await mobile.evaluate('window.picked'), [])
     assert.deepEqual(mobileErrors, [])

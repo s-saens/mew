@@ -1823,6 +1823,7 @@ export const uiMessages = {
   "브랜치 이름 (비우면 자동 생성)": ["Branch name (auto if blank)", "分支名（留空则自动生成）", "ブランチ名（空欄なら自動生成）"],
   "대화 기록 메뉴": ["Conversation history menu", "对话记录菜单", "会話履歴メニュー"],
   "이 대화 기록을 삭제할까요?": ["Delete this conversation history?", "要删除这条对话记录吗？", "この会話履歴を削除しますか？"],
+  "세션ID 복사": ["Copy session ID", "复制会话 ID", "セッション ID をコピー"],
   "Mew의 대화 목록과 저장된 기록에서 삭제됩니다.": ["It will be removed from Mew's history list and saved transcript.", "将从 Mew 的记录列表和已保存的转录中删除。", "Mew の履歴一覧と保存済み記録から削除されます。"],
   "대화 기록을 삭제하지 못했습니다.": ["Could not delete conversation history.", "无法删除对话记录。", "会話履歴を削除できませんでした。"],
 } as const
