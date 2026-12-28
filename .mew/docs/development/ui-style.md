@@ -90,8 +90,8 @@ A rounded container's radius equals its inner control's radius plus the space be
 | Layer | Surface |
 | --- | --- |
 | Panel body, tab bar, and wells inside a card | `surface-deep` |
-| Toolbars, cards, and fields | `surface` |
-| User message, tag, and selected control | `surface-raised` |
+| Toolbars, cards, and fields | `surface`; for fields in light themes, see [resting fills](#resting-fills-in-light-themes) |
+| User message, selected control, and tag in dark themes | `surface-raised` |
 | Hover on a raised surface | `surface-hover` |
 
 - Separate regions with a 1px `border-edge` line. Use `border-edge-strong` around form fields and secondary buttons, and `border-edge-bright` around anchored popups and on hovered cards.
@@ -99,16 +99,20 @@ A rounded container's radius equals its inner control's radius plus the space be
 - Docked and inline elements have no shadow. Use `shadow-xl` for anchored popups, `shadow-lg` for small floating buttons, `shadow-md` for brief notices and lifted drag items, and `shadow-sm` for the active floating tab.
 - Use tokens instead of literal colors. Popups follow the rules below.
 
-### Cards on a canvas or gradient
+### Resting fills in light themes
 
-Nodes in a graph and cards placed directly on a canvas or gradient background use a translucent fill, so they keep the background's hue:
+In light themes, an element at rest is as bright as its background or brighter. Fills that mix in the text color look like gray patches, especially on a tinted or gradient background.
 
-| Theme | Fill | Border |
+| Element | Light | Dark |
 | --- | --- | --- |
-| Light | `bg-surface-deep/75`, a bright tint of the theme background | `edge-strong` |
-| Dark | `bg-surface/75` | `edge-strong` |
+| Tag or attachment chip | `bg-surface-deep/75` with an `edge-strong` border | `bg-surface-raised`, no border |
+| Dropdown, form field | `bg-surface-deep/75` with an `edge-strong` border | `bg-surface` with an `edge-strong` border |
+| Graph node, card on a canvas or gradient | `bg-surface-deep/75` with an `edge-strong` border | `bg-surface/75` with an `edge-strong` border |
 
-Do not use the opaque `surface-solid` tokens for these cards in light themes; they look gray against a tinted background. Mark a selected node with an `accent` border, not a different fill.
+- These rules take precedence over the general surface table in light themes, including inside popups.
+- Keep the border: on a plain white background it is the only visible edge.
+- Use a darker fill only to show state or quantity: hover, a selected neutral control, the unfilled part of a progress bar, or the `bg-ink/5` search field.
+- Do not use the opaque `surface-solid` tokens for these elements. Mark a selected node with an `accent` border, not a different fill.
 
 ## Popups
 

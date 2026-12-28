@@ -21,6 +21,7 @@ The shared guidance covered density in broad ranges (8–12px padding and 4–8p
 - Give filled accent buttons a slight gradient, toward a lighter accent in light themes and a darker one in dark themes, as the user requested on 2026-12-28. This departs from the flat buttons on the agent screen.
 - Draw chart lines and connectors as smooth curves, as the user requested on 2026-12-28. Use monotone interpolation so that smoothing does not invent values.
 - After reviewing example screens on 2026-12-28, the user chose a 12% button gradient, a 55% dark popup scrim, an 8px hover radius for popup list rows, and brighter translucent cards on light canvases. Paper keeps an 8% gradient for text contrast.
+- Fill resting tags, dropdowns, fields, and nodes in light themes with a bright translucent tint. The user found fills darker than the background distracting; darker fills remain for state and quantity.
 - Keep color derivation, tooltips, scrollbars, copy, and shared overlay components with their current owners.
 - Apply the standard to new UI and to the parts being changed. Do not restyle existing screens in bulk.
 
