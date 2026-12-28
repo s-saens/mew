@@ -18,7 +18,7 @@ createRoot(document.getElementById('root')).render(<div className="flex"><button
     name: 'harness-fixture', resolveId(id) { if (id === 'virtual:harness.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:harness.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-settings-cards.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -97,9 +97,9 @@ createRoot(document.getElementById('root')).render(<div className="flex"><button
       assert.equal(await page.getByRole('dialog').count(), 1)
       assert.ok(await field('스코프').evaluate(el => el === el.ownerDocument.activeElement))
       const deployRow = page.getByRole('button', { name: 'deploy Codex', exact: true })
-      const deployCard = page.getByRole('listitem').filter({ has: deployRow })
-      assert.equal(await deployCard.innerText(), 'deploy\nCodex')
-      assert.ok((await deployCard.boundingBox())!.height <= 76, 'external connection cards stay compact')
+      const deployItem = page.getByRole('listitem').filter({ has: deployRow })
+      assert.equal(await deployItem.innerText(), 'deploy\nCodex')
+      assert.ok((await deployItem.boundingBox())!.height <= 56, 'external connection rows stay compact')
       assert.doesNotMatch(await page.getByLabel('확장 목록').innerText(), /프로젝트 배포 전 확인할 사항/)
       await page.getByRole('button', { name: '전역 접기', exact: true }).click()
       const expandGlobal = page.getByRole('button', { name: '전역 펼치기', exact: true })
@@ -224,7 +224,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const files = ['src/components/agent-settings-cards.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx']
+  const files = ['src/components/agent-settings-list.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])

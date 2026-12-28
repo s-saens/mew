@@ -9,22 +9,21 @@ import { documentationGuidanceKeys, type DocumentationGuidanceKey } from '../sha
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('compact guidance settings match the shared settings dialog, autosave all fields, preserve invalid drafts and trap focus on desktop and mobile', { timeout: 120_000 }, async () => {
-  const source = `import React, {useState} from '${root}/node_modules/react/index.js';
+test('compact guidance settings sit on one blurred backdrop, autosave all fields, preserve invalid drafts and trap focus on desktop and mobile', { timeout: 120_000 }, async () => {
+  const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentGuidanceButton} from '${root}/src/components/agent-guidance-settings.tsx';
-import {DialogFrame} from '${root}/packages/ui/src/dialog-frame.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {applyThemePalette,THEME_PRESETS} from '${root}/src/utils/theme-color.ts';
 window.fixtureTheme=dark=>applyThemePalette(THEME_PRESETS.find(theme=>theme.id===(dark?'dark':'light')).palette);
 window.fixtureTheme(false);
-function Fixture(){const [reference,setReference]=useState(false);return <I18nProvider><button onClick={()=>setReference(true)}>전체 설정 크기 기준</button>{reference&&<DialogFrame size="settings" labelledBy="reference-title" onClose={()=>setReference(false)} className="flex flex-col"><h2 id="reference-title">전체 설정 크기 기준</h2><button onClick={()=>setReference(false)}>기준 닫기</button></DialogFrame>}<AgentGuidanceButton workspacePath="/project" onOpenFile={p=>{window.opened=p}}/></I18nProvider>}
+function Fixture(){return <I18nProvider><AgentGuidanceButton workspacePath="/project" onOpenFile={p=>{window.opened=p}}/></I18nProvider>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({ input: 'virtual:guidance.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture', resolveId(id) { if (id === 'virtual:guidance.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:guidance.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-guidance-settings.tsx', 'src/components/agent-capacity-retry-fields.tsx', 'src/components/agent-guidance-card.tsx', 'src/components/agent-settings-cards.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-guidance-settings.tsx', 'src/components/agent-capacity-retry-fields.tsx', 'src/components/agent-settings-list.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]) + await fs.readFile(`${root}/src/components/agent-guidance-settings.css`, 'utf8')
   const browser = await connectTestBrowser()
@@ -94,11 +93,6 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: chunk.code } : { contentType: 'text/html', body: `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
       await page.goto('http://mew-guidance.test/')
-      await page.getByRole('button', { name: '전체 설정 크기 기준', exact: true }).click()
-      const referenceBounds = (await page.getByRole('dialog', { name: '전체 설정 크기 기준', exact: true }).boundingBox())!
-      assert.equal(referenceBounds.width, width >= 768 ? 740 : width)
-      assert.ok(Math.abs(referenceBounds.height - (width >= 768 ? 844 * 0.7 : 844)) < 1)
-      await page.getByRole('button', { name: '기준 닫기', exact: true }).click()
       const button = page.getByRole('button', { name: '에이전트 기본 지침', exact: true })
       await button.focus()
       await page.keyboard.press('Enter')
@@ -115,26 +109,26 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const valueOf = (name: string) => field(name).locator('[data-guidance-value]').textContent()
       await field('응답 언어').waitFor()
       const guidanceBounds = (await dialog.boundingBox())!
-      for (const dimension of ['x', 'y', 'width', 'height'] as const) assert.ok(Math.abs(guidanceBounds[dimension] - referenceBounds[dimension]) < 1, `guidance ${dimension} matches the shared full-settings frame at ${width}px`)
-      assert.equal((await dialog.locator('header').boundingBox())!.height, 36)
+      assert.ok(guidanceBounds.width === Math.min(576, width - 24) && guidanceBounds.height >= 780, JSON.stringify(guidanceBounds))
+      assert.deepEqual(await dialog.evaluate(el => { const view = el.ownerDocument.defaultView!, box = view.getComputedStyle(el); return [box.backgroundColor, box.borderTopWidth, view.getComputedStyle(el.parentElement!).backdropFilter] }), ['rgba(0, 0, 0, 0)', '0px', 'blur(6px)'], 'content sits on one blurred backdrop without its own box')
       const closeBounds = (await dialog.getByRole('button', { name: '닫기', exact: true }).boundingBox())!
-      assert.equal(closeBounds.width, width >= 768 ? 24 : 32)
-      assert.equal(closeBounds.height, width >= 768 ? 24 : 32)
+      assert.equal(closeBounds.width, width >= 768 ? 28 : 32)
+      assert.equal(closeBounds.height, width >= 768 ? 28 : 32)
       assert.equal(await dialog.getByRole('button', { name: '닫기', exact: true }).locator('svg').getAttribute('width'), '14')
-      const assertCards = async (names: string[], role: 'combobox' | 'spinbutton' = 'combobox') => {
+      const assertRows = async (names: string[], role: 'combobox' | 'spinbutton' = 'combobox') => {
         for (const name of names) {
           const control = page.getByRole(role, { name, exact: true })
-          const card = (await dialog.getByRole('listitem').filter({ has: control }).boundingBox())!
+          const row = (await dialog.getByRole('listitem').filter({ has: control }).boundingBox())!
           const label = (await dialog.locator('[data-guidance-label]').getByText(name, { exact: true }).boundingBox())!
-          assert.ok(label.x >= card.x && label.y >= card.y && label.y + label.height <= card.y + card.height, `${name} names its card at ${width}px`)
-          assert.ok(card.x >= 0 && card.x + card.width <= width, `${name} stays inside a ${width}px viewport`)
-          assert.ok(card.height >= 44 && card.height <= 80, `${name} uses a compact, touchable card`)
+          assert.ok(label.x >= row.x && label.y >= row.y && label.y + label.height <= row.y + row.height, `${name} names its row at ${width}px`)
+          assert.ok(row.x >= 0 && row.x + row.width <= width, `${name} stays inside a ${width}px viewport`)
+          assert.ok(row.height >= (width < 768 ? 44 : 36) && row.height <= 48, `${name} uses a compact, touchable row`)
         }
       }
-      await assertCards(['응답 언어', '답변 길이', '서브에이전트 위임', '디버거 활용', '테스트 작성', '코드 품질', '커밋 방식', '커밋 언어'])
-      await assertCards(['재시도 간격 (초)', '최대 재시도 횟수'], 'spinbutton')
+      await assertRows(['응답 언어', '답변 길이', '서브에이전트 위임', '디버거 활용', '테스트 작성', '코드 품질', '커밋 방식', '커밋 언어'])
+      await assertRows(['재시도 간격 (초)', '최대 재시도 횟수'], 'spinbutton')
       const languageBounds = (await field('응답 언어').boundingBox())!, detailBounds = (await field('답변 길이').boundingBox())!
-      assert.ok(Math.abs(languageBounds.y - detailBounds.y) < 1 && detailBounds.x > languageBounds.x, 'settings share rows in a card grid')
+      assert.ok(Math.abs(languageBounds.x - detailBounds.x) < 1 && Math.abs(languageBounds.width - detailBounds.width) < 1 && detailBounds.y > languageBounds.y, 'values line up in one column')
       assert.equal(await dialog.getByRole('button', { name: /설정 저장|지침 저장/ }).count(), 0)
       await field('응답 언어').scrollIntoViewIfNeeded()
       for (const dark of [false, true]) {
@@ -234,7 +228,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       }
       await page.evaluate('window.fixtureTheme(false)')
       const documentationFields = ['기준 문서 갱신', '결정 기록 (ADR)', '작업·검증 기록', '문서 작성 방식', '문서 구조', '문서 description', '문서 링크 관리', '문서 검사']
-      await assertCards(documentationFields)
+      await assertRows(documentationFields)
       await field('문서 구조').scrollIntoViewIfNeeded()
       for (const dark of [false, true]) {
         await page.evaluate(`window.fixtureTheme(${dark})`)
@@ -295,7 +289,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         assert.equal(await dialog.count(), 1, 'a narrow-screen dropdown closes before the settings dialog')
         assert.equal(await page.locator('summary', { hasText: '브랜치 세부 설정' }).count(), 0)
         for (const name of ['브랜치 전략', 'Git 자동 처리', '작업 폴더', '병합 방식']) assert.equal(await field(name).count(), 0)
-        await assertCards(['커밋 방식', '커밋 언어'])
+        await assertRows(['커밋 방식', '커밋 언어'])
         assert.equal(await field('커밋 방식').isDisabled(), false)
         await field('커밋 언어').scrollIntoViewIfNeeded()
         for (const dark of [false, true]) {
@@ -333,7 +327,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await page.evaluate(`window.fixtureTheme(${dark})`)
         const triggerBounds = (await field('응답 언어').boundingBox())!
         const bounds = (await page.getByRole('listbox', { name: '응답 언어' }).boundingBox())!
-        assert.ok(Math.abs(bounds.x - triggerBounds.x) <= 1, `language listbox aligns horizontally with its trigger at ${width}px (${dark ? 'dark' : 'light'})`)
+        if (width >= 768) assert.ok(Math.abs(bounds.x - triggerBounds.x) <= 1, `language listbox aligns horizontally with its trigger at ${width}px (${dark ? 'dark' : 'light'})`)
         assert.ok(Math.abs(bounds.y - (triggerBounds.y + triggerBounds.height + 4)) <= 1, `language listbox opens directly below its trigger at ${width}px (${dark ? 'dark' : 'light'})`)
         await page.screenshot({ path: `/tmp/mew-language-guidance-${width}-${dark ? 'dark' : 'light'}.png` })
       }
@@ -397,7 +391,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         const triggerBounds = (await field('디버거 활용').boundingBox())!
         const bounds = (await page.getByRole('listbox', { name: '디버거 활용' }).boundingBox())!
         assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 844)
-        assert.ok(bounds.x <= triggerBounds.x + 1 && bounds.x + bounds.width >= triggerBounds.x + triggerBounds.width - 1, "the list covers its card")
+        assert.ok(bounds.x <= triggerBounds.x + 1 && bounds.x + bounds.width >= triggerBounds.x + triggerBounds.width - 1, "the list covers its trigger")
         assert.ok(Math.abs(bounds.y - (triggerBounds.y + triggerBounds.height + 4)) <= 1 || Math.abs(bounds.y + bounds.height - (triggerBounds.y - 4)) <= 1)
         await page.screenshot({ path: `/tmp/mew-debugger-guidance-${width}-${dark ? 'dark' : 'light'}.png` })
       }
@@ -408,7 +402,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         const triggerBounds = (await field('서브에이전트 위임').boundingBox())!
         const bounds = (await page.getByRole('listbox', { name: '서브에이전트 위임' }).boundingBox())!
         assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 844)
-        assert.ok(bounds.x <= triggerBounds.x + 1 && bounds.x + bounds.width >= triggerBounds.x + triggerBounds.width - 1, "the list covers its card")
+        assert.ok(bounds.x <= triggerBounds.x + 1 && bounds.x + bounds.width >= triggerBounds.x + triggerBounds.width - 1, "the list covers its trigger")
         assert.ok(Math.abs(bounds.y - (triggerBounds.y + triggerBounds.height + 4)) <= 1 || Math.abs(bounds.y + bounds.height - (triggerBounds.y - 4)) <= 1)
         await page.screenshot({ path: `/tmp/mew-subagent-guidance-${width}-${dark ? 'dark' : 'light'}.png` })
       }

@@ -6,7 +6,7 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-11-07"
 status_hash: "492f31ebed338f0e6fed7a6f097c12a72a55ed8cdd0e4c9a40067fe05dbed748"
-files: ["src/components/docs-agent-context.tsx", "server/project-setup.ts", "server/project-setup-routes.ts", "server/agent-context.ts", "server/project-agent-settings.ts", "server/agent-guidance.ts", "server/prompts/agent-guidance.txt", "shared/agent-guidance.ts", "shared/agent-build-verification.ts", "src/components/agent-guidance-settings.tsx", "src/components/agent-build-verification-fields.tsx", "src/components/agent-guidance-scope-copy.ts", "src/components/agent-guidance-settings.css", "src/components/agent-guidance-card.tsx"]
+files: ["src/components/docs-agent-context.tsx", "server/project-setup.ts", "server/project-setup-routes.ts", "server/agent-context.ts", "server/project-agent-settings.ts", "server/agent-guidance.ts", "server/prompts/agent-guidance.txt", "shared/agent-guidance.ts", "shared/agent-build-verification.ts", "src/components/agent-guidance-settings.tsx", "src/components/agent-build-verification-fields.tsx", "src/components/agent-guidance-scope-copy.ts", "src/components/agent-guidance-settings.css", "src/components/agent-settings-list.tsx"]
 commits: []
 description: "Defines Mew-wide and project scopes in Default Instructions, focused document structure, code quality, configurable default-on build verification, additional instructions, priority, conflict preservation, and autosave in the compact settings UI. Also covers direct work on main, independent commit preferences, retirement of account branch strategies, wiki description defaults, Documents initialization, and preservation of saved instructions and existing work."
 상위파일:

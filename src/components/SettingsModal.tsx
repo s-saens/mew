@@ -49,8 +49,8 @@ const SECTION_LABEL: Record<Section, TranslationKey> = {
 
 const SECTION_ICON: Record<Section, typeof Palette> = { appearance: Palette, notifications: Bell, dock: LayoutLeft, mewcat: Emoji, shortcuts: KeyCommand, ignore: EyeClosed }
 const group = 'border-t border-edge pt-3 first:border-t-0 first:pt-0'
-const iconButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-8'
-const smallButton = 'rounded border border-edge-strong px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
+const iconButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-8'
+const smallButton = 'rounded border border-edge-strong px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
 /** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. */
 export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
@@ -99,9 +99,9 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
   ]
 
   return createPortal(
-    <div ref={setPortalContainer} role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ zIndex: 'var(--layer-settings)' }} className="mew-dialog-overlay fixed inset-0 flex flex-col items-center justify-center bg-black/50" data-size="settings" onClick={onClose}>
+    <div ref={setPortalContainer} role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ zIndex: 'var(--layer-settings)' }} className="mew-dialog-overlay fixed inset-0 flex flex-col items-center justify-center bg-(--agent-popup-scrim) backdrop-blur-[6px]" data-size="settings" onClick={onClose}>
       <div
-        className="flex h-[70vh] w-full max-w-[740px] overflow-hidden rounded-lg border border-edge bg-surface-deep max-md:h-full max-md:rounded-none"
+        className="flex h-full w-full max-w-[740px] overflow-hidden text-ink md:py-6"
         onClick={(e) => e.stopPropagation()}
       >
         <nav className={`${mobileSection ? 'hidden md:flex' : 'flex'} w-28 shrink-0 flex-col gap-1 border-r border-edge p-2 sm:w-40 max-md:w-full max-md:gap-1.5 max-md:border-r-0`}>
@@ -125,8 +125,8 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
                 setSection(id)
                 setMobileSection(id)
               }}
-              className={`flex min-h-8 items-center gap-2 rounded px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-12 max-md:text-sm max-md:rounded-md max-md:border max-md:border-edge max-md:bg-surface max-md:px-3 max-md:text-ink ${
-                section === id ? 'bg-surface-raised font-medium text-ink' : 'text-ink-secondary hover:bg-surface-raised hover:text-ink'
+              className={`flex min-h-8 items-center gap-2 rounded px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-12 max-md:text-sm max-md:rounded-md max-md:border max-md:border-edge max-md:bg-surface/75 max-md:px-3 max-md:text-ink ${
+                section === id ? 'bg-ink/10 font-medium text-ink' : 'text-ink-secondary hover:bg-ink/10 hover:text-ink'
               }`}
             >
               <Icon width={16} height={16} className="shrink-0" aria-hidden />

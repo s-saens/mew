@@ -52,7 +52,7 @@ If Mew cannot write the file, it sends the full guidance. The runtime may retain
 
 Use the **gear button to the right of Skills·MCP (Agent default instructions)** at the top of the agent panel to select **Mew global instructions** or **Current project**. Accounts with server file explorer permission (manager and owner by default) can edit **Mew global instructions**. These apply across all projects and sessions for the signed-in Mew account and do not apply to other accounts. Under **Current project**, an owner edits the current project's instructions. Both scopes take effect starting with the next actual ACP request.
 
-The settings window uses the same dimensions, surfaces, and navigation structure as the full Settings popup, and fills the screen on mobile. The title bar is compact at 36px, with a 14px close icon. Scope tabs sit below the title, and only the body scrolls. **Mew global instructions** shows one card per setting, grouped into **General**, **Git**, and **Documentation**. Each card shows its current value; select the card to change it. A colored icon marks a setting that adds its own instruction.
+The settings popup opens over a blurred view of the current screen, like an agent conversation. Scope tabs sit below the title, and only the body scrolls. **Mew global instructions** shows one row per setting, grouped into **General**, **Git**, and **Documentation**. Select the value at the end of a row to change it. A dimmed value adds no instruction of its own.
 
 - **Commit behavior**: Unspecified / Commit after each completed change / Commit only when requested. Applies in **Use existing commit settings** mode. In automatic mode, task commits are included in the handling scope, and the saved commit selection is restored when returning to manual mode.
 - **Commit language**: English (default) / Korean / Japanese / Simplified Chinese / Follow mew language setting / Follow agent response setting. Selecting it in the Git group saves it immediately and applies it to commit titles and bodies from regular agents and Git panel AI automatic commits. It is independent of the response language and commit timing. Repository prefixes and formats are preserved. Explicit user requests and project instructions take priority.
@@ -119,7 +119,7 @@ This setting is Mew's execution policy, not text passed to the agent. It applies
 
 ### Documentation guidance
 
-Under **Mew global instructions → Documentation**, select each card.
+Under **Mew global instructions → Documentation**, select a value for each row.
 
 | Item | Requirements when default instructions apply |
 | --- | --- |

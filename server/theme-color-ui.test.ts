@@ -327,9 +327,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       inactive: el.matches('[data-floating-panel]:not(:focus-within)'),
     })))
     assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (inactive ? 'none' : 'blur(6px)')), 'inactive floating panels release backdrop blur')
-    const settingsSurface = page.getByRole('dialog', { name: '설정', exact: true }).locator(':scope > .bg-surface-deep')
-    assert.ok(Math.abs((await backgroundAlpha('[role=dialog][aria-label=설정] > .bg-surface-deep'))[0] - .75) < .005, 'the actual settings panel has a translucent background')
-    assert.equal(await settingsSurface.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(6px)')
+    assert.deepEqual(await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
+      const view = el.ownerDocument.defaultView!
+      return [view.getComputedStyle(el).backdropFilter, view.getComputedStyle(el.firstElementChild!).backgroundColor]
+    }), ['blur(6px)', 'rgba(0, 0, 0, 0)'], 'settings content sits on one blurred backdrop without its own surface')
     assert.deepEqual(await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
       const canvas = el.ownerDocument.createElement('canvas')
       canvas.width = canvas.height = 1
@@ -337,25 +338,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       context.fillStyle = el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor
       context.fillRect(0, 0, 1, 1)
       return [...context.getImageData(0, 0, 1, 1).data]
-    }), [0, 0, 0, 128], 'the dialog scrim is preserved')
+    }), [0, 0, 0, 102], 'settings use the shared popup scrim')
     const checkOverlayAppearance = async (label: string) => {
       const { dark, gradient } = await page.locator('html').evaluate(el => ({ dark: el.classList.contains('dark'), gradient: el.classList.contains('theme-gradient') }))
       const translucent = !dark || gradient
       assert.ok((await backgroundAlpha(glassComponents)).every(alpha => Math.abs(alpha - (translucent ? .75 : 1)) < .005), `${label}: overlays keep the theme's background opacity`)
       assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (translucent && !inactive ? 'blur(6px)' : 'none')), `${label}: active overlays blur only the translucent background`)
-      assert.ok(Math.abs((await backgroundAlpha('[role=dialog][aria-label=설정] > .bg-surface-deep'))[0] - (translucent ? .75 : 1)) < .005, `${label}: the actual settings surface follows the shared opacity`)
-      const scrim = await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
+      const settings = await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
         const view = el.ownerDocument.defaultView!
-        const surface = el.querySelector(':scope > .bg-surface-deep')!
         const canvas = el.ownerDocument.createElement('canvas')
         canvas.width = canvas.height = 1
         const context = canvas.getContext('2d')!
         context.fillStyle = view.getComputedStyle(el).backgroundColor
         context.fillRect(0, 0, 1, 1)
-        return { background: [...context.getImageData(0, 0, 1, 1).data], shadow: view.getComputedStyle(surface).boxShadow, spread: Math.max(view.innerWidth, view.innerHeight) }
+        return { scrim: context.getImageData(0, 0, 1, 1).data[3], blur: view.getComputedStyle(el).backdropFilter, content: view.getComputedStyle(el.firstElementChild!).backgroundColor }
       })
-      assert.deepEqual(scrim.background, [0, 0, 0, dark ? 128 : 0], `${label}: only light themes clear the scrim beneath the panel`)
-      if (!dark) assert.ok(scrim.shadow.includes(`rgba(0, 0, 0, 0.5) 0px 0px 0px ${scrim.spread}px`), `${label}: the light modal keeps its scrim outside the rounded panel`)
+      assert.deepEqual(settings, { scrim: dark ? 102 : 204, blur: 'blur(6px)', content: 'rgba(0, 0, 0, 0)' }, `${label}: settings content sits on the shared popup scrim`)
     }
     await language.click()
     const glassList = page.getByRole('listbox', { name: '언어', exact: true })

@@ -6,12 +6,12 @@ import { canAutoFocusInput, SelectField, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
-import { SettingsCard, SettingsCardGrid, SettingsChip, SettingsSwitch, SettingsTabs } from './agent-settings-cards'
+import { popupBackdrop, popupBox, pressedBackdrop, roundButton, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
 import { skillLibraryCopy } from './skill-library-copy'
 import type { SkillLibraryDetail, SkillLibraryInventory, SkillLibraryItem, SkillLibraryMutation, SkillScope } from '../../shared/skill-library'
 
-const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
+const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 const initialContent = '---\nname: my-skill\ndescription: Describe when to use this skill.\n---\n\n# Instructions\n'
 type View = 'installed' | 'external' | 'defaults'
 
@@ -114,12 +114,12 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
     return <SettingsSwitch checked={enabled} label={`${item.name} ${copy.enabled}`} disabled={busy || loading || !!confirmation} onChange={() => toggle(item, !enabled, applyScope)} />
   }
 
-  const description = (text: string) => <span className="line-clamp-2 leading-4 break-words text-ink-secondary">{text}</span>
+  const description = (text: string) => <span className="line-clamp-2 break-words text-ink-secondary">{text}</span>
   const open = (id: string) => guarded(() => { reset(); setSelectedId(id) })
   const emptyMessage = (text: string) => <p className="m-auto py-8 text-center text-xs text-ink-secondary">{text}</p>
 
-  return createPortal(<div data-cmd-overlay data-size="settings" className="mew-dialog-overlay fixed inset-0 z-[1100] flex items-center justify-center bg-black/50" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} className="flex h-[80vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface-deep text-ink shadow-2xl max-md:h-full max-md:rounded-none" onKeyDown={event => {
+  return createPortal(<div data-cmd-overlay data-popup-backdrop className={popupBackdrop} onMouseDown={event => { if (pressedBackdrop(event.target)) close() }}>
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} data-popup-backdrop className={`flex h-full w-full flex-col gap-2 text-ink ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
       if (event.key !== 'Tab') return
       const focusRoot = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
       const nodes = Array.from(focusRoot?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
@@ -127,44 +127,42 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}>
-      <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-3 border-b border-edge px-3 py-1">
-        <h2 className="min-w-0 truncate text-sm font-semibold max-[359px]:sr-only">{uiText('에이전트 확장')}</h2>
+      <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-2">
+        <h2 className="sr-only">{uiText('에이전트 확장')}</h2>
         <SettingsTabs label={uiText('확장 종류')} className="shrink-0" value="skills" onChange={value => { if (value === 'mcp') guarded(onSwitchMcp) }} options={[{ value: 'skills', label: 'Skills', icon: BookStack }, { value: 'mcp', label: 'MCP', icon: PlugTypeA }]} />
-        <button type="button" className={`${button} ml-auto`} aria-label={uiText('닫기')} data-tip={uiText('닫기')} disabled={busy} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
+        <button type="button" className={`${roundButton} ml-auto`} aria-label={uiText('닫기')} data-tip={uiText('닫기')} disabled={busy} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
       </header>
-      {confirmation && <div role="alertdialog" aria-label={uiText('변경 확인')} aria-describedby={confirmationId} className="flex flex-wrap items-center gap-2 border-b border-edge bg-surface-raised px-3 py-2">
+      {confirmation && <div role="alertdialog" aria-label={uiText('변경 확인')} aria-describedby={confirmationId} className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-edge-bright bg-surface-raised/95 px-3 py-2">
         <p id={confirmationId} className="min-w-0 flex-1 text-sm">{confirmation.text}</p><button type="button" className={button} onClick={() => setConfirmation(null)}>{uiText('취소')}</button><button ref={confirmRef} type="button" className={`${button} text-danger-strong`} onClick={() => { const action = confirmation.action; setConfirmation(null); action() }}>{confirmation.label}</button>
       </div>}
-      {error && <div role="alert" className="shrink-0 border-b border-edge px-3 py-2 text-xs text-danger-strong">{error}<button type="button" className={`${button} ml-2`} disabled={busy} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}>{uiText('다시 불러오기')}</button></div>}
-      {notice && <p role="status" className="shrink-0 border-b border-edge px-3 py-2 text-xs text-ink-secondary">{notice}</p>}
-      <div className="flex min-h-0 flex-1" inert={confirmation ? true : undefined}>
-        <aside className={`min-h-0 min-w-0 flex-col ${showingDetail ? 'hidden border-r border-edge md:flex md:w-80 md:shrink-0' : 'flex flex-1'}`}>
-          <div className="flex gap-1 p-2 pb-1.5"><input ref={searchRef} className={`${input} w-full`} value={search} aria-label={copy.search} placeholder={copy.search} onChange={event => setSearch(event.target.value)} /><button type="button" className={button} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" className={button} aria-label={copy.add} data-tip={copy.add} disabled={busy || loading} onClick={() => guarded(create)}><Plus width={16} height={16} aria-hidden /></button></div>
-          <div className="shrink-0 border-b border-edge px-2 pb-2"><SettingsTabs label={copy.title} value={view} disabled={busy} onChange={value => guarded(() => { reset(); setView(value) })}
+      {error && <div role="alert" className="shrink-0 rounded border border-danger/40 bg-surface/90 px-3 py-1.5 text-xs text-danger-ink">{error}<button type="button" className={`${button} ml-2`} disabled={busy} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}>{uiText('다시 불러오기')}</button></div>}
+      {notice && <p role="status" className="shrink-0 px-1 text-xs text-ink-secondary">{notice}</p>}
+      <div data-popup-backdrop className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
+        <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
+          <div className="flex items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" className={roundButton} aria-label={copy.add} data-tip={copy.add} disabled={busy || loading} onClick={() => guarded(create)}><Plus width={16} height={16} aria-hidden /></button></div>
+          <div className="shrink-0"><SettingsTabs label={copy.title} value={view} disabled={busy} onChange={value => guarded(() => { reset(); setView(value) })}
             options={[{ value: 'installed', label: copy.installed, count: inventory?.items.length }, { value: 'external', label: copy.external, count: inventory?.candidates.length }, { value: 'defaults', label: copy.defaults, count: inventory?.defaults.length }]} /></div>
-          <div aria-label={copy[view]} aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-2">
+          <div aria-label={copy[view]} aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
             {loading && !inventory ? <p role="status" className="m-auto text-xs text-ink-secondary">{uiText('불러오는 중…')}</p> : view === 'installed' ? <>
               {!items.length && emptyMessage(search ? uiText('검색 결과가 없습니다.') : copy.empty)}
-              <SettingsCardGrid rows="auto-rows-[7.25rem]">{items.map(item => <SettingsCard key={item.id} icon={BookStack} iconClassName={item.enabled ? 'text-accent' : 'text-ink-muted'} title={item.name} selected={selectedId === item.id} dimmed={!item.enabled} onOpen={() => open(item.id)}
-                footer={<><SettingsChip>{scopeLabel(item.enabledScope)}</SettingsChip>{switchControl(item)}</>}>{description(item.description)}</SettingsCard>)}</SettingsCardGrid>
+              {items.length > 0 && <SettingsList>{items.map(item => <SettingsRow key={item.id} icon={BookStack} title={item.name} selected={selectedId === item.id} dimmed={!item.enabled} onOpen={() => open(item.id)}
+                end={<>{scopeLabel(item.enabledScope)}{switchControl(item)}</>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </> : view === 'external' ? <>
               <p className="px-1 text-[11px] leading-4 text-ink-secondary">{copy.externalHint}</p>
               {!candidates.length && emptyMessage(search ? uiText('검색 결과가 없습니다.') : copy.externalEmpty)}
-              <SettingsCardGrid rows="auto-rows-[7.25rem]">{candidates.map(item => <SettingsCard key={item.id} icon={Download} iconClassName="text-ink-secondary" title={item.name} label={`${item.name} ${item.label}`} selected={selectedId === item.id} onOpen={() => open(item.id)}
-                footer={<SettingsChip>{item.label}</SettingsChip>}>{description(item.description)}</SettingsCard>)}</SettingsCardGrid>
+              {candidates.length > 0 && <SettingsList>{candidates.map(item => <SettingsRow key={item.id} icon={Download} title={item.name} label={`${item.name} ${item.label}`} selected={selectedId === item.id} onOpen={() => open(item.id)}
+                end={item.label}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </> : <>
               {!defaults.length && search && emptyMessage(uiText('검색 결과가 없습니다.'))}
               {defaults.length > 0 && defaults.every(item => item.installed) && <p className="px-1 text-[11px] leading-4 text-ink-secondary">{copy.builtinEmpty}</p>}
-              <SettingsCardGrid rows="auto-rows-[7.25rem]">{defaults.map(item => <li key={item.name} className="flex min-w-0 flex-col justify-between gap-1.5 rounded-lg border border-edge bg-surface p-2 text-xs">
-                <div className="flex min-w-0 flex-col gap-1"><span className="flex h-5 items-center gap-1.5"><BookStack width={16} height={16} aria-hidden className={`shrink-0 ${item.installed ? 'text-accent' : 'text-ink-muted'}`} /><span title={item.name} className="min-w-0 truncate font-medium text-ink">{item.name}</span></span>{description(item.description)}</div>
-                <div className="flex min-h-6 items-center">{item.installed ? <SettingsChip>{copy.installedLabel}</SettingsChip> : <button type="button" className={`${button} -mb-1 -ml-1 min-h-7`} aria-label={`${item.name} ${copy.restore}`} disabled={busy} onClick={() => void mutate({ action: 'restore', name: item.name })}><RefreshDouble width={14} height={14} aria-hidden />{copy.restore}</button>}</div>
-              </li>)}</SettingsCardGrid>
+              {defaults.length > 0 && <SettingsList>{defaults.map(item => <SettingsRow key={item.name} icon={BookStack} title={item.name} dimmed={!item.installed}
+                end={item.installed ? copy.installedLabel : <button type="button" className={`${button} pointer-events-auto`} aria-label={`${item.name} ${copy.restore}`} disabled={busy} onClick={() => void mutate({ action: 'restore', name: item.name })}><RefreshDouble width={14} height={14} aria-hidden />{copy.restore}</button>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </>}
           </div>
-          {!!inventory?.warnings.length && <details className="max-h-36 shrink-0 overflow-auto border-t border-edge px-3 py-2 text-xs text-ink-secondary"><summary className="cursor-pointer">{uiText('확인이 필요한 위치')}{inventory.warnings.length}{uiText('개')}</summary>{inventory.warnings.map(warning => <p key={warning} className="mt-2 select-text break-all">{warning}</p>)}</details>}
-          <footer className="shrink-0 border-t border-edge px-3 py-1.5 text-[11px] leading-4 text-ink-secondary"><p>{copy.sessionHint}</p><p>{copy.nativeHint}</p></footer>
+          {!!inventory?.warnings.length && <details className="max-h-36 shrink-0 overflow-auto px-1 text-xs text-ink-secondary"><summary className="cursor-pointer">{uiText('확인이 필요한 위치')}{inventory.warnings.length}{uiText('개')}</summary>{inventory.warnings.map(warning => <p key={warning} className="mt-2 select-text break-all">{warning}</p>)}</details>}
+          <footer className="shrink-0 px-1 text-[11px] leading-4 text-ink-secondary"><p>{copy.sessionHint}</p><p>{copy.nativeHint}</p></footer>
         </aside>
-        {showingDetail && <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {showingDetail && <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${popupBox}`}>
             <div className="shrink-0 space-y-2 border-b border-edge p-3">
               <div className="flex items-center gap-1"><button type="button" className={`${button} -ml-1`} aria-label={uiText('목록으로')} data-tip={uiText('목록으로')} onClick={() => guarded(reset)}><ArrowLeft width={16} height={16} aria-hidden /></button><h3 ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-sm font-semibold outline-none">{creating ? copy.newSkill : selected?.name ?? candidate?.name}</h3>
                 {selected && !editing && <><button type="button" className={button} aria-label={copy.editing} data-tip={copy.editing} disabled={busy || !detail || !selected.editable} onClick={() => setEditing(true)}><EditPencil width={16} height={16} aria-hidden /></button><button type="button" className={`${button} text-danger-strong`} aria-label={uiText('삭제')} data-tip={uiText('삭제')} disabled={busy || !detail} onClick={() => setConfirmation({ text: selected.source === 'builtin' ? copy.removeBuiltin : copy.removeManaged, label: uiText('삭제'), action: () => { void mutate({ action: 'delete', id: selected.id, revision: detail?.revision }) } })}><Trash width={16} height={16} aria-hidden /></button></>}
@@ -176,7 +174,7 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
               {creating && <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.name}</span><input aria-label={copy.name} className={`${input} w-full`} value={name} disabled={busy} onChange={event => { const next = event.target.value; setContent(value => value.replace(`\nname: ${name || 'my-skill'}\n`, `\nname: ${next || 'my-skill'}\n`)); setName(next) }} placeholder="my-skill" /></label>}
             </div>
             {!creating && !detail ? <p role="status" className="p-3 text-xs text-ink-secondary">{error ? uiText('내용을 불러오지 못했습니다.') : uiText('내용을 불러오는 중…')}</p> : <>
-              {editing || creating ? <textarea ref={editorRef} aria-label={copy.content} spellCheck={false} disabled={busy} value={content} onChange={event => setContent(event.target.value)} className="min-h-32 min-w-0 flex-1 resize-none bg-surface-deep p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" /> : <pre tabIndex={0} aria-label={copy.content} className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface-deep p-3 font-mono text-xs leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-accent">{detail?.content}</pre>}
+              {editing || creating ? <textarea ref={editorRef} aria-label={copy.content} spellCheck={false} disabled={busy} value={content} onChange={event => setContent(event.target.value)} className="min-h-32 min-w-0 flex-1 resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" /> : <pre tabIndex={0} aria-label={copy.content} className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-transparent p-3 font-mono text-xs leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-accent">{detail?.content}</pre>}
               {!creating && !editing && <details className="max-h-48 shrink-0 overflow-auto border-t border-edge px-3 py-2 text-xs text-ink-secondary"><summary className="cursor-pointer focus-visible:outline-2 focus-visible:outline-accent">{copy.sources}</summary><div className="space-y-2 py-2"><p className="font-medium text-ink">{candidate ? copy.externalSource : copy.currentSource} · {selected?.source === 'builtin' ? copy.defaultSource : candidate?.label ?? copy.managedSource}</p><p className="select-text break-all">{selected?.path ?? candidate?.path}</p>{!!otherOrigins.length && <><p className="pt-1 font-medium text-ink">{copy.duplicateSources}</p>{otherOrigins.map(origin => <p key={origin.id} className="select-text break-all">{origin.label} · {origin.path}</p>)}</>}{!!detail?.files.length && <><p className="pt-1 font-medium text-ink">{copy.included}</p>{detail.files.map(file => <p key={file} className="select-text break-all">{file}</p>)}</>}</div></details>}
               {(creating || editing) && <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-edge p-2"><button type="button" className={button} disabled={busy} onClick={() => guarded(() => { if (creating) reset(); else { setEditing(false); setContent(detail?.content ?? '') } })}>{uiText('취소')}</button><button type="button" className={`${button} bg-accent text-ink-on-accent hover:bg-accent-strong`} disabled={busy || creating && !name.trim() || editing && !dirty} onClick={() => void mutate(creating ? { action: 'create', name: name.trim(), scope, content } : { action: 'save', id: selectedId!, revision: detail?.revision, content }, !creating)}>{busy ? uiText('저장 중…') : uiText('저장')}</button></footer>}
             </>}

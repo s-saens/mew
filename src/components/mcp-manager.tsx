@@ -1,20 +1,19 @@
 import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, BookStack, Cloud, EditPencil, Folder, Globe, NavArrowRight, Plus, PlugTypeA, RefreshDouble, Settings, Trash, WarningTriangle, Xmark } from 'iconoir-react'
+import { ArrowLeft, BookStack, Cloud, EditPencil, Folder, Globe, NavArrowRight, Plus, PlugTypeA, RefreshDouble, Settings, Trash, Xmark } from 'iconoir-react'
 import { canAutoFocusInput, SelectField, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
-import { SettingsCard, SettingsCardGrid, SettingsChip, SettingsGroup, SettingsSwitch, SettingsTabs } from './agent-settings-cards'
+import { popupBackdrop, popupBox, pressedBackdrop, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
 import { SharedMcpConnection } from './shared-mcp-connection'
 import { mcpManagerCopy } from './mcp-manager-copy'
 import { buildMcpConnectionConfig, McpCloudflareFields, McpConnectionFields, McpGroupFields, type McpConnectionMode } from './mcp-manager-fields'
 import type { McpManagedGroup, McpManagedServer, McpManagementInventory, McpManagementMutation, McpUsageScope, McpUsageState } from '../../shared/mcp-management'
 import type { SharedMcpConnectionStatus } from '../../shared/shared-mcp'
 
-const button = 'inline-flex shrink-0 min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
+const button = 'inline-flex shrink-0 min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
 const primary = `${button} bg-accent text-ink-on-accent hover:bg-accent-strong`
 type Selection = { kind: 'server'; id: string } | { kind: 'group'; id: string } | null
 type Draft = 'connection' | 'group' | 'rename' | 'cloudflare' | null
@@ -192,32 +191,30 @@ export function McpManager({
     const enabled = enabledIn(state, scope)
     return <SettingsSwitch checked={enabled} label={`${label} ${target === 'group' ? copy.groupUse : copy.use}`} disabled={busy || loading || !canChangeUsage} onChange={() => usage(target, id, !enabled)} />
   }
-  function serverCard(item: McpManagedServer, gate = true) {
+  function serverRow(item: McpManagedServer, gate = true) {
     const status = statuses[item.name] ?? item.connection
     const enabledHere = gate && enabledIn(item.usage, scope)
     const needsConnect = !!status && status.status !== 'connected' && status.status !== 'connecting'
     const quickActionLabel = status?.status === 'needs_auth' ? copy.loginNow : status?.status === 'error' ? copy.reconnectNow : copy.connectNow
-    const iconColor = !enabledHere ? 'text-ink-muted' : status?.status === 'connected' ? 'text-success' : status?.status === 'error' ? 'text-danger' : status?.status === 'needs_auth' ? 'text-orange-500' : 'text-ink-secondary'
-    return <SettingsCard key={item.name} icon={PlugTypeA} iconClassName={iconColor} title={item.name} selected={selection?.kind === 'server' && selection.id === item.name} dimmed={!enabledHere} onOpen={() => openServer(item)}
-      footer={<>
-        <SettingsChip>{item.endpoint.replace(/^https?:\/\//, '')}</SettingsChip>
-        <span className="flex shrink-0 items-center">
-          {canManage && needsConnect && <button type="button" className={`${button} pointer-events-auto px-1.5`} aria-label={`${item.name} ${quickActionLabel}`} data-tip={quickActionLabel} disabled={busy} onClick={() => openServer(item, true)}>{status?.status === 'error' ? <RefreshDouble width={14} height={14} aria-hidden /> : <PlugTypeA width={14} height={14} aria-hidden />}</button>}
-          {switchControl('server', item.name, item.usage)}
-        </span>
+    const dot = !gate ? 'bg-ink-muted' : status?.status === 'connected' ? 'bg-success' : status?.status === 'error' ? 'bg-danger' : status?.status === 'needs_auth' ? 'bg-orange-500' : 'bg-ink-muted'
+    return <SettingsRow key={item.name} icon={PlugTypeA} title={item.name} selected={selection?.kind === 'server' && selection.id === item.name} dimmed={!enabledHere} onOpen={() => openServer(item)}
+      end={<>
+        {canManage && needsConnect && <button type="button" className={`${button} pointer-events-auto px-1.5`} aria-label={`${item.name} ${quickActionLabel}`} data-tip={quickActionLabel} disabled={busy} onClick={() => openServer(item, true)}>{status?.status === 'error' ? <RefreshDouble width={14} height={14} aria-hidden /> : <PlugTypeA width={14} height={14} aria-hidden />}</button>}
+        {switchControl('server', item.name, item.usage)}
       </>}>
-      <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4">
-        <span className={status?.status === 'error' ? 'text-danger-ink' : status?.status === 'connected' ? 'text-success-ink' : 'text-ink-secondary'}>{!gate ? copy.groupOff : readiness(item)}</span>
-        {gate && status?.status === 'connected' && typeof status.toolCount === 'number' && <span className="truncate text-ink-secondary tabular-nums">· {copy.toolsUnit} {status.toolCount}</span>}
-        {enabledHere && needsConnect && <WarningTriangle width={12} height={12} aria-hidden className="shrink-0 text-ink-secondary" />}
+      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-secondary">
+        <span className={`size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden />
+        <span className={`shrink-0 ${!gate ? '' : status?.status === 'error' ? 'text-danger-ink' : status?.status === 'connected' ? 'text-success-ink' : ''}`}>{!gate ? copy.groupOff : readiness(item)}</span>
+        {gate && status?.status === 'connected' && typeof status.toolCount === 'number' && <span className="shrink-0 tabular-nums">{copy.toolsUnit} {status.toolCount}</span>}
+        <span className="truncate text-ink-muted">{item.endpoint.replace(/^https?:\/\//, '')}</span>
       </span>
-    </SettingsCard>
+    </SettingsRow>
   }
   const title = draft === 'connection' ? copy.add : draft === 'group' ? copy.createGroup : draft === 'rename' ? copy.rename : draft === 'cloudflare' ? copy.cloudflareTitle : server?.name ?? group?.name ?? ''
   const currentUsage = server?.usage ?? group?.usage
 
-  return createPortal(<div data-cmd-overlay data-size="settings" className="mew-dialog-overlay fixed inset-0 z-[1100] flex items-center justify-center bg-black/50" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} className="flex h-[80vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface-deep text-ink shadow-2xl max-md:h-full max-md:rounded-none" onKeyDown={event => {
+  return createPortal(<div data-cmd-overlay data-popup-backdrop className={popupBackdrop} onMouseDown={event => { if (pressedBackdrop(event.target)) close() }}>
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} data-popup-backdrop className={`flex h-full w-full flex-col gap-2 text-ink ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
       if (event.key !== 'Tab') return
       const root = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
       const nodes = Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
@@ -225,15 +222,15 @@ export function McpManager({
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}>
-      <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-3 border-b border-edge px-3 py-1">
-        <h2 className="min-w-0 truncate text-sm font-semibold max-[359px]:sr-only">{uiText('에이전트 확장')}</h2>
+      <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-2">
+        <h2 className="sr-only">{uiText('에이전트 확장')}</h2>
         <SettingsTabs label={uiText('확장 종류')} className="shrink-0" value="mcp" onChange={value => { if (value === 'skills') guarded(onSwitchSkills) }} options={[{ value: 'skills', label: 'Skills', icon: BookStack }, { value: 'mcp', label: 'MCP', icon: PlugTypeA }]} />
-        <button type="button" className={`${button} ml-auto`} aria-label={copy.close} data-tip={copy.close} disabled={busy} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
+        <button type="button" className={`${roundButton} ml-auto`} aria-label={copy.close} data-tip={copy.close} disabled={busy} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
       </header>
-      {confirmation && <div role="alertdialog" aria-label={uiText('변경 확인')} aria-describedby={confirmationId} className="flex flex-wrap items-center gap-2 border-b border-edge bg-surface-raised px-3 py-2"><p id={confirmationId} className="min-w-0 flex-1 text-sm">{confirmation.text}</p><button type="button" className={button} onClick={() => setConfirmation(null)}>{copy.confirmCancel}</button><button ref={confirmRef} type="button" className={`${button} text-danger-ink`} onClick={() => { const action = confirmation.action; setConfirmation(null); action() }}>{confirmation.label}</button></div>}
-      {error && <div role="alert" className="shrink-0 border-b border-edge px-3 py-2 text-xs text-danger-ink">{error}<button type="button" className={`${button} ml-1`} disabled={busy} onClick={() => guarded(() => setReload(value => value + 1))}>{uiText('다시 불러오기')}</button></div>}
-      {notice && <p role="status" className="shrink-0 border-b border-edge px-3 py-2 text-xs text-ink-secondary">{notice}</p>}
-      {sessionSyncVisible && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-edge bg-surface-raised px-3 py-1.5 text-xs">
+      {confirmation && <div role="alertdialog" aria-label={uiText('변경 확인')} aria-describedby={confirmationId} className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-edge-bright bg-surface-raised/95 px-3 py-2"><p id={confirmationId} className="min-w-0 flex-1 text-sm">{confirmation.text}</p><button type="button" className={button} onClick={() => setConfirmation(null)}>{copy.confirmCancel}</button><button ref={confirmRef} type="button" className={`${button} text-danger-ink`} onClick={() => { const action = confirmation.action; setConfirmation(null); action() }}>{confirmation.label}</button></div>}
+      {error && <div role="alert" className="shrink-0 rounded border border-danger/40 bg-surface/90 px-3 py-1.5 text-xs text-danger-ink">{error}<button type="button" className={`${button} ml-1`} disabled={busy} onClick={() => guarded(() => setReload(value => value + 1))}>{uiText('다시 불러오기')}</button></div>}
+      {notice && <p role="status" className="shrink-0 px-1 text-xs text-ink-secondary">{notice}</p>}
+      {sessionSyncVisible && <div className={`flex shrink-0 flex-wrap items-center gap-2 px-3 py-1.5 text-xs ${popupBox}`}>
         <span className="min-w-0 flex-1 truncate text-ink-secondary">
           {sessionMcpServers.length ? `${copy.sessionLoaded}: ${sessionMcpServers.join(', ')}` : copy.sessionNone}
           {hasSessionDiff ? ` · ${copy.sessionPending}` : ''}
@@ -242,11 +239,11 @@ export function McpManager({
           <RefreshDouble width={14} height={14} aria-hidden />{canReloadSession ? copy.applyReload : copy.applyNew}
         </button>}
       </div>}
-      <div className="flex min-h-0 flex-1" inert={confirmation ? true : undefined}>
-        <aside className={`min-h-0 min-w-0 flex-col ${showingDetail ? 'hidden border-r border-edge md:flex md:w-80 md:shrink-0' : 'flex flex-1'}`}>
-          <div className="flex gap-1 p-2 pb-1.5"><input ref={searchRef} className={`${input} w-full`} value={search} aria-label={copy.search} placeholder={copy.search} onChange={event => setSearch(event.target.value)} /><button type="button" className={button} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => setReload(value => value + 1))}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" className={button} aria-label={copy.add} data-tip={copy.add} disabled={busy || loading || !canManage} onClick={() => startDraft('connection')}><Plus width={16} height={16} aria-hidden /></button></div>
-          <div className="flex items-center gap-1 border-b border-edge px-2 pb-2"><SettingsTabs label={copy.scope} value={scope} disabled={busy || loading} className="flex-1" onChange={value => guarded(() => setScope(value))} options={[{ value: 'common', label: copy.common, icon: Globe }, { value: 'project', label: copy.project, icon: Folder }]} /><button type="button" className={button} aria-label={copy.createGroup} data-tip={copy.createGroup} disabled={!canManage || loading || busy} onClick={() => startDraft('group')}><Folder width={16} height={16} aria-hidden /><Plus width={12} height={12} aria-hidden /></button></div>
-          <div aria-label="MCP" aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2">
+      <div data-popup-backdrop className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
+        <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
+          <div className="flex items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => setReload(value => value + 1))}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" className={roundButton} aria-label={copy.add} data-tip={copy.add} disabled={busy || loading || !canManage} onClick={() => startDraft('connection')}><Plus width={16} height={16} aria-hidden /></button></div>
+          <div className="flex shrink-0 items-center gap-1"><SettingsTabs label={copy.scope} value={scope} disabled={busy || loading} className="flex-1" onChange={value => guarded(() => setScope(value))} options={[{ value: 'common', label: copy.common, icon: Globe }, { value: 'project', label: copy.project, icon: Folder }]} /><button type="button" className={button} aria-label={copy.createGroup} data-tip={copy.createGroup} disabled={!canManage || loading || busy} onClick={() => startDraft('group')}><Folder width={16} height={16} aria-hidden /><Plus width={12} height={12} aria-hidden /></button></div>
+          <div aria-label="MCP" aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
             {loading && !inventory ? <p role="status" className="m-auto text-xs text-ink-secondary">{uiText('불러오는 중…')}</p> : <>
               {!grouped.length && !ungrouped.length && <p className="m-auto py-8 text-center text-xs text-ink-secondary">{search ? copy.noResults : copy.empty}</p>}
               {grouped.map((item, index) => {
@@ -260,21 +257,21 @@ export function McpManager({
                   meta={`${enabledCount}/${allMembers.length} ${copy.used}${enabledCount > 0 ? ` · ${readyCount} ${copy.readyCount}` : ''}`}
                   toggle={{ expanded: isExpanded, label: `${item.name} ${isExpanded ? uiText('접기') : uiText('펼치기')}`, controls: `${listId}-${index}`, onToggle: () => setCollapsed(previous => { const next = new Set(previous); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next }) }}
                   actions={<><button type="button" className={`${button} px-1.5`} aria-label={`${item.name} ${copy.manage}`} data-tip={copy.manage} disabled={busy} onClick={() => openGroup(item)}><Settings width={14} height={14} aria-hidden /></button>{switchControl('group', item.id, item.usage, item.name)}</>}>
-                  {members.length ? <SettingsCardGrid>{members.map(member => serverCard(member, gate))}</SettingsCardGrid> : <p className="px-1 pb-1 text-xs text-ink-secondary">{copy.emptyGroup}</p>}
+                  {members.length ? <SettingsList>{members.map(member => serverRow(member, gate))}</SettingsList> : <p className="px-1 pb-1 text-xs text-ink-secondary">{copy.emptyGroup}</p>}
                 </SettingsGroup>
               })}
               {!!ungrouped.length && (grouped.length
-                ? <SettingsGroup label={copy.ungrouped} icon={PlugTypeA} meta={ungrouped.length}><SettingsCardGrid>{ungrouped.map(item => serverCard(item))}</SettingsCardGrid></SettingsGroup>
-                : <SettingsCardGrid>{ungrouped.map(item => serverCard(item))}</SettingsCardGrid>)}
+                ? <SettingsGroup label={copy.ungrouped} icon={PlugTypeA} meta={ungrouped.length}><SettingsList>{ungrouped.map(item => serverRow(item))}</SettingsList></SettingsGroup>
+                : <SettingsList>{ungrouped.map(item => serverRow(item))}</SettingsList>)}
             </>}
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center gap-x-1 border-t border-edge px-2 py-1">
+          <footer className="flex shrink-0 flex-wrap items-center gap-x-1">
             <button type="button" className={button} disabled={busy || loading || !canManage} onClick={() => startDraft('cloudflare')}><Cloud width={14} height={14} aria-hidden />{copy.addCloudflare}</button>
             <button type="button" className={button} disabled={busy} onClick={() => guarded(onOpenSources)}>{copy.external}<NavArrowRight width={12} height={12} aria-hidden /></button>
-            <p className="min-w-0 basis-60 grow px-1 pb-1 text-[11px] leading-4 text-ink-secondary">{copy.sessionHint}</p>
+            <p className="min-w-0 basis-60 grow px-1 text-[11px] leading-4 text-ink-secondary">{copy.sessionHint}</p>
           </footer>
         </aside>
-        {showingDetail && <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {showingDetail && <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${popupBox}`}>
             <div className="shrink-0 space-y-2 border-b border-edge p-3">
               <div className="flex items-center gap-1"><button type="button" className={`${button} -ml-1`} aria-label={uiText('목록으로')} data-tip={uiText('목록으로')} disabled={busy} onClick={() => guarded(reset)}><ArrowLeft width={16} height={16} aria-hidden /></button><h3 ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-sm font-semibold outline-none">{title}</h3>
                 {group && !group.suggested && !draft && canManage && <><button type="button" className={button} aria-label={copy.rename} data-tip={copy.rename} disabled={busy} onClick={() => { setName(group.name); setDraft('rename') }}><EditPencil width={16} height={16} aria-hidden /></button><button type="button" className={`${button} text-danger-ink`} aria-label={copy.removeGroup} data-tip={copy.removeGroup} disabled={busy} onClick={() => setConfirmation({ text: copy.removeGroupConfirm, label: copy.remove, action: () => mutate({ action: 'remove-group', id: group.id }, reset) })}><Trash width={16} height={16} aria-hidden /></button></>}
@@ -302,7 +299,7 @@ export function McpManager({
                     <div className="space-y-3 p-3"><SelectField compact label={copy.group} value={server.groupId ?? ''} disabled={busy || !canManage} onChange={value => mutate({ action: 'assign', names: [server.name], groupId: value || null })} options={[{ value: '', label: copy.ungrouped }, ...(inventory?.groups.map(group => ({ value: group.id, label: group.name })) ?? [])]} />
                       <dl className="space-y-1 text-xs"><dt className="text-ink-secondary">{copy.endpoint}</dt><dd className="select-text break-all leading-relaxed">{server.endpoint}</dd></dl><p className="text-[11px] leading-relaxed text-ink-secondary">{copy.sharedHint}</p><button type="button" className={`${button} -ml-2`} disabled={busy} onClick={() => guarded(onOpenSources)}><Settings width={14} height={14} aria-hidden />{copy.sources}</button><p className="text-[11px] leading-relaxed text-ink-secondary">{copy.externalHint}</p>
                     </div>
-                  </> : group ? <div className="space-y-2 p-3"><h4 className="text-xs font-semibold text-ink">{copy.members}</h4>{!group.members.length && <p className="text-xs leading-relaxed text-ink-secondary">{copy.membersEmpty}</p>}<SettingsCardGrid>{inventory?.servers.filter(server => server.groupId === group.id).map(item => serverCard(item, enabledIn(group.usage, scope)))}</SettingsCardGrid>{group.id === 'cloudflare' && canManage && <div className="border-t border-edge pt-1"><button type="button" className={button} disabled={busy} onClick={() => startDraft('cloudflare')}><Cloud width={16} height={16} aria-hidden />{copy.cloudflare}</button></div>}</div> : null}
+                  </> : group ? <div className="space-y-2 p-3"><h4 className="text-xs font-semibold text-ink">{copy.members}</h4>{!group.members.length && <p className="text-xs leading-relaxed text-ink-secondary">{copy.membersEmpty}</p>}<SettingsList>{inventory?.servers.filter(server => server.groupId === group.id).map(item => serverRow(item, enabledIn(group.usage, scope)))}</SettingsList>{group.id === 'cloudflare' && canManage && <div className="border-t border-edge pt-1"><button type="button" className={button} disabled={busy} onClick={() => startDraft('cloudflare')}><Cloud width={16} height={16} aria-hidden />{copy.cloudflare}</button></div>}</div> : null}
             </div>
             {draft && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-edge p-2">
               <button type="button" className={button} disabled={busy} onClick={() => guarded(() => { setDraft(null); if (draft !== 'rename') reset() })}>{uiText('취소')}</button>

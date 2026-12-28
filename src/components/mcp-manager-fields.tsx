@@ -2,9 +2,9 @@ import { SelectField } from '@mew/ui'
 import type { McpCloudflarePreview, McpManagedServer, McpUsageScope } from '../../shared/mcp-management'
 import type { McpManagerCopy } from './mcp-manager-copy'
 
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
-const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
-const chip = 'inline-flex min-h-7 items-center rounded-lg border border-edge bg-surface-raised px-2 text-[11px] text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
+const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
+const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const chip = 'inline-flex min-h-7 items-center rounded-lg border border-edge bg-surface/75 px-2 text-[11px] text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
 export type McpConnectionMode = 'url' | 'stdio' | 'json'
 
@@ -111,12 +111,12 @@ export function McpConnectionFields({
     </div>}
     <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.connectionName}</span><input aria-label={copy.connectionName} className={`${input} w-full`} value={name} disabled={busy} onChange={event => onName(event.target.value)} autoComplete="off" placeholder="my-server" /></label>
     {mode === 'json'
-      ? <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.config}</span><textarea aria-label={copy.config} spellCheck={false} className="min-h-56 w-full resize-y rounded-lg border border-edge bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={json} disabled={busy} onChange={event => onJson(event.target.value)} /></label>
+      ? <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.config}</span><textarea aria-label={copy.config} spellCheck={false} className="min-h-56 w-full resize-y rounded border border-edge-strong bg-surface/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={json} disabled={busy} onChange={event => onJson(event.target.value)} /></label>
       : mode === 'stdio' ? <>
         <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.command}</span><input aria-label={copy.command} className={`${input} w-full font-mono`} value={command} disabled={busy} onChange={event => onCommand(event.target.value)} autoComplete="off" placeholder="npx" /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.args}</span><textarea aria-label={copy.args} spellCheck={false} className="min-h-20 w-full resize-y rounded-lg border border-edge bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={argsText} disabled={busy} onChange={event => onArgsText(event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/path/to/dir'} /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.args}</span><textarea aria-label={copy.args} spellCheck={false} className="min-h-20 w-full resize-y rounded border border-edge-strong bg-surface/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={argsText} disabled={busy} onChange={event => onArgsText(event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/path/to/dir'} /></label>
         <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.cwd}</span><input aria-label={copy.cwd} className={`${input} w-full font-mono`} value={cwdText} disabled={busy} onChange={event => onCwdText(event.target.value)} autoComplete="off" placeholder="/path/to/workspace" /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.env}</span><textarea aria-label={copy.env} spellCheck={false} className="min-h-16 w-full resize-y rounded-lg border border-edge bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={envText} disabled={busy} onChange={event => onEnvText(event.target.value)} placeholder={'API_TOKEN=${MY_API_TOKEN}'} /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.env}</span><textarea aria-label={copy.env} spellCheck={false} className="min-h-16 w-full resize-y rounded border border-edge-strong bg-surface/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={envText} disabled={busy} onChange={event => onEnvText(event.target.value)} placeholder={'API_TOKEN=${MY_API_TOKEN}'} /></label>
         <p className="text-[11px] text-ink-secondary">{copy.envHint}</p>
       </>
       : <>
@@ -142,7 +142,7 @@ export function McpGroupFields({ copy, name, busy, servers, selectedMembers, onN
   return <div className="space-y-3 p-3">
     <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.groupName}</span><input className={`${input} w-full`} aria-label={copy.groupName} value={name} disabled={busy} onChange={event => onName(event.target.value)} /></label>
     <p className="text-xs leading-relaxed text-ink-secondary">{copy.groupStructureHint}</p>
-    {servers && <fieldset className="space-y-1"><legend className="mb-1 text-xs text-ink-secondary">{copy.members}</legend>{servers.map(item => <label key={item.name} className="flex min-h-10 items-center gap-2 rounded px-1 text-xs hover:bg-surface-hover"><input type="checkbox" className="h-4 w-4 accent-accent" checked={selectedMembers.has(item.name)} disabled={busy} onChange={() => onToggleMember(item.name)} /><span className="min-w-0 truncate">{item.name}</span></label>)}</fieldset>}
+    {servers && <fieldset className="space-y-1"><legend className="mb-1 text-xs text-ink-secondary">{copy.members}</legend>{servers.map(item => <label key={item.name} className="flex min-h-10 items-center gap-2 rounded px-1 text-xs hover:bg-ink/10"><input type="checkbox" className="h-4 w-4 accent-accent" checked={selectedMembers.has(item.name)} disabled={busy} onChange={() => onToggleMember(item.name)} /><span className="min-w-0 truncate">{item.name}</span></label>)}</fieldset>}
   </div>
 }
 
@@ -169,7 +169,7 @@ export function McpCloudflareFields({ copy, preview, name, scope, busy, ready, s
     <fieldset className="space-y-1">
       <legend className="mb-1 text-xs font-medium">{copy.cloudflareDisable}</legend>
       {!candidates.length && <p className="text-xs text-ink-secondary">{copy.cloudflareNoCandidates}</p>}
-      {candidates.map(item => <label key={item.name} className="flex min-h-11 items-center gap-2 rounded px-1 hover:bg-surface-hover"><input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={selectedMembers.has(item.name)} disabled={busy || !ready} onChange={() => onToggleMember(item.name)} /><span className="min-w-0 flex-1"><span className="block truncate text-xs">{item.name}</span><span className="block truncate text-[11px] text-ink-secondary">{item.endpoint}</span></span></label>)}
+      {candidates.map(item => <label key={item.name} className="flex min-h-11 items-center gap-2 rounded px-1 hover:bg-ink/10"><input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={selectedMembers.has(item.name)} disabled={busy || !ready} onChange={() => onToggleMember(item.name)} /><span className="min-w-0 flex-1"><span className="block truncate text-xs">{item.name}</span><span className="block truncate text-[11px] text-ink-secondary">{item.endpoint}</span></span></label>)}
     </fieldset>
     <p className="text-xs leading-relaxed text-ink-secondary">{copy.cloudflareNativeHint}</p>
     <p className="text-xs text-ink-secondary">{copy.scope}: {scope === 'common' ? copy.common : copy.project}</p>

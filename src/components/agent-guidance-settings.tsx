@@ -7,8 +7,7 @@ import { useI18n } from '../i18n'
 import { documentationGuidanceKeys, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../../shared/agent-guidance'
 import { defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../../shared/agent-capacity-retry'
 import { AgentCapacityRetryFields, type CapacityRetryDraft } from './agent-capacity-retry-fields'
-import { GuidanceCardTitle, guidanceCard, GuidanceHint } from './agent-guidance-card'
-import { SettingsCardGrid, SettingsGroup, SettingsTabs } from './agent-settings-cards'
+import { popupBox, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
 import { DefaultGuidanceTip } from './agent-default-guidance-tip'
 import { guidanceScopeCopy } from './agent-guidance-scope-copy'
 import { documentationGuidanceCopy } from './agent-documentation-guidance-copy'
@@ -22,7 +21,7 @@ const copy = {
   ja: { title: 'エージェントの基本指針', scope: 'すべてのプロジェクトに共通です。変更は次のリクエストから適用されます。', file: 'ファイルを表示', close: '閉じる', reload: '再読み込み', loading: '読み込み中…', saving: '保存中…', saved: '保存しました。', error: '指針を読み込めませんでした。再試行してください。', custom: '直接編集した指針', inherit: '指定なし', commit: 'コミット方法', commitLanguage: 'コミット言語', agent: 'エージェントの応答設定に従う', always: '変更完了ごとにコミット', requested: '依頼時のみコミット', mew: 'mewの言語設定に従う', language: '応答言語', testing: 'テスト作成', required: '必須', project: 'プロジェクトの指針に従う', debugger: 'デバッガーの活用', enabled: '有効', disabled: '無効', subagents: 'サブエージェントへの委任', automatic: '必要に応じて自動で委任', explicit: '依頼時のみ委任', never: '使用しない', detail: '回答の長さ', concise: '簡潔に', detailed: '詳しく', customHint: '別の値を選ぶと、その項目の直接編集した指針が置き換わります。' },
   'zh-CN': { title: '代理默认指引', scope: '适用于所有项目。更改从下一次请求开始生效。', file: '查看文件', close: '关闭', reload: '重新加载', loading: '加载中…', saving: '保存中…', saved: '已保存。', error: '无法加载指引，请重试。', custom: '自定义指引', inherit: '不指定', commit: '提交方式', commitLanguage: '提交语言', agent: '跟随代理回复设置', always: '每次完成更改后提交', requested: '仅在请求时提交', mew: '跟随 mew 语言设置', language: '回复语言', testing: '测试编写', required: '必须编写', project: '遵循项目指引', debugger: '调试器使用', enabled: '启用', disabled: '禁用', subagents: '子代理委派', automatic: '需要时自动委派', explicit: '仅在请求时委派', never: '不使用', detail: '回复长度', concise: '简洁', detailed: '详细', customHint: '选择其他值将替换该项的自定义指引。' },
 }
-const button = 'inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const button = 'inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
 const generalCopy = { ko: '일반', en: 'General', ja: '一般', 'zh-CN': '常规' }
 const codeQualityCopy = { ko: '코드 품질', en: 'Code quality', ja: 'コード品質', 'zh-CN': '代码质量' }
 const capacityRetryDraft = (value: AgentCapacityRetrySettings): CapacityRetryDraft => ({ delaySeconds: String(value.delaySeconds), maxRetries: String(value.maxRetries) })
@@ -171,36 +170,38 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
       ...Object.keys(guidanceOptions[key]).map(option => ({ value: option, label: option === 'required' && hasDefault ? docText.required : labels[option],
         leading: option === 'required' && hasDefault ? <DefaultGuidanceTip locale={locale} guidanceKey={key as typeof documentationGuidanceKeys[number] | 'codeQuality'} label={settingLabels[key]} portalContainer={panel} /> : undefined })),
     ]
-    return <li key={key} className="flex min-w-0">
-      <SelectField compact portalContainer={panel} popupWidth={260} label={settingLabels[key]} value={value} disabled={busy || !!error} onChange={next => void update(key, next)} options={options}
-        className="flex w-full min-w-0" triggerClassName={`${guidanceCard} focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60`}
+    const SettingIcon = settingIcons[key], fieldId = `${titleId}-${key}`
+    return <li key={key} className="flex items-center gap-2 py-1 pr-1.5 pl-2.5 hover:bg-ink/10">
+      <label htmlFor={fieldId} className="flex min-h-7 min-w-0 flex-1 items-center gap-2.5 pointer-coarse:min-h-9">
+        <SettingIcon width={16} height={16} className="shrink-0 text-ink-secondary" aria-hidden />
+        <span data-guidance-label className="min-w-0 truncate font-medium text-ink">{settingLabels[key]}</span>
+      </label>
+      <SelectField id={fieldId} compact portalContainer={panel} popupWidth={280} label={settingLabels[key]} value={value} disabled={busy || !!error} onChange={next => void update(key, next)} options={options}
+        className="flex w-1/2 min-w-0 shrink-0" triggerClassName="flex min-h-7 w-full min-w-0 items-center gap-1 rounded bg-ink/5 px-2 text-left hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9"
         triggerContent={<>
-          <GuidanceCardTitle icon={settingIcons[key]} label={settingLabels[key]} active={active} />
-          <span className="flex min-h-7 w-full min-w-0 items-center gap-1 rounded bg-surface-deep px-2">
-            <span data-guidance-value className={`min-w-0 flex-1 truncate ${active ? 'text-ink' : 'text-ink-secondary'}`}>{options.find(option => option.value === value)?.label ?? value}</span>
-            <NavArrowDown width={12} height={12} className="shrink-0 text-ink-secondary" aria-hidden />
-          </span>
+          <span data-guidance-value className={`min-w-0 flex-1 truncate ${active ? 'text-ink' : 'text-ink-secondary'}`}>{options.find(option => option.value === value)?.label ?? value}</span>
+          <NavArrowDown width={12} height={12} className="shrink-0 text-ink-muted" aria-hidden />
         </>} />
     </li>
   }
   const guidanceGroup = (label: string, keys: readonly GuidanceKey[]) => data && <SettingsGroup label={label}>
-    <SettingsCardGrid>{keys.map(guidanceField)}</SettingsCardGrid>
-    {keys.some(key => data.settings[key] === 'custom') && <GuidanceHint>{text.customHint}</GuidanceHint>}
+    <SettingsList>{keys.map(guidanceField)}</SettingsList>
+    {keys.some(key => data.settings[key] === 'custom') && <SettingsHint>{text.customHint}</SettingsHint>}
   </SettingsGroup>
-  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} size="settings" className="flex flex-col text-ink">
-    <div ref={setPanel} data-cmd-overlay className="flex min-h-0 flex-1 flex-col bg-surface-deep">
+  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} size="popup" className="flex flex-col text-ink">
+    <div ref={setPanel} data-cmd-overlay className="flex min-h-0 flex-1 flex-col gap-2">
       <HoverTipLayer className="contents" portalTarget={panel}>
-        <header className="agent-guidance-header">
+        <header className="flex shrink-0 items-center gap-2 pl-1">
           <h2 id={titleId} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold"><Settings width={14} height={14} aria-hidden />{text.title}</h2>
-          <button ref={closeButton} type="button" className="agent-guidance-close" aria-label={text.close} data-tip={text.close} aria-disabled={saving} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
+          <button ref={closeButton} type="button" className={roundButton} aria-label={text.close} data-tip={text.close} aria-disabled={saving} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
         </header>
-        <div className="shrink-0 border-b border-edge p-2">
+        <div className="shrink-0">
           <SettingsTabs label={scopeText.scope} value={scope} disabled={busy} onChange={selectScope}
             options={[{ value: 'global', label: scopeText.global, icon: Globe }, { value: 'project', label: scopeText.project, icon: Folder, disabled: !workspacePath }]} />
-          <p className="mt-1.5 px-1 text-[11px] leading-4 text-ink-secondary">{scope === 'global' ? scopeText.globalHint : scopeText.projectHint}</p>
+          <p className="mt-2 px-1 text-[11px] leading-4 text-ink-secondary">{scope === 'global' ? scopeText.globalHint : scopeText.projectHint}</p>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2" aria-busy={busy}>
-          {error && <p role="alert" className="rounded-lg border border-edge bg-surface p-2 text-xs text-danger-ink select-text">{error}</p>}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain" aria-busy={busy}>
+          {error && <p role="alert" className="rounded border border-danger/40 bg-surface/90 p-2 text-xs text-danger-ink select-text">{error}</p>}
           {data && <div hidden={scope !== 'global'}><div className="flex flex-col gap-3">
             {guidanceGroup(generalCopy[locale], generalKeys)}
             {guidanceGroup('Git', gitKeys)}
@@ -211,7 +212,7 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
             </SettingsGroup>
           </div></div>}
           {scope === 'project' && projectData && <SettingsGroup icon={Folder} label={projectData.projectRoot.split('/').filter(Boolean).at(-1) ?? projectData.projectRoot}>
-            <label className={`${guidanceCard} cursor-pointer`}>
+            <label className={`flex cursor-pointer flex-col gap-1 px-2.5 py-1.5 text-xs hover:bg-ink/10 ${popupBox}`}>
               <span className="flex min-h-7 items-center gap-2">
                 <span className="min-w-0 flex-1 font-medium text-ink">{scopeText.enabled}</span>
                 <input type="checkbox" role="switch" className="dock-setting-switch shrink-0" checked={projectEnabled} disabled={busy} onChange={event => { setProjectEnabled(event.target.checked); setError(''); setNotice('') }} />
@@ -222,10 +223,10 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
             <textarea id={`${titleId}-project-instructions`} aria-label={`${scopeText.project} ${scopeText.instructions}`} className="agent-guidance-text" rows={9} maxLength={8000} disabled={busy} value={projectDraft} onChange={event => { setProjectDraft(event.target.value); setError(''); setNotice('') }} />
           </SettingsGroup>}
         </div>
-        <footer className="flex shrink-0 items-center gap-2 border-t border-edge px-3 py-1.5">
+        <footer className="flex shrink-0 items-center gap-2">
           {scope === 'global' && <button type="button" className={button} disabled={busy || !data} onClick={() => { if (data) guard(() => { onClose(); onOpenFile(data.path) }) }}><PageEdit width={14} height={14} aria-hidden />{text.file}</button>}
           <p role="status" className="min-w-0 flex-1 text-right text-xs text-ink-secondary">{busy ? saving ? text.saving : text.loading : notice}</p>
-          <button type="button" className="agent-guidance-close" aria-label={text.reload} data-tip={text.reload} disabled={busy} onClick={() => guard(() => void load())}><RefreshDouble width={14} height={14} aria-hidden /></button>
+          <button type="button" className={roundButton} aria-label={text.reload} data-tip={text.reload} disabled={busy} onClick={() => guard(() => void load())}><RefreshDouble width={14} height={14} aria-hidden /></button>
         </footer>
       </HoverTipLayer>
       {discardAction && <ConfirmDialog message={scopeText.unsaved} confirmLabel={scopeText.discard} cancelLabel={scopeText.cancel} danger onCancel={() => setDiscardAction(null)} onConfirm={() => { const action = discardAction; setDiscardAction(null); action() }} />}

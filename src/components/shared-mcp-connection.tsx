@@ -6,8 +6,8 @@ import type { SharedMcpConnectionStatus } from '../../shared/shared-mcp'
 import { changeSharedMcpConnection, fetchSharedMcpAuthorizeUrl, fetchSharedMcpStatus, submitSharedMcpCallback } from '../api/shared-mcp'
 import { mcpManagerCopy } from './mcp-manager-copy'
 
-const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
+const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 const pending = (value: SharedMcpConnectionStatus | null) => value?.status === 'connecting' || value?.status === 'needs_auth' && typeof value.ownsJob === 'boolean'
 const ownsPendingJob = (value: SharedMcpConnectionStatus | null) => pending(value) && value?.ownsJob === true
 

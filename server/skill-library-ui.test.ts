@@ -17,7 +17,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     name: 'skill-library-fixture', resolveId(id) { if (id === 'virtual:skill-library.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:skill-library.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-settings-cards.tsx', 'src/components/skill-library-manager.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/skill-library-manager.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -87,17 +87,20 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
       assert.equal(await page.locator('select, datalist').count(), 0)
       assert.equal(await page.getByRole('combobox').count(), 0, 'ordinary skill list needs no runtime or directory filter')
       if (width >= 768) assert.equal(await page.getByLabel('스킬 검색').evaluate(el => el === el.ownerDocument.activeElement), true)
-      const cards = page.getByLabel('내 스킬', { exact: true }).getByRole('listitem')
-      const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!]
-      assert.ok(Math.abs(first.y - second.y) < 1 && second.x > first.x, `skills form a card grid at ${width}px`)
-      assert.match(await page.getByRole('button', { name: 'writing', exact: true }).innerText(), /writing 지침/, 'each card explains its skill')
+      const rows = page.getByLabel('내 스킬', { exact: true }).getByRole('listitem')
+      const [first, second] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!]
+      assert.ok(Math.abs(first.x - second.x) < 1 && second.y >= first.y + first.height && first.width <= 576, `skills form one readable column at ${width}px`)
+      assert.match(await page.getByRole('button', { name: 'writing', exact: true }).innerText(), /writing 지침/, 'each row explains its skill')
       const placeholderContrast = await page.getByLabel('스킬 검색').evaluate(el => {
         const view = el.ownerDocument.defaultView!
         const luminance = (color: string) => {
           const channels = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
           return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
         }
-        const foreground = luminance(view.getComputedStyle(el, '::placeholder').color), background = luminance(view.getComputedStyle(el).backgroundColor)
+        const probe = el.ownerDocument.body.appendChild(el.ownerDocument.createElement('i'))
+        probe.style.backgroundColor = 'var(--color-surface-deep)'
+        const foreground = luminance(view.getComputedStyle(el, '::placeholder').color), background = luminance(view.getComputedStyle(probe).backgroundColor)
+        probe.remove()
         return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
       })
       assert.ok(placeholderContrast >= 4.5, `placeholder contrast ${placeholderContrast}`)

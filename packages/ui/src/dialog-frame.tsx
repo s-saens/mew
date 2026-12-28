@@ -15,7 +15,8 @@ export function DialogFrame({ children, labelledBy, describedBy, onClose, classN
   className?: string
   busy?: boolean
   closeOnEscape?: (event: KeyboardEvent) => boolean
-  size?: 'default' | 'settings'
+  /** `popup` puts the content directly on one blurred scrim, without an outer box. */
+  size?: 'default' | 'settings' | 'popup'
   overlayClassName?: string
   restoreFocus?: () => HTMLElement | null
 }) {
@@ -48,12 +49,12 @@ export function DialogFrame({ children, labelledBy, describedBy, onClose, classN
   }, [])
 
   return createPortal(
-    <div className={`mew-dialog-overlay fixed inset-0 z-[1200] flex flex-col items-center justify-center bg-black/50 ${overlayClassName}`} data-size={size} onPointerDown={(event) => {
+    <div className={`mew-dialog-overlay fixed inset-0 z-[1200] flex flex-col items-center justify-center ${size === 'popup' ? 'bg-(--agent-popup-scrim) backdrop-blur-[6px]' : 'bg-black/50'} ${overlayClassName}`} data-size={size} onPointerDown={(event) => {
       event.stopPropagation()
       if (event.target === event.currentTarget && !busy) onClose()
     }} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} aria-busy={busy || undefined} tabIndex={-1}
-        className={`mew-dialog w-full overflow-hidden border border-edge-bright bg-surface shadow-2xl outline-none ${size === 'settings' ? 'h-[70vh] max-w-[740px] rounded-lg max-md:h-full max-md:rounded-none' : 'rounded-xl'} ${className}`}
+        className={`mew-dialog w-full outline-none ${size === 'popup' ? 'h-full max-w-xl' : `overflow-hidden border border-edge-bright bg-surface shadow-2xl ${size === 'settings' ? 'h-[70vh] max-w-[740px] rounded-lg max-md:h-full max-md:rounded-none' : 'rounded-xl'}`} ${className}`}
         onKeyDown={(event) => {
           event.stopPropagation()
           if (event.key === 'Enter' && event.nativeEvent.isComposing) event.preventDefault()

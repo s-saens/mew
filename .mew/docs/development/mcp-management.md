@@ -7,7 +7,7 @@ updated: "2026-12-28"
 
 ## Responsibilities and storage
 
-[ADR 0141](../decisions/0141-grouped-mcp-management.md) adds a management layer over the [existing common registry and authentication](shared-mcp.md). `server/mcp-management.ts` owns grouping and usage; `server/mcp-management-routes.ts` adds authorization and saved readiness. `shared/mcp-management.ts` contains browser-safe types. The default UI is `src/components/mcp-manager.tsx`, with stateless draft forms (`src/components/mcp-manager-fields.tsx`) and localized copy (`src/components/mcp-manager-copy.ts`) in adjacent files. The list uses the [shared settings card grid](ui-overlays.md#agent-settings-cards). Service groups start expanded; collapsing is not saved, and searching reveals matching members. It does not scan native source trees to render the managed list.
+[ADR 0141](../decisions/0141-grouped-mcp-management.md) adds a management layer over the [existing common registry and authentication](shared-mcp.md). `server/mcp-management.ts` owns grouping and usage; `server/mcp-management-routes.ts` adds authorization and saved readiness. `shared/mcp-management.ts` contains browser-safe types. The default UI is `src/components/mcp-manager.tsx`, with stateless draft forms (`src/components/mcp-manager-fields.tsx`) and localized copy (`src/components/mcp-manager-copy.ts`) in adjacent files. The list uses the [shared agent settings popup](ui-overlays.md#agent-settings-popups). Service groups start expanded; collapsing is not saved, and searching reveals matching members. It does not scan native source trees to render the managed list.
 
 | Data | Canonical location |
 | --- | --- |

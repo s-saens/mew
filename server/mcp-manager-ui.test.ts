@@ -25,7 +25,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     load(id) { if (id === 'virtual:mcp-manager.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-settings-cards.tsx', 'src/components/mcp-manager.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/mcp-manager.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -123,11 +123,11 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     await page.getByRole('button', { name: 'Cloudflare 펼치기', exact: true }).click()
     await page.getByRole('button', { name: 'bindings', exact: true }).waitFor()
     const [first, second] = [(await page.getByRole('button', { name: 'bindings', exact: true }).boundingBox())!, (await page.getByRole('button', { name: 'builds', exact: true }).boundingBox())!]
-    assert.ok(Math.abs(first.y - second.y) < 1 && second.x > first.x, `connections form a card grid at ${width}px`)
+    assert.ok(Math.abs(first.x - second.x) < 1 && second.y >= first.y + first.height, `connections form one column at ${width}px`)
     assert.match(await page.getByRole('button', { name: 'bindings', exact: true }).innerText(), /로그인 필요/)
     assert.match(await page.getByRole('button', { name: 'builds', exact: true }).innerText(), /연결 오류/)
     for (const text of ['준비됨', '연결 오류']) {
-      const colors = await page.getByText(text, { exact: true }).evaluate(el => { const view = el.ownerDocument.defaultView!; return { foreground: view.getComputedStyle(el).color, background: view.getComputedStyle(el.closest('[role=dialog]')!).backgroundColor } })
+      const colors = await page.getByText(text, { exact: true }).evaluate(el => { const view = el.ownerDocument.defaultView!, probe = el.ownerDocument.body.appendChild(el.ownerDocument.createElement('i')); probe.style.backgroundColor = 'var(--color-surface)'; const background = view.getComputedStyle(probe).backgroundColor; probe.remove(); return { foreground: view.getComputedStyle(el).color, background } })
       assert.ok(contrast(colors.foreground, colors.background) >= 4.5, `${text} has readable contrast in the active theme: ${JSON.stringify(colors)}`)
     }
     if (process.env.MEW_MCP_MANAGER_CAPTURE === '1') await page.screenshot({ path: `/tmp/mew-mcp-manager-review/manager-${width}.png` })
@@ -272,7 +272,7 @@ createRoot(document.getElementById('root')).render(
   })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const content = (await Promise.all([
-    'src/components/agent-settings-cards.tsx',
+    'src/components/agent-settings-list.tsx',
     'src/components/mcp-manager.tsx',
     'src/components/mcp-manager-fields.tsx',
     'src/components/agent-harness-modal.tsx',

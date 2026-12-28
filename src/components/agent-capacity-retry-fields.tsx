@@ -2,8 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useI18n } from '../i18n'
 import { agentCapacityRetryValidationError, type AgentCapacityRetrySettings } from '../../shared/agent-capacity-retry'
 import { Repeat, Timer } from 'iconoir-react'
-import { GuidanceCardTitle, guidanceCard, GuidanceHint } from './agent-guidance-card'
-import { SettingsCardGrid, SettingsGroup } from './agent-settings-cards'
+import { SettingsGroup, SettingsHint, SettingsList } from './agent-settings-list'
 
 const capacityRetryCopy = {
   ko: { title: '모델 혼잡 시 자동 재시도', delay: '재시도 간격 (초)', attempts: '최대 재시도 횟수', disabled: '0이면 자동으로 재시도하지 않습니다.', invalid: '간격은 1~3,600초, 횟수는 0~100 사이의 정수로 입력하세요.' },
@@ -13,7 +12,8 @@ const capacityRetryCopy = {
 }
 
 export type CapacityRetryDraft = { delaySeconds: string; maxRetries: string }
-const inputClass = 'min-h-7 w-full min-w-0 rounded bg-surface-deep px-2 text-xs tabular-nums text-ink disabled:opacity-60'
+const inputClass = 'min-h-7 w-1/2 min-w-0 shrink-0 rounded bg-ink/5 px-2 text-xs text-ink tabular-nums disabled:opacity-40 pointer-coarse:min-h-9'
+const rowClass = 'flex cursor-text items-center gap-2.5 py-1 pr-1.5 pl-2.5 hover:bg-ink/10'
 
 export function AgentCapacityRetryFields({ draft, dirty, disabled, onChange, onSave }: { draft: CapacityRetryDraft; dirty: boolean; disabled: boolean; onChange: (value: CapacityRetryDraft) => void; onSave: (value: AgentCapacityRetrySettings) => void }) {
   const { locale } = useI18n(), text = capacityRetryCopy[locale]
@@ -30,17 +30,19 @@ export function AgentCapacityRetryFields({ draft, dirty, disabled, onChange, onS
     return () => window.clearTimeout(timer)
   }, [draft, dirty, disabled, onSave])
   return <SettingsGroup label={text.title}>
-    <SettingsCardGrid>
-      <li className="flex min-w-0"><label htmlFor={`${id}-delay`} className={`${guidanceCard} cursor-text`}>
-        <GuidanceCardTitle icon={Timer} label={text.delay} active />
+    <SettingsList>
+      <li><label htmlFor={`${id}-delay`} className={rowClass}>
+        <Timer width={16} height={16} className="shrink-0 text-ink-secondary" aria-hidden />
+        <span data-guidance-label className="min-w-0 flex-1 truncate font-medium text-ink">{text.delay}</span>
         <input id={`${id}-delay`} type="number" inputMode="numeric" min={1} max={3600} step={1} required className={inputClass} value={draft.delaySeconds} disabled={disabled} onChange={event => change({ delaySeconds: event.target.value })} />
       </label></li>
-      <li className="flex min-w-0"><label htmlFor={`${id}-attempts`} className={`${guidanceCard} cursor-text`}>
-        <GuidanceCardTitle icon={Repeat} label={text.attempts} active={Number(draft.maxRetries) > 0} />
+      <li><label htmlFor={`${id}-attempts`} className={rowClass}>
+        <Repeat width={16} height={16} className="shrink-0 text-ink-secondary" aria-hidden />
+        <span data-guidance-label className="min-w-0 flex-1 truncate font-medium text-ink">{text.attempts}</span>
         <input id={`${id}-attempts`} type="number" inputMode="numeric" min={0} max={100} step={1} required className={inputClass} value={draft.maxRetries} disabled={disabled} onChange={event => change({ maxRetries: event.target.value })} />
       </label></li>
-    </SettingsCardGrid>
-    <GuidanceHint>{text.disabled}</GuidanceHint>
+    </SettingsList>
+    <SettingsHint>{text.disabled}</SettingsHint>
     {invalid && <p role="alert" className="mt-1 px-1 text-xs text-danger-ink">{text.invalid}</p>}
   </SettingsGroup>
 }
