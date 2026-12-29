@@ -408,7 +408,7 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
     if (key === 'y' && ready) draft.redo()
   }}>
     <HoverTipLayer className="contents" portalTarget={fullscreen ? viewerRef.current : undefined}>
-    <div className="pdf-floating-bar mew-overlay-surface" role="group" aria-label={t('pdf.tools')}>
+    <div className="pdf-top-bar" role="group" aria-label={t('pdf.tools')}>
     <div className="pdf-toolbar" role="group" aria-label={t('pdf.navigation')}>
       <div className="pdf-controls">
         {button('pdf.previous', <NavArrowLeft aria-hidden="true" />, () => jump(current - 1), !ready || current === 1)}

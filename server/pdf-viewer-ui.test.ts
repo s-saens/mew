@@ -83,15 +83,25 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   t.diagnostic(`First page visible: ${Date.now() - started} ms; fixture: 500 pages`)
   await page.locator('.pdf-text-layer').filter({ hasText: 'Selectable document text' }).first().waitFor()
   assert.equal(await page.locator('select, datalist').count(), 0)
-  const barStyle = await page.locator('.pdf-floating-bar').evaluate(el => {
-    const s = el.ownerDocument.defaultView!.getComputedStyle(el)
-    return { radius: s.borderRadius, blur: s.backdropFilter, transform: s.transform, borderTopWidth: s.borderTopWidth, hasOverlayClass: el.classList.contains('mew-overlay-surface') }
-  })
-  assert.equal(barStyle.hasOverlayClass, true, 'floating bar uses shared overlay surface')
-  assert.equal(barStyle.radius, '8px', 'floating bar follows anchored popup radius')
-  assert.equal(barStyle.transform, 'none', 'floating bar centers without transform so fixed gradients align')
-  assert.match(barStyle.blur, /blur\(16px\)/, 'floating bar uses 16px shared blur')
-  assert.equal(await page.locator('.pdf-floating-bar button[title]').count(), 0, 'toolbar buttons use shared HoverTipLayer instead of native title')
+  const checkTopBar = async (target: typeof page, wrapped: boolean) => {
+    const bounds = await target.locator('.pdf-top-bar').evaluate(bar => {
+      const rect = bar.getBoundingClientRect()
+      const viewer = bar.closest('.pdf-viewer')!
+      const root = viewer.getBoundingClientRect()
+      const scroll = viewer.querySelector('.pdf-scroll')!.getBoundingClientRect()
+      const nav = bar.querySelector('.pdf-toolbar')!.getBoundingClientRect()
+      const ink = bar.querySelector('.pdf-tools')!.getBoundingClientRect()
+      return {
+        atTop: rect.top === root.top && rect.width === root.width,
+        clearsDocument: scroll.top === rect.bottom,
+        wrapped: ink.top >= nav.bottom,
+        overflow: bar.scrollWidth > bar.clientWidth,
+      }
+    })
+    assert.deepEqual(bounds, { atTop: true, clearsDocument: true, wrapped, overflow: false })
+  }
+  await checkTopBar(page, false)
+  assert.equal(await page.locator('.pdf-top-bar button[title]').count(), 0, 'toolbar buttons use shared HoverTipLayer instead of native title')
   await page.getByRole('button', { name: 'Pen', exact: true }).hover()
   await page.getByRole('tooltip').filter({ hasText: 'Pen' }).waitFor()
   assert.ok(await page.locator('.pdf-page').count() < 6, 'only viewport and adjacent pages are mounted')
@@ -143,6 +153,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
   await page.locator('.pdf-page[data-page="250"] .pdf-paper canvas').waitFor()
   assert.equal(await page.locator('.pdf-page[data-page="1"]').count(), 0)
+  await checkTopBar(page, false)
   await page.getByRole('textbox', { name: 'Page', exact: true }).fill('1')
   await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
   await page.locator('.pdf-page[data-page="1"] canvas[data-first-paint]').waitFor()
@@ -172,6 +183,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   const workerBeforeFullscreen = page.workers()[0]
   await page.getByRole('button', { name: 'PDF fullscreen', exact: true }).click()
   await page.locator('.pdf-viewer:fullscreen').waitFor()
+  await checkTopBar(page, false)
   const zoomField = page.getByRole('combobox', { name: 'Zoom', exact: true })
   await zoomField.click()
   await page.getByRole('option', { name: '100%', exact: true }).click()
@@ -230,6 +242,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.getByRole('button', { name: 'PDF fullscreen', exact: true }).click()
   await page.locator('.pdf-stage:modal').waitFor()
   await zoomField.click()
+  await checkTopBar(page, true)
   const zoomList = page.getByRole('listbox', { name: 'Zoom', exact: true })
   const listBounds = await zoomList.boundingBox()
   assert.ok(listBounds && listBounds.x >= 0 && listBounds.x + listBounds.width <= 390 && listBounds.y >= 0 && listBounds.y + listBounds.height <= 844)
@@ -246,6 +259,11 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.locator('#toggle').click(); await page.locator('#toggle').click()
   await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   await page.getByText('Unsaved annotations', { exact: true }).waitFor()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await checkTopBar(page, true)
+  await page.getByRole('combobox', { name: 'Pen width', exact: true }).click()
+  await page.getByRole('option', { name: 'Thin', exact: true }).click()
+  assert.equal(await penWidth.innerText(), 'Thin', 'the narrow tools row scrolls to the width control')
   await page.request.post(`${origin}/test/readonly`)
   await page.reload(); await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Save PDF', exact: true }).count(), 0)
