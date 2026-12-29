@@ -5,6 +5,12 @@ import { uiMessages, type UiMessage } from './ui-messages.ts'
 import { getUiLocale as getStartupLocale, setUiLocale as setStartupLocale } from './i18n-locale.ts'
 import { startupUiMessages, startupUiText, type StartupUiMessage } from './i18n-startup.ts'
 
+test('AI commit history labels follow the UI locale', () => {
+  assert.equal(translateUi('en', '이전 작업 히스토리'), 'Previous jobs')
+  assert.equal(translateUi('zh-CN', '이전 작업 히스토리'), '历史任务')
+  assert.equal(translateUi('ja', '이전 작업 히스토리'), '過去のジョブ')
+})
+
 const placeholders = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 
 test('startup copy is canonical and shares locale state with the full UI in every language', () => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, CheckCircle, NavArrowRight, Page, WarningCircle } from 'iconoir-react'
 import { DialogFrame, HoverTipLayer } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
-import { getUiLocale, uiText } from '@mew/ui/i18n-core'
+import { getUiLocale, uiText, type UiLocale } from '@mew/ui/i18n-core'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { AgentChoice } from '../../shared/agent-choice'
 import { gitAiCommitActive, type GitAiCommitJob } from '../../shared/git-ai-commit'
@@ -47,7 +47,7 @@ function GitAiCommitHistoryItem({ job, expanded, onToggle, locale, workspace, re
   job: GitAiCommitJob
   expanded: boolean
   onToggle: () => void
-  locale: string
+  locale: UiLocale
   workspace: string | null
   resourceUrl: (path: string) => string
 }) {
