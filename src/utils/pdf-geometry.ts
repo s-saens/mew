@@ -49,8 +49,13 @@ export function simplifyInk(points: InkPoint[], tolerance: number): InkPoint[] {
   return points.filter((_, index) => keep[index])
 }
 
-/** One document render at a time; obsolete queued work is skipped before acquiring a page. */
-export class PdfRenderQueue {
-  private tail: Promise<unknown> = Promise.resolve()
-  run(task: () => Promise<void>): void { this.tail = this.tail.then(task, task).catch(() => {}) }
+/** Reserve room for a partial page at each edge and both neighbors, even at a page boundary. */
+export function pagePixelBudget(count: number, mounted: number, height: number, stride: number): { paper: number; ink: number } {
+  const slots = Math.min(count, Math.max(mounted, Math.ceil(height / stride) + 3))
+  // Favor the text-bearing paper. Each of the two ink buffers has its own share.
+  const pixels = MAX_VIEW_PIXELS / slots
+  return {
+    paper: Math.min(MAX_PAGE_PIXELS, Math.floor(pixels * 0.4)),
+    ink: Math.min(MAX_PAGE_PIXELS, Math.floor(pixels * 0.3)),
+  }
 }

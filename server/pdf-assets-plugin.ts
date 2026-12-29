@@ -9,7 +9,7 @@ export function pdfAssetsPlugin(): Plugin {
   const root = path.dirname(require.resolve('pdfjs-dist/package.json'))
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version as string
   const prefix = `/pdf-assets/${version}/`
-  const files = new Map<string, string>([['pdf.worker.mjs', path.join(root, 'build/pdf.worker.mjs')], ['LICENSE', path.join(root, 'LICENSE')]])
+  const files = new Map<string, string>([['pdf.worker.mjs', path.join(root, 'build/pdf.worker.min.mjs')], ['LICENSE', path.join(root, 'LICENSE')]])
   for (const directory of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
     for (const name of fs.readdirSync(path.join(root, directory))) {
       if (/\.(bcmap|pfb|ttf|wasm|icc|js)$/.test(name) || name.startsWith('LICENSE')) files.set(`${directory}/${name}`, path.join(root, directory, name))

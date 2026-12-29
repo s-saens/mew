@@ -47,11 +47,17 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   let conflict = false, readonly = false
   app.post('/test/conflict', (_req, res) => { conflict = true; res.end() })
   app.post('/test/readonly', (_req, res) => { readonly = true; res.end() })
-  pdfRoutes.use((req, res, next) => { if (req.method === 'PUT' && conflict) { res.status(409).end(); return }; next() })
+  const reads: { method: string; range?: string; revision: unknown }[] = []
+  let failRange = false
+  pdfRoutes.use((req, res, next) => {
+    if (req.method !== 'PUT') reads.push({ method: req.method, range: req.get('Range'), revision: req.query.revision })
+    if ((req.method === 'PUT' && conflict) || (failRange && req.query.revision)) { res.status(409).end(); return }
+    next()
+  })
   registerPdfRoutes(pdfRoutes, () => ({ file, editable: !readonly }))
   app.use('/api', pdfRoutes)
   const pdfPackage = JSON.parse(await fs.readFile(`${root}/node_modules/pdfjs-dist/package.json`, 'utf8'))
-  app.get(`/pdf-assets/${pdfPackage.version}/pdf.worker.mjs`, (_req, res) => { res.sendFile(`${root}/node_modules/pdfjs-dist/build/pdf.worker.mjs`) })
+  app.get(`/pdf-assets/${pdfPackage.version}/pdf.worker.mjs`, (_req, res) => { res.sendFile(`${root}/node_modules/pdfjs-dist/build/pdf.worker.min.mjs`) })
   app.use(`/pdf-assets/${pdfPackage.version}`, express.static(`${root}/node_modules/pdfjs-dist`))
   app.use((req, res) => {
     const chunk = chunks.get(req.path.slice(1).replace('pdf-save-worker.ts', 'pdf-save-worker.js'))
@@ -89,10 +95,60 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.getByRole('button', { name: 'Pen', exact: true }).hover()
   await page.getByRole('tooltip').filter({ hasText: 'Pen' }).waitFor()
   assert.ok(await page.locator('.pdf-page').count() < 6, 'only viewport and adjacent pages are mounted')
+  await page.locator('.pdf-page[data-page="2"] .pdf-paper canvas').waitFor()
+  const initialRead = { method: 'GET', range: 'bytes=0-262143', revision: undefined }
+  assert.deepEqual(reads, [initialRead], 'small PDF opens in one revision-bearing read')
+  const pixels = await page.locator('canvas').evaluateAll(nodes => nodes.reduce((sum, canvas) => sum + canvas.width * canvas.height, 0))
+  assert.ok(pixels <= 4_000_000, 'reading allocates only the two paper buffers')
+  assert.equal(await page.locator('.pdf-ink:not([width="0"]), .pdf-live:not([width="0"])').count(), 0)
+  assert.equal(await page.locator('.pdf-page[data-page="2"] .pdf-text-layer span').count(), 0)
+  const jumps = await page.locator('.pdf-scroll').evaluate(async el => {
+    const win = el.ownerDocument.defaultView!
+    const first = el.querySelector('.pdf-page[data-page="1"]')!
+    const second = el.querySelector('.pdf-page[data-page="2"]')!
+    const stride = second.getBoundingClientRect().top - first.getBoundingClientRect().top
+    const adjustment = second.getBoundingClientRect().height - first.getBoundingClientRect().height
+    const times: number[] = []
+    const order: number[] = []
+    for (const target of [50, 100, 150, 200, 300, 1]) {
+      const start = win.performance.now()
+      await new Promise<void>((resolve, reject) => {
+        const timer = win.setTimeout(() => { observer.disconnect(); reject(new Error('Missing page ' + target)) }, 3000)
+        const observer = new win.MutationObserver(() => {
+          const rendered = el.querySelector('.pdf-page[data-page="' + target + '"]') && el.querySelector('.pdf-paper canvas')
+          if (rendered && order.length === times.length) order.push(Number(rendered.closest('.pdf-page')!.getAttribute('data-page')))
+          if (!el.querySelector('.pdf-page[data-page="' + target + '"] .pdf-paper canvas')) return
+          win.clearTimeout(timer)
+          observer.disconnect()
+          times.push(Math.round(win.performance.now() - start))
+          resolve()
+        })
+        observer.observe(el, { childList: true, subtree: true })
+        el.scrollTop = target === 1 ? 0 : stride * (target - 1) + adjustment
+      })
+    }
+    return { times, order }
+  })
+  t.diagnostic(`Reading canvas pixels: ${pixels}; scroll to raster (ms): ${jumps.times}; first rendered: ${jumps.order}`)
+  assert.deepEqual(jumps.order, [50, 100, 150, 200, 300, 1], 'each jump paints the reading page before either neighbor')
+  await page.locator('.pdf-page[data-page="1"] .pdf-text-layer span').first().waitFor()
+  await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').evaluate(el => el.setAttribute('data-first-paint', 'true'))
+  const firstText = page.locator('.pdf-page[data-page="1"] .pdf-text-layer span').first()
+  await firstText.evaluate(el => el.setAttribute('data-selected', 'true'))
+  await page.getByRole('textbox', { name: 'Page', exact: true }).fill('2')
+  await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
+  await page.locator('.pdf-page[data-page="2"] .pdf-text-layer span').first().waitFor()
+  assert.equal(await firstText.getAttribute('data-selected'), 'true', 'moving to an adjacent page preserves selectable text nodes')
   await page.getByRole('textbox', { name: 'Page', exact: true }).fill('250')
   await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
   await page.locator('.pdf-page[data-page="250"] .pdf-paper canvas').waitFor()
   assert.equal(await page.locator('.pdf-page[data-page="1"]').count(), 0)
+  await page.getByRole('textbox', { name: 'Page', exact: true }).fill('1')
+  await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
+  await page.locator('.pdf-page[data-page="1"] canvas[data-first-paint]').waitFor()
+  await page.getByRole('textbox', { name: 'Page', exact: true }).fill('250')
+  await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
+  await page.locator('.pdf-page[data-page="250"] .pdf-paper canvas').waitFor()
   await page.getByRole('combobox', { name: 'Zoom', exact: true }).click()
   await page.getByRole('option', { name: '100%', exact: true }).click()
   await page.locator('.pdf-page[data-page="250"] .pdf-paper canvas[width="600"]').waitFor()
@@ -238,6 +294,40 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   assert.equal(await scroller.getAttribute('data-pdf-pinching'), null)
   await cdp.detach()
   await mobilePage.close()
+
+  // A large unused stream separates the first page from the cross-reference table.
+  const large = await PDFDocument.create()
+  large.addPage([600, 800]).drawText('Range test')
+  large.context.register(large.context.stream(new Uint8Array(3 * 1024 * 1024)))
+  await fs.writeFile(file, await large.save())
+  const largePage = await browser.newPage()
+  largePage.setDefaultTimeout(8000)
+  largePage.on('pageerror', error => errors.push(error.message))
+  await largePage.addInitScript("localStorage.setItem('mew:locale','en')")
+  readonly = false
+  conflict = false
+  failRange = true
+  await largePage.goto(origin)
+  await largePage.locator('.pdf-empty[role="alert"]').waitFor()
+  failRange = false
+  reads.length = 0
+  await largePage.getByRole('button', { name: 'Retry', exact: true }).click()
+  await largePage.locator('.pdf-text-layer').filter({ hasText: 'Range test' }).waitFor()
+  assert.deepEqual(reads[0], initialRead)
+  assert.ok(reads.length >= 2 && reads.length <= 3, JSON.stringify(reads))
+  assert.ok(reads.slice(1).every(read => read.revision && read.range && read.range !== initialRead.range))
+  await largePage.getByRole('button', { name: 'Pen', exact: true }).click()
+  await largePage.locator('.pdf-live').click({ position: { x: 100, y: 100 } })
+  failRange = true
+  await largePage.getByRole('button', { name: 'Save PDF', exact: true }).click()
+  await largePage.locator('.pdf-empty[role="alert"]').waitFor()
+  failRange = false
+  await largePage.getByRole('button', { name: 'Retry', exact: true }).click()
+  await largePage.getByText('Unsaved annotations', { exact: true }).waitFor()
+  await largePage.getByRole('button', { name: 'Save PDF', exact: true }).click()
+  await largePage.getByText('Saved in PDF', { exact: true }).waitFor()
+  assert.equal((await PDFDocument.load(await fs.readFile(file))).getPage(0).node.Annots()!.size(), 1)
+  await largePage.close()
 
   assert.deepEqual(errors, [], 'no JavaScript or CSP errors')
   t.diagnostic(`Mounted pages: ${await page.locator('.pdf-page').count()}; canvas pixels: ${canvasPixels}`)

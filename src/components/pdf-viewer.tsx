@@ -2,11 +2,12 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 import { canAutoFocusInput, HoverTipLayer, SelectField } from '@mew/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react'
 import { NavArrowLeft, NavArrowRight, Minus, Plus, Download, FloppyDisk, EditPencil, Erase, Undo, Redo, Text } from 'iconoir-react'
-import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useI18n, type TranslationKey } from '../i18n'
 import { loadPdf, exportPdf } from '../utils/pdf-runtime'
 import { pdfDraft } from '../utils/pdf-drafts'
-import { MAX_VIEW_PIXELS, PAGE_GAP, pageAt, pageLayout, PdfRenderQueue, type InkStroke, type PageSize } from '../utils/pdf-geometry'
+import { PAGE_GAP, pageAt, pageLayout, pagePixelBudget, type InkStroke, type PageSize } from '../utils/pdf-geometry'
+import { PdfPageCache, PdfRenderQueue } from '../utils/pdf-render'
 import { capturePdfPinchAnchor, clampPdfZoom, MIN_PDF_ZOOM, pinchCommitScroll, pinchPreviewTransform, roundPdfZoom, type PdfPinchAnchor } from '../utils/pdf-pinch-zoom'
 import { PdfPage, type PdfTool } from './pdf-page'
 import { DownloadLink } from './DownloadLink'
@@ -50,20 +51,30 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
   const viewerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDialogElement>(null)
   const { fullscreen, toggle: toggleFullscreen } = usePdfFullscreen(viewerRef, stageRef)
-  const frame = useRef(0)
   const saveController = useRef<AbortController | null>(null)
   const savedScroll = useRef(0)
   const pendingPinch = useRef<PdfPinchAnchor | null>(null)
-  const queue = useMemo(() => new PdfRenderQueue(), [])
+  const renderer = useMemo(() => pdf && { queue: new PdfRenderQueue(), cache: new PdfPageCache() }, [pdf])
+  const activeTool = busy || !editable ? 'select' : tool
   const scale = zoom === 'fit' ? Math.max(0.1, Math.min(2, (view.width - 32) / fallback.width)) : zoom
   const offsets = useMemo(() => pageLayout(pdf?.numPages ?? 1, known, fallback, scale), [pdf, known, fallback, scale])
   const pinchStateRef = useRef({ scale, zoom, offsets, known, fallback })
-  pinchStateRef.current = { scale, zoom, offsets, known, fallback }
+  useLayoutEffect(() => { pinchStateRef.current = { scale, zoom, offsets, known, fallback } }, [scale, zoom, offsets, known, fallback])
   const previousLayout = useRef<{ pdf: PDFDocumentProxy | null; offsets: Float64Array; scale: number } | null>(null)
   const current = pageAt(offsets, view.top + Math.min(100, view.height / 3)) + 1
-  const first = Math.max(0, pageAt(offsets, view.top) - 1)
-  const last = Math.min((pdf?.numPages ?? 1) - 1, pageAt(offsets, view.top + view.height) + 1)
-  const budget = MAX_VIEW_PIXELS / ((last - first + 1) * 3)
+  const visibleStart = pageAt(offsets, view.top)
+  const visibleEnd = pageAt(offsets, view.top + view.height)
+  const first = Math.max(0, visibleStart - 1)
+  const last = Math.min((pdf?.numPages ?? 1) - 1, visibleEnd + 1)
+  const budget = pagePixelBudget(pdf?.numPages ?? 1, last - first + 1, view.height, fallback.height * scale + PAGE_GAP)
+  useLayoutEffect(() => {
+    renderer?.queue.focus(current, visibleStart + 1, visibleEnd + 1)
+    renderer?.cache.prioritize(current)
+  }, [renderer, current, visibleStart, visibleEnd])
+  useLayoutEffect(() => {
+    renderer?.cache.setReading(activeTool === 'select')
+    return () => renderer?.cache.setReading(false)
+  }, [renderer, activeTool])
   const byPage = useMemo(() => {
     const grouped = new Map<number, InkStroke[]>()
     for (const stroke of ink.strokes) { const list = grouped.get(stroke.page) ?? []; list.push(stroke); grouped.set(stroke.page, list) }
@@ -71,46 +82,62 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
   }, [ink.strokes])
 
   useEffect(() => {
-    let cancelled = false, task: PDFDocumentLoadingTask | null = null
     const controller = new AbortController()
+    const { signal } = controller
+    const fail = (cause: unknown) => {
+      if (signal.aborted) return
+      controller.abort()
+      setPdf(null)
+      setError((cause as Error).message === 'HTTP 403' ? 'pdf.forbidden' : 'pdf.loadFailed')
+    }
     setPdf(null); setError(null); setPasswordNeeded(false); setProgress(null); setKnown(new Map())
     void (async () => {
       try {
-        const response = await requestFetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal })
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        const nextRevision = response.headers.get('X-Mew-Pdf-Revision')
-        if (!nextRevision) throw new Error('Missing PDF revision')
-        if (cancelled) return
-        if (draft.get().strokes.length && draft.get().revision !== nextRevision) { setError('pdf.staleDraft'); return }
+        // A discarded mount should not start a worker or a request.
+        await Promise.resolve()
+        if (signal.aborted) return
+        const { task, revision: nextRevision, editable } = await loadPdf(url, requestFetch, signal, fail)
+        if (signal.aborted) return
+        if (draft.get().strokes.length && draft.get().revision !== nextRevision) {
+          controller.abort()
+          setError('pdf.staleDraft')
+          return
+        }
         revision.current = nextRevision
-        setEditable(response.headers.get('X-Mew-Pdf-Editable') === 'true')
+        setEditable(editable)
         draft.bind(nextRevision)
-        task = loadPdf(`${url}&revision=${encodeURIComponent(nextRevision)}`)
-        task.onPassword = (callback: (password: string) => void) => { if (!cancelled) { passwordCallback.current = callback; setPasswordNeeded(true) } }
-        task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => { if (!cancelled && total) setProgress(Math.min(100, Math.round(100 * loaded / total))) }
+        task.onPassword = (callback: (password: string) => void) => { if (!signal.aborted) { passwordCallback.current = callback; setPasswordNeeded(true) } }
+        task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => { if (!signal.aborted && total) setProgress(Math.min(100, Math.round(100 * loaded / total))) }
         const document = await task.promise
-        if (cancelled) return
+        if (signal.aborted) return
         const firstPage = await document.getPage(1)
-        if (cancelled) return
+        if (signal.aborted) return
         const size = firstPage.getViewport({ scale: 1 })
         setFallback({ width: size.width, height: size.height })
         setKnown(new Map([[1, { width: size.width, height: size.height }]]))
+        task.onProgress = () => { /* Later range reads have no loading indicator. */ }
         setPdf(document); setPasswordNeeded(false)
-      } catch (cause) {
-        if (!cancelled) setError((cause as Error).message === 'HTTP 403' ? 'pdf.forbidden' : 'pdf.loadFailed')
-      }
+      } catch (cause) { fail(cause) }
     })()
-    return () => { cancelled = true; controller.abort(); passwordCallback.current = null; void task?.destroy().catch(() => {}) }
+    return () => { controller.abort(); passwordCallback.current = null }
   }, [url, retry, draft, ink.generation, requestFetch])
 
-  useEffect(() => () => { saveController.current?.abort(); draft.flush(); cancelAnimationFrame(frame.current) }, [draft])
-  useEffect(() => {
+  useEffect(() => () => { saveController.current?.abort(); draft.flush() }, [draft])
+  useLayoutEffect(() => {
     const element = scrollRef.current
     if (!element) return
     element.scrollTop = savedScroll.current
     const update = () => {
-      if (frame.current) return
-      frame.current = requestAnimationFrame(() => { frame.current = 0; savedScroll.current = element.scrollTop; setView({ width: element.clientWidth, height: element.clientHeight, top: element.scrollTop }) })
+      const width = element.clientWidth, height = element.clientHeight, top = element.scrollTop
+      savedScroll.current = top
+      // Native scrolling needs no React work between page boundaries.
+      const layout = pinchStateRef.current.offsets
+      const marker = Math.min(100, height / 3)
+      setView(old => old.width === width && old.height === height &&
+        pageAt(layout, old.top) === pageAt(layout, top) &&
+        pageAt(layout, old.top + marker) === pageAt(layout, top + marker) &&
+        pageAt(layout, old.top + height) === pageAt(layout, top + height)
+        ? old : { width, height, top })
     }
     const resize = new ResizeObserver(update)
     resize.observe(element); element.addEventListener('scroll', update, { passive: true }); update()
@@ -319,17 +346,22 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
 
   const onSize = useCallback((number: number, size: PageSize) => {
     setKnown(previous => {
-      const old = previous.get(number)
-      if (old?.width === size.width && old.height === size.height) return previous
+      const old = previous.get(number) ?? fallback
+      if (old.width === size.width && old.height === size.height) return previous
       return new Map(previous).set(number, size)
     })
-  }, [])
+  }, [fallback])
   const onInk = useCallback((stroke: InkStroke) => { draft.change([...draft.get().strokes, stroke]); setSaved(false); onEdit?.() }, [draft, onEdit])
   const onErase = useCallback((ids: Set<string>) => { draft.change(draft.get().strokes.filter(stroke => !ids.has(stroke.id))); setSaved(false) }, [draft])
 
   function jump(page: number) {
     const target = Math.max(1, Math.min(pdf?.numPages ?? 1, Math.round(page) || 1))
-    scrollRef.current?.scrollTo({ top: offsets[target - 1] })
+    const element = scrollRef.current
+    if (element) {
+      element.scrollTop = offsets[target - 1]
+      savedScroll.current = element.scrollTop
+      setView({ width: element.clientWidth, height: element.clientHeight, top: element.scrollTop })
+    }
     setPageInput(String(target))
   }
   function zoomTo(next: number | 'fit') {
@@ -420,12 +452,14 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
     </HoverTipLayer>
     {error ? <div className="pdf-empty" role="alert"><strong>{t(error)}</strong><span>{name}</span><div className="pdf-empty-actions">{error === 'pdf.staleDraft' ? <button type="button" className="mew-accent-button" onClick={() => { draft.clear(); setRetry(n => n + 1) }}>{t('pdf.discardDraft')}</button> : <button type="button" className="mew-accent-button" onClick={() => setRetry(n => n + 1)}>{t('pdf.retry')}</button>}<DownloadLink href={download} name={name}>{t('media.download')}</DownloadLink></div></div>
       : passwordNeeded ? <form className="pdf-empty" onSubmit={event => { event.preventDefault(); passwordCallback.current?.(password); setPassword(''); setPasswordNeeded(false) }}><label htmlFor={passwordId}>{t('pdf.password')}</label><div className="pdf-password-row"><input id={passwordId} type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} autoFocus={canAutoFocusInput()} /><button type="submit" className="mew-accent-button">{t('pdf.open')}</button></div></form>
-      : !pdf ? <div className="pdf-empty" role="status"><span>{t('pdf.loading')}</span>{progress !== null && <progress max={100} value={progress} aria-label={t('pdf.loading')} />}</div>
+      : !pdf || !renderer ? <div className="pdf-empty" role="status"><span>{t('pdf.loading')}</span>{progress !== null && <progress max={100} value={progress} aria-label={t('pdf.loading')} />}</div>
       : <div ref={scrollRef} className="pdf-scroll" tabIndex={0} aria-label={t('pdf.document')}>
         <div ref={pagesRef} className={`pdf-pages${inverted ? ' pdf-inverted' : ''}`} style={{ height: offsets[offsets.length - 1] + PAGE_GAP, minWidth: Math.max(view.width - 32, ...Array.from({ length: last - first + 1 }, (_, i) => (known.get(first + i + 1) ?? fallback).width * scale)) }}>
           {Array.from({ length: last - first + 1 }, (_, index) => {
             const number = first + index + 1
-            return <PdfPage key={number} pdf={pdf} number={number} size={known.get(number) ?? fallback} top={offsets[number - 1]} scale={scale} budget={budget} queue={queue} onSize={onSize} strokes={byPage.get(number) ?? EMPTY_INK} tool={busy || !editable ? 'select' : tool} color={color} width={width} onInk={onInk} onErase={onErase} />
+            return <PdfPage key={number} pdf={pdf} number={number} size={known.get(number) ?? fallback} top={offsets[number - 1]} scale={scale} budget={budget.paper} inkBudget={budget.ink}
+              queue={renderer.queue} cache={renderer.cache} visible={number > visibleStart && number <= visibleEnd + 1} onSize={onSize}
+              strokes={byPage.get(number) ?? EMPTY_INK} tool={activeTool} color={color} width={width} onInk={onInk} onErase={onErase} />
           })}
         </div>
       </div>}
