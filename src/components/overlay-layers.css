@@ -47,7 +47,7 @@
    The doubled `:root` keeps this rule above component styles. */
 :root:root :is(
   [role='menu']:not(:where([data-inline-menu])), [role='listbox']:not(:where([data-inline-listbox])), [role='tooltip'], [data-floating-panel], .cm-tooltip,
-  .mew-overlay-surface:not([data-agent-chat-card], [data-agent-popup-input]), .mewcat-notifications,
+  .mew-overlay-surface:not([data-agent-chat-card], [data-agent-popup-input], [data-agent-input], [data-git-commit-input]), .mewcat-notifications,
   [role='dialog']:is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
   [role='dialog']:not(.bg-surface-deep, .bg-surface, .bg-surface-raised, .bg-surface-hover) > :is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
   :where(:root:not(.dark) .fixed.inset-0[class*='bg-black/']) > :is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
@@ -67,9 +67,13 @@
 :root:root [data-agent-chat-card].mew-overlay-surface {
   background-color: transparent;
 }
-:root:root [data-agent-popup-input].mew-overlay-surface {
+:root:root :is([data-agent-popup-input], [data-agent-input], [data-git-commit-input]).mew-overlay-surface {
   --mew-overlay-background: color-mix(in srgb, color-mix(in srgb, var(--color-surface-deep) var(--mew-overlay-background-weight), var(--color-surface-solid, var(--color-surface))) 75%, transparent);
   background-color: var(--mew-overlay-background);
+}
+:root:root :is([data-agent-input]:not([data-agent-popup-input]), [data-git-commit-input]).mew-overlay-surface {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
 :root {

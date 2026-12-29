@@ -55,7 +55,7 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
   return <form ref={form} aria-label={uiText('커밋 작성')} className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col p-2"
     style={{ height: visibleHeight }} onSubmit={event => { event.preventDefault(); onSubmit() }}>
     {/* Concentric with the send button: its radius plus the 4px (mx-1 mb-1) gap to this edge. */}
-    <div data-git-commit-input className="mew-overlay-surface pointer-events-auto relative flex min-h-0 flex-1 flex-col rounded-2xl bg-surface-raised shadow-xl">
+    <div data-git-commit-input className="mew-overlay-surface pointer-events-auto relative flex min-h-0 flex-1 flex-col rounded-2xl bg-surface shadow-[0_0_0_1px_var(--color-edge-bright)]">
       <div role="separator" tabIndex={0} aria-label={uiText('입력창 높이 조절')} aria-orientation="horizontal"
         aria-valuemin={minHeight} aria-valuemax={maxHeight} aria-valuenow={visibleHeight}
         title={uiText('끌어서 입력창 높이 조절')}

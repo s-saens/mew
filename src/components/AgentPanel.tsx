@@ -6092,7 +6092,7 @@ function AgentSessionView({
             )}
           </AgentComposerToggles>
           {/* Concentric with the send button: its radius plus the 4px (mx-1 mb-1) gap to this edge. */}
-          <div data-agent-input data-agent-popup-input={popup ? '' : undefined} data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${popup ? 'mew-overlay-surface bg-surface shadow-[0_0_0_1px_var(--color-edge-bright)]' : view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
+          <div data-agent-input data-agent-popup-input={popup ? '' : undefined} data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${popup || view === 'composer' ? 'mew-overlay-surface bg-surface shadow-[0_0_0_1px_var(--color-edge-bright)]' : 'bg-surface'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           {/* 입력 박스 윗변이 손잡이다. 둥근 모서리는 빼고, 투명한 hit area를 위아래로 넓혀 쉽게 잡힌다. */}
           <div
             role="separator"
