@@ -213,11 +213,8 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
     await mobilePage.waitForTimeout(20)
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await mobilePage.waitForFunction(() => {
-    const label = document.querySelector<HTMLElement>('.pdf-zoom-field [role="combobox"]')?.innerText ?? ''
-    const match = label.match(/^(\d+)%$/)
-    return !!match && Number(match[1]) > 100
-  })
+  await mobileZoom.filter({ hasText: /^\d+%$/ }).waitFor()
+  assert.ok(Number.parseInt(await mobileZoom.innerText(), 10) > 100, 'pinch increases zoom above 100%')
   assert.equal(await scroller.evaluate(el => el.ownerDocument.defaultView!.visualViewport!.scale), beforeViewportScale, 'pinch zooms the PDF without zooming the workspace viewport')
   assert.equal(await scroller.getAttribute('data-pdf-pinching'), null, 'pinch state clears on release')
   const emitTouch = (type: string, distance: number, count = 2) => scroller.evaluate((el, input) => {
