@@ -181,7 +181,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx', 'src/components/antigravity-instruction-prompt.tsx', 'src/components/agent-auth-panel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/panel-notice.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-history-list.tsx', 'src/components/agent-session-grid.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx', 'src/components/antigravity-instruction-prompt.tsx', 'src/components/agent-auth-panel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/panel-notice.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
@@ -270,6 +270,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname.endsWith('/browser')) {
           hostBrowserRequests += 1
           return route.fulfill({ status: 403, json: { error: 'Server browser unavailable' } })
+        }
+        if (mode === 'clear' && pathname === '/api/agent/history/search') {
+          return route.fulfill({ json: { sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Past task' }] } })
         }
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
@@ -547,9 +550,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (mode === 'clear') {
         const saved = session.getByText('Saved conversation', { exact: true })
         await page.evaluate('window.holdClear=true')
-        const clear = session.getByRole('button', { name: '대화 비우기', exact: true })
+        const clear = session.getByRole('button', { name: '대화 비우기', exact: true }).first()
         await clear.click()
         assert.equal(await saved.isVisible(), false, 'idle Clear hides the transcript before the server replies')
+        const past = session.locator('[data-agent-empty-history]').getByRole('button', { name: /Past task/ })
+        await past.waitFor()
+        assert.equal(await past.isDisabled(), true, 'history is visible but cannot interrupt clear')
         await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:[]}})")
         await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
         assert.equal(await saved.isVisible(), false, 'session initialization keeps the transcript hidden')
@@ -558,6 +564,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
         await clear.click()
         assert.equal(await saved.isVisible(), true, 'busy Clear keeps the conversation visible')
+        assert.equal(await past.isVisible(), false)
         await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:['/clear']}})")
         await session.locator('[data-agent-clear-feedback="queued"]').waitFor()
         await page.evaluate('window.sockets.first.open()')
@@ -565,7 +572,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.equal(await saved.isVisible(), false)
         await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:['/clear']}})")
         await saved.waitFor()
+        assert.equal(await past.isVisible(), false)
         assert.equal(await composerValue(draft), 'Keep this unsent draft')
+
+        await page.evaluate('window.sockets.first.open()')
+        await draft.press('Control+r')
+        const search = session.getByRole('textbox', { name: '대화 검색' })
+        await search.fill('Past')
+        await search.press('Enter')
+        await past.waitFor()
+        await page.evaluate("window.sockets.first.emit({type:'reset'});window.sockets.first.emit({type:'meta',meta:{sessionId:'new',busy:false,queued:[],canLoad:true}})")
+        await session.locator('[data-agent-clear-feedback="cleared"]').waitFor()
+        assert.equal(await search.inputValue(), 'Past')
+        assert.equal(await past.isEnabled(), true)
         assert.deepEqual(errors, [])
         await page.close()
         continue
@@ -618,10 +637,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const clearFeedback = session.locator('[data-agent-clear-feedback]')
       assert.equal(await page.evaluate('window.clearFeedbackAtSend'), 'clearing', 'feedback DOM exists before sending any clear request')
       await page.evaluate('window.holdClear=true')
-      await session.getByRole('button', { name: '대화 비우기', exact: true }).click()
+      await session.getByRole('button', { name: '대화 비우기', exact: true }).first().click()
       assert.equal(await clearFeedback.getAttribute('data-agent-clear-feedback'), 'clearing')
       assert.equal(await clearFeedback.innerText(), '대화 비우는 중…')
-      assert.equal(await session.getByRole('button', { name: '대화 비우기', exact: true }).isDisabled(), true)
+      assert.equal(await session.getByRole('button', { name: '대화 비우기', exact: true }).first().isDisabled(), true)
       await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:Array(7).fill('/clear'),queuedKinds:Array(7).fill('clear')}})")
       assert.equal(await clearFeedback.getAttribute('data-agent-clear-feedback'), 'clearing', 'an unrelated meta update cannot acknowledge clear')
       await draft.press('Control+r')
@@ -641,7 +660,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate("window.sockets.first.emit({type:'reset'});window.sockets.first.open()")
       await clearFeedback.filter({ hasText: '대화를 비웠습니다' }).waitFor()
       await clearFeedback.waitFor({ state: 'hidden' })
-      await session.getByRole('button', { name: '대화 비우기', exact: true }).click()
+      await session.getByRole('button', { name: '대화 비우기', exact: true }).first().click()
       await clearFeedback.filter({ hasText: '대화 비우는 중…' }).waitFor()
       await page.evaluate("window.sockets.first.emit({type:'error',message:'Clear failed'})")
       await clearFeedback.waitFor({ state: 'hidden' })

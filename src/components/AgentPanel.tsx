@@ -5696,9 +5696,9 @@ function AgentSessionView({
           }
           if (event.detail > 0 && !event.target.closest('a, input, textarea, select, [contenteditable]:not([contenteditable="false"])')) event.currentTarget.focus({ preventScroll: true })
         }}
-        inert={conversationLoading || hideTranscript} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className={`group/conversation min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-(--agent-conversation-bottom) text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink pt-3 ${popup && connected && timeline.length > 0 ? '[--agent-conversation-bottom:40px]' : '[--agent-conversation-bottom:12px]'}`}
+        inert={conversationLoading} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className={`group/conversation min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-(--agent-conversation-bottom) text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink pt-3 ${popup && connected && timeline.length > 0 ? '[--agent-conversation-bottom:40px]' : '[--agent-conversation-bottom:12px]'}`}
         data-popup={popup ? '' : undefined}>
-        {!conversationLoading && timeline.length === 0 && startupPrompts.length === 0 && (
+        {!conversationLoading && (hideTranscript || timeline.length === 0) && startupPrompts.length === 0 && (
           !historyPreview && !targetView && showAntigravityInstructionPrompt ? (
             <div className="flex min-h-full items-center justify-center text-center text-ink-muted">
               <AntigravityInstructionPrompt key={replyScope} onChoose={(disable, remember) => {
@@ -5708,6 +5708,7 @@ function AgentSessionView({
             </div>
           ) : !historyPreview && !targetView && !auth && onResumeSession && onRefreshClaims ? (
             <AgentEmptyHistory
+              actionsDisabled={hideTranscript || busy}
               cwd={cwd}
               active={visible && view === 'chat'}
               takenIds={takenIds}
@@ -5775,7 +5776,7 @@ function AgentSessionView({
       {conversationLoading && <div data-agent-loading className="absolute inset-0 overflow-hidden">
         <AgentLoadingBubbles label={t('common.loading')} active={visible} />
       </div>}
-      {clearFeedback && <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-3" data-agent-clear-feedback={clearFeedback}>
+      {clearFeedback && <div className={`pointer-events-none absolute inset-x-0 flex justify-center px-3 ${hideTranscript || timeline.length === 0 ? 'bottom-2' : 'top-2'}`} data-agent-clear-feedback={clearFeedback}>
         <div role="status" className="flex max-w-full items-center gap-2 rounded bg-surface-raised px-3 py-2 text-xs text-ink shadow-md">
           <span aria-hidden="true" className={clearFeedback === 'clearing' && visible ? 'motion-safe:animate-pulse' : ''}><ClearGlyph /></span>
           {clearFeedback === 'clearing' ? uiText("대화 비우는 중…") : clearFeedback === 'queued' ? uiText("/clear를 대기열에 추가했습니다") : uiText("대화를 비웠습니다")}

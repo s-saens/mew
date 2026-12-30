@@ -374,6 +374,7 @@ export function AgentHistoryRows({
 }
 
 export function AgentEmptyHistory({
+  actionsDisabled,
   cwd,
   active,
   takenIds,
@@ -381,6 +382,7 @@ export function AgentEmptyHistory({
   onPick,
   popup = false,
 }: {
+  actionsDisabled: boolean
   cwd: string | null
   active: boolean
   takenIds: string[]
@@ -421,9 +423,11 @@ export function AgentEmptyHistory({
 
   const loading = sessions === null || queryChanged
   const showEmptyFallback = !loading && !searchError && !query && sessions.length === 0
+  // Keep history visible and independently scrollable while the old transcript is hidden.
+  const layer = 'visible absolute inset-3 overflow-y-auto'
   if (showEmptyFallback) {
     return (
-      <div data-agent-empty-state="" className="flex min-h-full items-center justify-center text-center text-ink-muted">
+      <div data-agent-empty-state="" className={`${layer} flex items-center justify-center text-center text-ink-muted`}>
         {t('agent.emptyConversation')}
       </div>
     )
@@ -432,7 +436,7 @@ export function AgentEmptyHistory({
   return (
     <div
       data-agent-empty-state=""
-      className={`flex min-h-full w-full flex-col ${popup ? 'pb-8' : ''}`}
+      className={`${layer} flex flex-col ${popup ? 'pb-8' : ''}`}
     >
       <div data-agent-empty-history className="flex w-full flex-col gap-2 text-xs">
         <AgentHistorySearchForm
@@ -460,10 +464,10 @@ export function AgentEmptyHistory({
             <AgentHistoryRows
               sessions={sessions}
               takenIds={takenIds}
-              loadingClaims={loadingClaims}
+              loadingClaims={loadingClaims || actionsDisabled}
               queryChanged={queryChanged}
               onPick={onPick}
-              onDelete={deleteSession}
+              onDelete={actionsDisabled ? undefined : deleteSession}
               itemClassName="px-2.5 py-2 enabled:cursor-pointer"
             />
           </div>
