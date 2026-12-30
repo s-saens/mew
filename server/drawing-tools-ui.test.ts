@@ -111,7 +111,9 @@ test('drawing pen, theme transparency, PNG alpha and configurable snapping work 
         const surface = element.closest('[role="dialog"]')!
         return { background: style.backgroundColor, image: style.backgroundImage, surface: browserWindow.getComputedStyle(surface).backgroundColor }
       })
-      assert.deepEqual(transparency, { background: 'rgba(0, 0, 0, 0)', image: 'none', surface: 'color(srgb 0.0392157 0.0392157 0.0392157 / 0.7)' })
+      assert.deepEqual(transparency, { background: 'rgba(0, 0, 0, 0)', image: 'none', surface: width < 768 ? 'rgba(0, 0, 0, 0)' : 'color(srgb 0.0392157 0.0392157 0.0392157 / 0.7)' })
+      const toolbar = (await dialog.locator('.drawing-toolbar').boundingBox())!
+      assert.ok(toolbar.height <= 32 && toolbar.y + toolbar.height <= (await stage.boundingBox())!.y + 1, 'compact toolbar stays above the canvas')
       for (const controls of ['.drawing-toolbar', '.drawing-bottom-left', '.drawing-bottom-right']) {
         const bounds = await dialog.locator(controls).boundingBox()
         assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width, `${controls} fits at ${width}px`)

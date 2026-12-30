@@ -61,9 +61,12 @@
 }
 .drawing-selection [data-rotate-handle]:hover .drawing-rotate-disc { transform: scale(1.1); }
 .drawing-selection [data-rotate-handle]:active { cursor: grabbing; }
-.drawing-toolbar, .drawing-bottom-left, .drawing-bottom-right, .drawing-stroke-width { position: absolute; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--color-edge-bright); border-radius: 10px; background: var(--color-surface); color: var(--color-ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08); }
-.drawing-toolbar { top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); }
-.drawing-tool-list { display: flex; align-items: center; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--color-edge-bright) transparent; }
+.drawing-bottom-left, .drawing-bottom-right, .drawing-stroke-width { position: absolute; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--color-edge-bright); border-radius: 10px; background: var(--color-surface); color: var(--color-ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08); }
+.drawing-toolbar { position: relative; z-index: 3; display: flex; flex: none; align-items: center; gap: 4px; height: 32px; padding: 0 6px; background: var(--color-surface); border-bottom: 1px solid var(--color-edge); }
+.drawing-tool-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.drawing-toolbar :is(.drawing-icon, .drawing-paint-buttons > button) { width: 24px; height: 24px; flex: 0 0 24px; padding: 4px; border-radius: 4px; outline-offset: -2px; }
+.drawing-toolbar .drawing-icon svg { width: 14px; height: 14px; }
+.drawing-toolbar .drawing-zoom { height: 24px; }
 .drawing-stroke-width { bottom: 60px; left: 12px; gap: 4px; padding: 4px 6px; }
 .drawing-stroke-width .drawing-number { width: 104px; height: 28px; border-color: var(--color-edge); border-radius: 6px; background: var(--color-surface-raised); }
 .drawing-stroke-presets { display: flex; align-items: center; gap: 2px; }
@@ -145,28 +148,9 @@
 .drawing-retry-btn:hover { background: var(--color-surface-inverse); color: var(--color-surface-deep); border-color: transparent; }
 .drawing-retry-btn svg { width: 15px; height: 15px; }
 .drawing-embedded .drawing-stage-overlay { inset: 0; }
-.drawing-embedded .drawing-toolbar {
-  position: static;
-  transform: none;
-  flex: none;
-  width: auto;
-  max-width: none;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 16px;
-  padding: 5px 6px;
-  background: var(--color-surface);
-  border: 0;
-  border-bottom: 1px solid var(--color-edge);
-  border-radius: 0;
-  box-shadow: none;
-}
-.drawing-embedded :is(.drawing-tool-list, .drawing-view-controls) {
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--color-surface-raised);
-}
-.drawing-embedded .drawing-view-controls > div { background: transparent; }
+.drawing-embedded .drawing-toolbar { overflow-x: auto; scrollbar-width: none; }
+.drawing-embedded :is(.drawing-tool-list, .drawing-view-controls) { flex: none; overflow: visible; max-width: none; }
+.drawing-embedded .drawing-tool-list { margin-right: auto; }
 .drawing-embedded .drawing-icon:hover:not(:disabled, [aria-pressed="true"]) { background: var(--color-surface-hover); }
 .drawing-embedded .drawing-icon[aria-pressed="true"] { box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
 .drawing-view-controls {
@@ -176,7 +160,7 @@
   max-width: 100%;
   overflow-x: auto;
 }
-.drawing-view-controls > div {
+.drawing-embedded .drawing-view-controls > div {
   position: static;
   padding: 0;
   border: 0;
@@ -223,7 +207,6 @@
   .drawing-name { padding: 6px 4px; }
   .drawing-header-actions { gap: 2px; }
   .drawing-save { padding: 0 10px; }
-  .drawing-toolbar { top: 8px; gap: 0; padding: 3px; border-radius: 8px; }
   .drawing-tool-list { gap: 0; }
   .drawing-stroke-width { left: 6px; bottom: 56px; padding: 3px 5px; border-radius: 8px; max-width: calc(100% - 12px); }
   .drawing-stroke-width .drawing-number { width: 92px; }

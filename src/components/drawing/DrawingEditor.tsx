@@ -1074,7 +1074,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
           </div>
         </header>}
         {error && !(!imageLoading && !imageLoaded) && <div className="drawing-error" role="alert"><span>{error}</span><button type="button" aria-label={uiText('오류 닫기')} onClick={() => setError('')}><Xmark /></button></div>}
-        {embedded && toolbar}
+        {toolbar}
         <div ref={stageRef} className="drawing-stage" inert={busy || imageLoading || !imageLoaded} data-tool={tool} data-panning={panning || undefined} data-canvas-resize={canvasResizing || undefined} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }} onDrop={event => { event.preventDefault(); void insertImages([...event.dataTransfer.files], worldAt(pointOf(event, true))) }}>
           {doc.grid.visible && <div ref={gridLayerRef} className="drawing-grid-layer" aria-hidden="true" style={{ backgroundSize: `${gridStepPx}px ${gridStepPx}px`, backgroundPosition: `${view.x}px ${view.y}px` }} />}
           <svg ref={svgRef} data-drawing-canvas tabIndex={0} aria-label={uiText('그림 캔버스')} role="application" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event => pointerUp(event)} onPointerCancel={event => pointerUp(event, true)}
@@ -1179,7 +1179,6 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
               const text = event.target.value
               preview({ ...docRef.current, objects: docRef.current.objects.map(object => object.id === textId ? measureText({ ...object, text }) : object) })
             }} onBlur={finishText} onKeyDown={event => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && shortcutKey(event) === 's') { event.preventDefault(); void save() } else if (event.key === 'Escape' || (event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText() } }} /></div>}
-          {!embedded && toolbar}
           {(embedded ? panel === 'tool' : showStrokeWidth) && <div className="drawing-stroke-width">
             {embedded && paintControls}
             {showStrokeWidth && <>

@@ -1,11 +1,15 @@
 ---
 title: "Hotview drawing insertion, freehand pen, transparency, and snapping"
-description: "Records the 2026-11-02 integration of the drawing board into Hotview, transparent image export, freehand input, configurable object snapping, and cached path bounds. Separates isolated browser and geometry verification from physical-device behavior and user-owned runtime application."
+description: "Records the 2026-11-02 integration of the drawing board into Hotview, transparent image export, freehand input, configurable object snapping, and cached path bounds, plus the compact toolbar update. Separates isolated browser and geometry verification from physical-device behavior and user-owned runtime application."
 created: "2026-11-02"
-updated: "2026-11-02"
+updated: "2026-12-30"
 ---
 
 # Hotview drawing insertion, freehand pen, transparency, and snapping
+
+## Compact toolbar verification (2026-12-30)
+
+The [drawing board](../features/terminals-agents-automation/agent-drawing-editor.md#workspace-and-grid) now reserves one compact row above the canvas to keep the tools clear of the artwork. Isolated Chromium tests verified placement at 1100px, 390px and 320px, pen input, color selection, snapping, layers and PNG export. The mobile dialog test checks the transparent surface used by phone overlays. Type checking passed locally. Physical devices, builds and deployment were outside this check.
 
 ## Purpose and behavior
 

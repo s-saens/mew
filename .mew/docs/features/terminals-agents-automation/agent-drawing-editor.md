@@ -4,8 +4,8 @@ parent: "mew-agents"
 title: "Agent Drawing Board"
 status: "implemented"
 created: "2026-10-16"
-updated: "2026-12-28"
-description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, opt-in grid and object snapping, transformations, named layers with visibility and ordering, drag-to-adjust number fields, the shaded area outside the canvas, fonts, and layout-independent shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
+updated: "2026-12-30"
+description: "Defines the compact single-row drawing toolbar, new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, opt-in grid and object snapping, transformations, named layers with visibility and ordering, drag-to-adjust number fields, the shaded area outside the canvas, fonts, and layout-independent shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
 files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/DrawingLayers.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
 상위파일: "_terminals-agents-automation.md"
 ---
@@ -23,6 +23,8 @@ If there are unsaved changes, choose **Keep editing** or the red **Close** butto
 Both entry points use `DeferredDrawingEditor` with a local error boundary around the lazy drawing module. Loading shows a closable dialog. A failed chunk download, module evaluation, or React render shows a drawing-specific alert with **Close**, **Refresh**, and conditional server-restart guidance after an update. Closing preserves the surrounding document and agent input; the app does not refresh automatically. A failed drawing render can discard its in-memory drawing. Reopening does not guarantee recovery because the browser and React can retain a rejected import; refresh after correcting the underlying problem. Shared application fallback behavior follows [runtime error recovery](../../development/browser-startup.md#workspace-initialization).
 
 ## Workspace and Grid
+
+The drawing tools occupy one 32px row above the canvas. The dialog keeps the color controls beside the horizontally scrollable tool list. In the embedded image editor, drawing and view controls share one horizontally scrollable row. Both layouts use 24px buttons and 14px icons without separate group backgrounds.
 
 Draw while panning the workspace without setting a canvas width or height in advance. The origin `(0, 0)` is marked with a crosshair and axes. Positive X points right and positive Y points down, with units in workspace-coordinate px. Zooming the view does not change these coordinate values. On the board and in attachment previews, strokes follow the touch, pen, or mouse position at every workspace zoom level.
 
