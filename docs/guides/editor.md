@@ -107,15 +107,15 @@ Click a file in the file tree to open it in the viewer for its format.
 
 ## Reading and Annotating PDFs
 
-Click a PDF to open the mew viewer. Use the toolbar at the top of the viewer to select a page number, **Fit Width**, or zoom level. On touchscreens, pinch with two fingers on the document to zoom between 25% and 400% around the pinch center. Use **Text Selection · Scroll** to read the document or copy text. On small screens, swipe the annotation toolbar left or right to see the remaining tools.
+Click a PDF to open the mew viewer. Use the toolbar at the top of the viewer to select a page number, **Fit Width**, or zoom level. On touchscreens, pinch with two fingers on the document to zoom between 25% and 400% around the pinch center. PDFs open in reading mode. On writable PDFs, click **Edit** to activate the pen and show a second toolbar below the first. Click **Edit** again to return to reading. Switching modes keeps your annotations without saving them to the PDF.
 
-Click **Invert Colors**, the semicircle icon at the start of the annotation tools, to turn white backgrounds black and black text white. Images and annotations are also inverted; click again to restore the original colors. This is also available for read-only PDFs. It changes only the display, so saved and downloaded PDFs retain their original colors. The setting persists during fullscreen, zooming, and page navigation; reopening the viewer starts with the default colors.
+Click **Invert Colors**, the semicircle icon in the top toolbar, to turn white backgrounds black and black text white. Images and annotations are also inverted; click again to restore the original colors. This is also available for read-only PDFs. It changes only the display, so saved and downloaded PDFs retain their original colors. The setting persists during fullscreen, zooming, and page navigation; reopening the viewer starts with the default colors.
 
 Click **PDF Fullscreen** in the top toolbar to hide tabs, the file explorer, and other app UI, showing only the PDF and its toolbar. Return using **Exit PDF Fullscreen** in the same location or `Esc`. Switching preserves annotations, the selected tool, and the current page. If the browser does not allow element fullscreen, it switches to a mode that fills the browser's content area; the browser's own address bar may remain visible.
 
 - For editable PDFs, use **Pen**·**Highlighter** to annotate with a mouse, touch, or pen. You can choose the pen color and thickness. To move the document by touch, return to the text selection tool.
 - **Erase New Annotations** removes entire strokes drawn in the current session. Annotation undo and redo are supported, along with `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`·`Ctrl+Y`.
-- Use **Save PDF** or `Ctrl/Cmd+S` with the PDF body focused to save annotations to the original file. PDFs require explicit saving, which does not create a Git commit. Annotations are stored as standard PDF vector annotations, so they are visible and printable in other PDF tools.
+- In edit mode, use **Save PDF** or `Ctrl/Cmd+S` with the PDF body focused to save annotations to the original file. PDFs require explicit saving, which does not create a Git commit. Annotations are stored as standard PDF vector annotations, so they are visible and printable in other PDF tools.
 - The download button downloads an **annotated PDF copy** if annotations exist, or the original otherwise. If the original changes elsewhere, overwriting stops and annotations are retained. If all bytes of the original have already been read, you can download an annotated copy.
 - Unsaved drafts are kept in browser storage per account and document and restored after switching tabs or refreshing. A notice appears if storage fails because space is unavailable or storage is blocked. Drafts do not sync to other browsers or devices. If the original version has changed during restoration, the draft is not automatically applied over it.
 
@@ -128,7 +128,7 @@ Saved annotations reappear as part of the PDF and are excluded from mew's eraser
 | Edit Markdown or code | Current contents of the server file | Check autosave status and errors |
 | Commit the current text file | That file's Git history | `Ctrl+S` or Menu → **Commit** |
 | Commit multiple files | Git history for selected files | Dock → **Git**, check files, and commit |
-| Save PDF annotations | Apply annotations to the original PDF | PDF **Save** or `Ctrl/Cmd+S` with the body focused |
+| Save PDF annotations | Apply annotations to the original PDF | In edit mode, **Save PDF** or `Ctrl/Cmd+S` with the body focused |
 
 Edited body content is automatically saved to disk, and the editor displays save status and errors. Autosave does not create Git commits. To record the current file in a Git repository's history, press `Ctrl+S` or select Header Menu → **Commit**. To commit changes across the repository, use the [Git Work Panel](projects.md#git-operations-panel).
 

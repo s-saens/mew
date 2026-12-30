@@ -42,7 +42,9 @@ export default function PdfViewer({ src, download, name, identity, onEdit, toolb
   const [fallback, setFallback] = useState(DEFAULT_SIZE)
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [inverted, setInverted] = useState(false)
-  const [tool, setTool] = useState<PdfTool>('select')
+  const [editingDraft, setEditingDraft] = useState<typeof draft | null>(null)
+  const editing = editable && editingDraft === draft
+  const [tool, setTool] = useState<PdfTool>('pen')
   const [color, setColor] = useState(COLORS[0])
   const [width, setWidth] = useState(2)
   const [view, setView] = useState({ width: 800, height: 600, top: 0 })
@@ -52,6 +54,15 @@ export default function PdfViewer({ src, download, name, identity, onEdit, toolb
   const viewerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDialogElement>(null)
   const { fullscreen, toggle: toggleFullscreen } = usePdfFullscreen(viewerRef, stageRef)
+  const [fitsEditor, setFitsEditor] = useState(false)
+  useLayoutEffect(() => {
+    if (!toolbarHost) return
+    const measure = () => setFitsEditor(toolbarHost.clientWidth >= 400)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(toolbarHost)
+    return () => observer.disconnect()
+  }, [toolbarHost])
   const wasFullscreen = useRef(false)
   useLayoutEffect(() => {
     // Changing the portal target replaces the original fullscreen button.
@@ -62,7 +73,7 @@ export default function PdfViewer({ src, download, name, identity, onEdit, toolb
   const savedScroll = useRef(0)
   const pendingPinch = useRef<PdfPinchAnchor | null>(null)
   const renderer = useMemo(() => pdf && { queue: new PdfRenderQueue(), cache: new PdfPageCache() }, [pdf])
-  const activeTool = busy || !editable ? 'select' : tool
+  const activeTool = busy || !editing ? 'select' : tool
   const scale = zoom === 'fit' ? Math.max(0.1, Math.min(2, (view.width - 32) / fallback.width)) : zoom
   const offsets = useMemo(() => pageLayout(pdf?.numPages ?? 1, known, fallback, scale), [pdf, known, fallback, scale])
   const pinchStateRef = useRef({ scale, zoom, offsets, known, fallback })
@@ -406,7 +417,11 @@ export default function PdfViewer({ src, download, name, identity, onEdit, toolb
   const ready = !!pdf && !busy
   const toolbar = (
     <HoverTipLayer className="contents" portalTarget={fullscreen ? viewerRef.current : undefined}>
-    <div className="pdf-top-bar" role="group" aria-label={t('pdf.tools')}>
+    <div className="pdf-top-bar">
+    {editable && button('pdf.edit', <><EditPencil aria-hidden="true" />{t('pdf.edit')}</>, () => {
+      setEditingDraft(editing ? null : draft)
+      setTool('pen')
+    }, !ready, editing)}
     <div className="pdf-toolbar" role="group" aria-label={t('pdf.navigation')}>
       <div className="pdf-controls">
         {button('pdf.previous', <NavArrowLeft aria-hidden="true" />, () => jump(current - 1), !ready || current === 1)}
@@ -421,16 +436,30 @@ export default function PdfViewer({ src, download, name, identity, onEdit, toolb
         {button('pdf.zoomIn', <Plus aria-hidden="true" />, () => zoomTo(scale * 1.2), !ready || scale >= 4)}
       </div>
       <div className="pdf-controls pdf-file-actions">
+        {button('pdf.invertColors', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" /></svg>, () => setInverted(value => !value), !pdf, inverted)}
         {ink.strokes.length > 0 ? button('pdf.downloadCopy', <Download aria-hidden="true" />, () => void save(true), !ready) : <span className="pdf-tip-anchor" data-tip={t('media.download')}><DownloadLink href={download} name={name} className="pdf-download" overlayContainer={viewerRef.current}><Download aria-hidden="true" /><span className="pdf-sr-only">{t('media.download')}</span></DownloadLink></span>}
-        {editable && <button type="button" className="pdf-save" data-tip={t(busy ? 'pdf.saving' : 'pdf.save')} onClick={() => void save(false)} disabled={!ready || !ink.strokes.length}><FloppyDisk aria-hidden="true" /><span>{t(busy ? 'pdf.saving' : 'pdf.save')}</span></button>}
         {button(fullscreen ? 'pdf.exitFullscreen' : 'pdf.fullscreen', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">{fullscreen ? <path d="M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5" /> : <path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5" />}</svg>, () => void toggleFullscreen(), false, fullscreen)}
       </div>
     </div>
-    <div className="pdf-tools" role="group" aria-label={t('pdf.tools')}>
-      {button('pdf.invertColors', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" /></svg>, () => setInverted(value => !value), !pdf, inverted)}
-      <span className="pdf-divider" />
-      {button('pdf.select', <Text aria-hidden="true" />, () => setTool('select'), !ready, tool === 'select')}
-      {editable && <>
+    <div className={busy || ink.strokes.length || saved ? 'pdf-state' : 'pdf-sr-only'} role="status" data-unsaved={ink.strokes.length || undefined}>{t(busy ? 'pdf.saving' : ink.strokes.length ? 'pdf.unsaved' : saved ? 'pdf.saved' : editable ? 'pdf.ready' : 'pdf.readOnly')}</div>
+    </div>
+    </HoverTipLayer>
+  )
+  return <dialog open ref={stageRef} className="pdf-stage" role={fullscreen ? 'dialog' : 'region'} aria-label={name} aria-modal={fullscreen || undefined}>
+  <div ref={viewerRef} className={`pdf-viewer mew-panel-surface${fullscreen ? ' pdf-fullscreen' : ''}`} onKeyDown={event => {
+    if (fullscreen) event.stopPropagation()
+    if (!(event.ctrlKey || event.metaKey) || event.target instanceof HTMLInputElement || (event.target as HTMLElement).closest('[role="combobox"]')) return
+    const key = event.key.toLowerCase()
+    if (['s', 'z', 'y'].includes(key)) { event.preventDefault(); event.stopPropagation() }
+    if (!editing || !ready) return
+    if (key === 's' && ink.strokes.length) void save(false)
+    if (key === 'z') { if (event.shiftKey) draft.redo(); else draft.undo() }
+    if (key === 'y') draft.redo()
+  }}>
+    {toolbarHost && fitsEditor && !fullscreen ? createPortal(toolbar, toolbarHost) : toolbar}
+    {editing && <HoverTipLayer className="contents" portalTarget={fullscreen ? viewerRef.current : undefined}>
+      <div className="pdf-tools" role="group" aria-label={t('pdf.tools')}>
+        {button('pdf.select', <Text aria-hidden="true" />, () => setTool('select'), !ready, tool === 'select')}
         {button('pdf.pen', <EditPencil aria-hidden="true" />, () => setTool('pen'), !ready, tool === 'pen')}
         {button('pdf.highlight', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M3 21h7M12 5l7 7" /></svg>, () => setTool('highlight'), !ready, tool === 'highlight')}
         {button('pdf.erase', <Erase aria-hidden="true" />, () => setTool('erase'), !ready, tool === 'erase')}
@@ -442,23 +471,9 @@ export default function PdfViewer({ src, download, name, identity, onEdit, toolb
         <span className="pdf-divider" />
         {button('pdf.undo', <Undo aria-hidden="true" />, draft.undo, !ready || !ink.undo.length)}
         {button('pdf.redo', <Redo aria-hidden="true" />, draft.redo, !ready || !ink.redo.length)}
-      </>}
-    </div>
-    <div className={busy || ink.strokes.length || saved ? 'pdf-state' : 'pdf-sr-only'} role="status">{t(busy ? 'pdf.saving' : ink.strokes.length ? 'pdf.unsaved' : saved ? 'pdf.saved' : editable ? 'pdf.ready' : 'pdf.readOnly')}</div>
-    </div>
-    </HoverTipLayer>
-  )
-  return <dialog open ref={stageRef} className="pdf-stage" role={fullscreen ? 'dialog' : 'region'} aria-label={name} aria-modal={fullscreen || undefined}>
-  <div ref={viewerRef} className={`pdf-viewer mew-panel-surface${fullscreen ? ' pdf-fullscreen' : ''}`} onKeyDown={event => {
-    if (fullscreen) event.stopPropagation()
-    if (!(event.ctrlKey || event.metaKey) || event.target instanceof HTMLInputElement || (event.target as HTMLElement).closest('[role="combobox"]')) return
-    const key = event.key.toLowerCase()
-    if (['s', 'z', 'y'].includes(key)) { event.preventDefault(); event.stopPropagation() }
-    if (key === 's' && ready && editable && ink.strokes.length) void save(false)
-    if (key === 'z' && ready) { if (event.shiftKey) draft.redo(); else draft.undo() }
-    if (key === 'y' && ready) draft.redo()
-  }}>
-    {toolbarHost && !fullscreen ? createPortal(toolbar, toolbarHost) : toolbar}
+        <button type="button" className="pdf-save" data-tip={t(busy ? 'pdf.saving' : 'pdf.save')} onClick={() => void save(false)} disabled={!ready || !ink.strokes.length}><FloppyDisk aria-hidden="true" /><span>{t(busy ? 'pdf.saving' : 'pdf.save')}</span></button>
+      </div>
+    </HoverTipLayer>}
     {(saveError || ink.storageFailed) && <div className="pdf-notice" role="alert">{t(saveError ?? 'pdf.draftFailed')}</div>}
     {error ? <div className="pdf-empty" role="alert"><strong>{t(error)}</strong><span>{name}</span><div className="pdf-empty-actions">{error === 'pdf.staleDraft' ? <button type="button" className="mew-accent-button" onClick={() => { draft.clear(); setRetry(n => n + 1) }}>{t('pdf.discardDraft')}</button> : <button type="button" className="mew-accent-button" onClick={() => setRetry(n => n + 1)}>{t('pdf.retry')}</button>}<DownloadLink href={download} name={name}>{t('media.download')}</DownloadLink></div></div>
       : passwordNeeded ? <form className="pdf-empty" onSubmit={event => { event.preventDefault(); passwordCallback.current?.(password); setPassword(''); setPasswordNeeded(false) }}><label htmlFor={passwordId}>{t('pdf.password')}</label><div className="pdf-password-row"><input id={passwordId} type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} autoFocus={canAutoFocusInput()} /><button type="submit" className="mew-accent-button">{t('pdf.open')}</button></div></form>

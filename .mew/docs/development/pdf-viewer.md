@@ -2,7 +2,7 @@
 title: "PDF Rendering, Ink Annotation, and Saving Contract"
 created: 2026-09-15
 updated: "2026-12-30"
-description: "Defines the contracts for revision-pinned PDF.js range loading, prioritized rendering, canvas reuse and virtualization, mobile touch pinch-to-zoom, color inversion, fullscreen, single-row controls in the editor toolbar, conditional saving to the original file, draft lifetime, file limits, and verification; includes required agent build verification and user-owned server lifecycle operations."
+description: "Defines the contracts for revision-pinned PDF.js range loading, prioritized rendering, canvas reuse and virtualization, mobile touch pinch-to-zoom, color inversion, fullscreen, reading controls and an optional annotation toolbar, conditional saving to the original file, draft lifetime, file limits, and verification; includes required agent build verification and user-owned server lifecycle operations."
 상위파일: "MOC.md"
 ---
 
@@ -25,9 +25,11 @@ description: "Defines the contracts for revision-pinned PDF.js range loading, pr
 
 Zoom and pen width are selected from the shared `SelectField`'s custom lists. The current zoom level set with zoom buttons also remains in the option list. Lists are portaled to body in a regular editor pane and to the PDF root in fullscreen, so the toolbar and fullscreen boundary do not clip them. Fullscreen exit is also registered in the shared overlay stack, so Esc or Back closes the dropdown first and exits fullscreen on the next input. Navigating the list alone does not change zoom or width.
 
-In a PDF tab, `EditorPane` provides a slot between navigation and file actions. `MediaViewer` passes it to the viewer, which portals its controls into the existing 32px editor row. The controls share the editor button sizes and scroll horizontally as one strip in narrow panes. There is no second toolbar above the page. Fullscreen and standalone viewers use a single compact row inside the viewer.
+In a PDF tab, `EditorPane` provides a slot between navigation and file actions. `MediaViewer` passes it to the viewer, which portals its controls into the existing 32px editor row. The zoom trigger fits its current label. Only writable PDFs show Edit. When the slot is narrower than 400px, in fullscreen or without a slot, the controls wrap inside the viewer above the document.
 
-The controls use shared `HoverTipLayer` tooltips and the [UI style standard](ui-style.md). Save uses a disk icon with a localized accessible name. Narrow panes hide the redundant zoom buttons. Status text follows the controls, and save errors appear above the document.
+PDFs open in selection mode. Edit mounts a wrapping toolbar below the main row and activates the pen. Leaving edit mode unmounts the toolbar and restores selection without saving or clearing ink. Save, undo and redo shortcuts require edit mode. Switching modes preserves the worker and page position.
+
+The controls use shared `HoverTipLayer` tooltips and the [UI style standard](ui-style.md). Save uses a disk icon with a localized accessible name. Narrow panes hide the redundant zoom buttons. Narrow layouts mark unsaved edits with a dot on Edit and retain status text for screen readers, and save errors appear above the document.
 
 Two-finger touch pinch-to-zoom on `.pdf-scroll` scales `.pdf-pages` live via GPU transform around the gesture midpoint while keeping native workspace page zoom suppressed, then commits the rounded 25–400% zoom and exact scroll anchor in `useLayoutEffect` before paint so PDF.js rerenders crisply without jumping. Starting a pinch cancels any brand-new touch stroke started just before the second finger landed, consumes the remaining finger until all touches lift, and restores the preview on `touchcancel`. Single-finger panning and desktop `Ctrl/Cmd+wheel` browser zoom remain unchanged.
 
@@ -39,7 +41,7 @@ Verification in `server/pdf-viewer-ui.test.ts` checks toolbar placement, narrow 
 
 ## Color Inversion
 
-The `pdf.invertColors` toggle in the annotation group is viewer-local state and defaults to off. It communicates its active state through `aria-pressed` and is available in read-only mode. CSS `filter: invert(1)` is applied to `.pdf-inverted .pdf-page` to invert the white paper, PDF content, text selection, completed ink, and current stroke together after compositing. Tool UI and color swatches retain their original colors. Per-page filters preserve virtualization and Canvas pixel budgets without triggering PDF reparsing or Canvas rerendering. PDF bytes, ink colors, and saved drafts do not change, and the state persists through fullscreen, zoom, scrolling, and saving while the viewer remains mounted.
+The `pdf.invertColors` toggle in the main toolbar is viewer-local state and defaults to off. It communicates its active state through `aria-pressed` and is available in read-only mode. CSS `filter: invert(1)` is applied to `.pdf-inverted .pdf-page` to invert the white paper, PDF content, text selection, completed ink, and current stroke together after compositing. Tool UI and color swatches retain their original colors. Per-page filters preserve virtualization and Canvas pixel budgets without triggering PDF reparsing or Canvas rerendering. PDF bytes, ink colors, and saved drafts do not change, and the state persists through fullscreen, zoom, scrolling, and saving while the viewer remains mounted.
 
 ## Ink Annotations and Saving
 

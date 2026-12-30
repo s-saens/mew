@@ -84,22 +84,25 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.locator('.pdf-text-layer').filter({ hasText: 'Selectable document text' }).first().waitFor()
   assert.equal(await page.locator('select, datalist').count(), 0)
   const checkTopBar = async (target: typeof page, fullscreen: boolean) => {
-    const selector = fullscreen ? '.pdf-fullscreen' : '[data-pdf-toolbar-slot]'
+    const narrow = await target.locator('[data-pdf-toolbar-slot]').evaluate(el => el.clientWidth < 400)
+    const selector = fullscreen ? '.pdf-fullscreen' : narrow ? '.pdf-viewer' : '[data-pdf-toolbar-slot]'
     const bar = target.locator(selector + ' .pdf-top-bar')
     await bar.waitFor()
     const bounds = await bar.evaluate(el => {
-      const nav = el.querySelector('.pdf-toolbar')!.getBoundingClientRect()
-      const ink = el.querySelector('.pdf-tools')!.getBoundingClientRect()
+      const nav = el.querySelector('.pdf-controls')!.getBoundingClientRect()
+      const ink = el.ownerDocument.querySelector('.pdf-tools')
+      const edit = el.querySelector('[aria-label="Edit"]')!.getBoundingClientRect()
       const scroll = el.ownerDocument.querySelector('.pdf-scroll')!.getBoundingClientRect()
-      return { height: el.clientHeight, singleRow: ink.top < nav.bottom, clear: el.getBoundingClientRect().bottom <= scroll.top }
+      return { height: el.clientHeight, visible: edit.left >= el.getBoundingClientRect().left && (edit.right <= nav.left || edit.bottom <= nav.top) && el.scrollWidth <= el.clientWidth, separate: !ink || (ink.getBoundingClientRect().top >= el.getBoundingClientRect().bottom && ink.getBoundingClientRect().bottom <= scroll.top && ink.scrollWidth <= ink.clientWidth), clear: el.getBoundingClientRect().bottom <= scroll.top }
     })
-    assert.ok(bounds.height <= 32 && bounds.singleRow && bounds.clear, JSON.stringify(bounds))
+    assert.ok((narrow || bounds.height <= 32) && bounds.visible && bounds.separate && bounds.clear, JSON.stringify(bounds))
     assert.equal(await target.locator('.pdf-top-bar').count(), 1)
   }
   await checkTopBar(page, false)
   assert.equal(await page.locator('.pdf-top-bar button[title]').count(), 0, 'toolbar buttons use shared HoverTipLayer instead of native title')
-  await page.getByRole('button', { name: 'Pen', exact: true }).hover()
-  await page.getByRole('tooltip').filter({ hasText: 'Pen' }).waitFor()
+  const edit = page.getByRole('button', { name: 'Edit', exact: true })
+  assert.equal(await page.locator('.pdf-tools').count(), 0)
+  const fitWidth = (await page.locator('.pdf-zoom-field').boundingBox())!.width
   assert.ok(await page.locator('.pdf-page').count() < 6, 'only viewport and adjacent pages are mounted')
   await page.locator('.pdf-page[data-page="2"] .pdf-paper canvas').waitFor()
   const initialRead = { method: 'GET', range: 'bytes=0-262143', revision: undefined }
@@ -159,20 +162,31 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.getByRole('combobox', { name: 'Zoom', exact: true }).click()
   await page.getByRole('option', { name: '100%', exact: true }).click()
   await page.locator('.pdf-page[data-page="250"] .pdf-paper canvas[width="600"]').waitFor()
+  assert.ok((await page.locator('.pdf-zoom-field').boundingBox())!.width < fitWidth)
   assert.equal(await page.getByRole('textbox', { name: 'Page', exact: true }).inputValue(), '250', 'zoom retains the reading page')
   await page.getByRole('combobox', { name: 'Zoom', exact: true }).click()
   await page.getByRole('option', { name: 'Fit width', exact: true }).click()
   await page.getByRole('textbox', { name: 'Page', exact: true }).fill('1')
   await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
   await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
-  await page.getByRole('button', { name: 'Pen', exact: true }).click()
+  await edit.click()
+  await checkTopBar(page, false)
+  await page.getByRole('button', { name: 'Pen', exact: true }).hover()
+  await page.getByRole('tooltip').filter({ hasText: 'Pen' }).waitFor()
   let box = (await page.locator('.pdf-page[data-page="1"] .pdf-live').boundingBox())!
   await page.mouse.move(box.x + 90, box.y + 170); await page.mouse.down(); await page.mouse.move(box.x + 250, box.y + 210, { steps: 25 }); await page.mouse.up()
   await page.getByText('Unsaved annotations', { exact: true }).waitFor()
+  await edit.click()
+  assert.equal(await page.locator('.pdf-tools, .pdf-tool-pen').count(), 0)
+  await page.locator('.pdf-scroll').focus()
+  await page.keyboard.press('Control+z')
+  assert.equal(await page.locator('.pdf-scroll').evaluate(el => el.scrollTop), 0)
+  await edit.click()
   await page.getByRole('button', { name: 'Undo annotation', exact: true }).click()
   assert.equal(await page.getByRole('button', { name: 'Save PDF', exact: true }).isDisabled(), true)
   await page.getByRole('button', { name: 'Redo annotation', exact: true }).click()
   await page.getByRole('button', { name: 'Erase new strokes', exact: true }).click()
+  box = (await page.locator('.pdf-page[data-page="1"] .pdf-live').boundingBox())!
   await page.mouse.move(box.x + 170, box.y + 190); await page.mouse.down(); await page.mouse.up()
   assert.equal(await page.getByRole('button', { name: 'Save PDF', exact: true }).isDisabled(), true)
   await page.getByRole('button', { name: 'Undo annotation', exact: true }).click()
@@ -202,6 +216,8 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.reload()
   await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   await page.getByText('Unsaved annotations', { exact: true }).waitFor()
+  assert.equal(await page.locator('.pdf-tools').count(), 0)
+  await edit.click()
   await page.getByRole('button', { name: 'Highlighter', exact: true }).click()
   box = (await page.locator('.pdf-page[data-page="1"] .pdf-live').boundingBox())!
   await page.mouse.move(box.x + 90, box.y + 240); await page.mouse.down(); await page.mouse.move(box.x + 270, box.y + 240, { steps: 18 }); await page.mouse.up()
@@ -255,14 +271,17 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.locator('#toggle').click(); await page.locator('#toggle').click()
   await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   await page.getByText('Unsaved annotations', { exact: true }).waitFor()
+  await edit.click()
   await page.setViewportSize({ width: 320, height: 640 })
   await checkTopBar(page, false)
   await page.getByRole('combobox', { name: 'Pen width', exact: true }).click()
   await page.getByRole('option', { name: 'Thin', exact: true }).click()
-  assert.equal(await penWidth.innerText(), 'Thin', 'the narrow tools row scrolls to the width control')
+  assert.equal(await penWidth.innerText(), 'Thin', 'the narrow editing toolbar keeps pen width accessible')
   await page.request.post(`${origin}/test/readonly`)
   await page.reload(); await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Save PDF', exact: true }).count(), 0)
+
+  assert.equal(await edit.count(), 0)
 
   // Mobile pinch-to-zoom with workspace pinch suppression active
   const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
@@ -330,7 +349,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   assert.deepEqual(reads[0], initialRead)
   assert.ok(reads.length >= 2 && reads.length <= 3, JSON.stringify(reads))
   assert.ok(reads.slice(1).every(read => read.revision && read.range && read.range !== initialRead.range))
-  await largePage.getByRole('button', { name: 'Pen', exact: true }).click()
+  await largePage.getByRole('button', { name: 'Edit', exact: true }).click()
   await largePage.locator('.pdf-live').click({ position: { x: 100, y: 100 } })
   failRange = true
   await largePage.getByRole('button', { name: 'Save PDF', exact: true }).click()
