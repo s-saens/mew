@@ -22,6 +22,26 @@ async function composerValue(input: Locator): Promise<string> {
 
 test('CLI composer, code block execution, live-to-saved popup, keyboard focus and reload on desktop/mobile', { timeout: 45_000 }, () => runComposerFixture())
 
+test('queue rows keep photos in place and append only unreferenced attachments', async () =>
+  runComposerFixture(async page => {
+    await page.evaluate(() => {
+      const photo = { project: 'test', path: '.mew/files/photo.png', mimeType: 'image/png' }
+      const pdf = { project: 'test', path: '.mew/files/notes.pdf', mimeType: 'application/pdf' }
+      ;(globalThis as any).agentSocket.emit({ type: 'meta', meta: {
+        sessionId: 'conversation', busy: true, queued: ['앞[[test:.mew/files/photo.png]]뒤'],
+        queuedKinds: ['prompt'], queuedAttachments: [[pdf, photo]],
+      } })
+    })
+    const row = page.locator('[data-queue-row] button[aria-expanded]')
+    for (const expanded of [false, true]) {
+      if (expanded) await row.click()
+      const body = row.locator(':scope > span').first()
+      const parts = await body.evaluate(el => Array.from(el.childNodes as ArrayLike<typeof el>, node =>
+        node.nodeType === 3 ? node.textContent : node.getAttribute('title')))
+      assert.deepEqual(parts, ['앞', 'photo.png', '뒤', 'notes.pdf'])
+    }
+  }, [1100, 390]))
+
 test('closing Schedule preserves the mobile keyboard state and desktop focus', async () =>
   runComposerFixture(async (page, composer) => {
     const draft = composer.locator('.cm-content')
@@ -252,7 +272,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
         if (pathname.endsWith('/output')) return route.fulfill({ json: { command: records[0], text: 'first line\nlast line\n' } })
         if (pathname === '/api/user-ui/agent-tabs' && route.request().method() === 'GET') tabReads++
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'test', label: 'Codex', runtime: 'codex', cwd: '/workspace', renamed: true }], activeId: 'test' }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'test', label: 'Codex', runtime: 'codex', cwd: '/workspace', renamed: true, sessionIds: { '["codex","/workspace"]': 'conversation' } }], activeId: 'test' }, claims: [] } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/tree' && url.searchParams.get('project') === 'docs') {
           documentReads++
@@ -707,7 +727,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await attachmentQueueItem.click()
       const settingsLine = attachmentQueueItem.locator('[data-queue-settings]')
       assert.equal(await settingsLine.textContent(), 'CodexQueued model · High · 승인 요청')
-      const attachmentTags = attachmentQueueItem.locator('[data-queue-attachments] > span')
+      const attachmentTags = attachmentQueueItem.locator('[data-agent-message-tag]')
       assert.deepEqual(await attachmentTags.allTextContents(), ['', ''])
       const bodyBox = await attachmentQueueItem.locator('span').first().boundingBox()
       const settingsBox = await settingsLine.boundingBox()
@@ -715,9 +735,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const secondTag = await attachmentTags.nth(1).boundingBox()
       assert.ok(bodyBox && settingsBox && firstTag && secondTag)
       assert.ok(settingsBox.y >= bodyBox.y + bodyBox.height, 'settings follow the body')
-      assert.ok(firstTag.y >= settingsBox.y + settingsBox.height, 'attachments follow the settings')
+      assert.ok(firstTag.y < bodyBox.y + bodyBox.height, 'attachments stay inside the prompt')
       assert.ok(secondTag.x > firstTag.x && secondTag.y === firstTag.y, 'tags flow from left to right')
-      assert.equal(await attachmentQueueItem.locator('[data-queue-attachments]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).flexWrap), 'wrap')
       await page.locator('[data-agent-queue]').getByRole('button', { name: '편집', exact: true }).click()
       const queuedInput = page.getByRole('textbox', { name: '대기 메시지 수정칸', exact: true })
       await queuedInput.waitFor()

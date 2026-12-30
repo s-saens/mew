@@ -447,6 +447,11 @@ function filesInDraft(text: string, files: AgentAttachment[]): AgentAttachment[]
     .filter((file, index, files) => files.findIndex(other => other.project === file.project && other.relPath === file.relPath) === index)
 }
 
+function queuedPromptText(text: string, files: { project: string; path: string }[]): string {
+  const legacyRefs = files.map(file => `[[${file.project}:${file.path}]]`).filter(token => !text.includes(token))
+  return text + legacyRefs.join('')
+}
+
 function queuedAttachmentInput(file: AgentAttachment): AgentAttachmentInput {
   return { project: file.project, path: file.relPath, mimeType: file.mimeType, image: file.image }
 }
@@ -4941,8 +4946,8 @@ function AgentSessionView({
     setRescheduling(null)
     setPreviewAttachment(null)
     requestAnimationFrame(() => agentInputRef.current?.focus())
-    const legacyRefs = (queueMeta?.queuedAttachments?.[index] ?? []).map(file => `[[${file.project}:${file.path}]]`).filter(token => !text.includes(token))
-    setEditingQueued({ index, text: text + legacyRefs.join(''), original: text, settings: { ...messageSettings, ...queueMeta?.queuedSettings?.[index] }, attachments: (queueMeta?.queuedAttachments?.[index] ?? []).map(file => ({
+    const files = queueMeta?.queuedAttachments?.[index] ?? []
+    setEditingQueued({ index, text: queuedPromptText(text, files), original: text, settings: { ...messageSettings, ...queueMeta?.queuedSettings?.[index] }, attachments: files.map(file => ({
       project: file.project, relPath: file.path, mimeType: file.mimeType,
       extension: attachmentExtension(file.path), isImage: file.mimeType.startsWith('image/'),
     })) })
@@ -5881,14 +5886,8 @@ function AgentSessionView({
                     title={isClearBoundary ? uiText("새 대화 시작 지점") : isCliCommand ? uiText("대기 중인 CLI 명령") : scheduledSlot && !expanded ? uiText("예약된 메시지") : expanded ? uiText("접기") : uiText("펼치기")}
                     className={`flex min-w-0 flex-1 gap-1 text-left text-ink-secondary disabled:cursor-default ${expanded ? 'flex-col items-stretch' : 'items-center'} ${isCliCommand ? 'font-mono' : ''}`}
                   >
-                    <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words text-left leading-4 select-text' : 'min-w-0 truncate'}>{isCliCommand ? `$ ${text}` : <AgentMessageTags text={(queuedFiles.length ? withoutAttachmentTokens(text) : text).trim()} />}</span>
+                    <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words text-left leading-4 select-text' : 'min-w-0 truncate'}>{isCliCommand ? `$ ${text}` : <AgentMessageTags text={queuedPromptText(text.trim(), queuedFiles)} />}</span>
                     {expanded && kind === 'prompt' && <AgentQueueSettings settings={queuedSettings} runtime={runtime} />}
-                    {queuedFiles.length > 0 && <span data-queue-attachments className={expanded ? 'flex flex-wrap gap-1' : 'flex max-w-1/2 shrink-0 gap-1 overflow-hidden'}>
-                      {queuedFiles.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}
-                        className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-md bg-ink/10 p-1 text-ink-secondary">
-                        <AgentAttachmentIcon mimeType={file.mimeType} path={file.path} />
-                      </span>)}
-                    </span>}
                   </button>
                   {scheduledSlot && <button
                     type="button"
