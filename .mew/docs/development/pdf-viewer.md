@@ -2,7 +2,7 @@
 title: "PDF Rendering, Ink Annotation, and Saving Contract"
 created: 2026-09-15
 updated: "2026-12-30"
-description: "Defines the contracts for revision-pinned PDF.js range loading, prioritized rendering, canvas reuse and virtualization, mobile touch pinch-to-zoom, color inversion, fullscreen, a docked top toolbar, conditional saving to the original file, draft lifetime, file limits, and verification; includes required agent build verification and user-owned server lifecycle operations."
+description: "Defines the contracts for revision-pinned PDF.js range loading, prioritized rendering, canvas reuse and virtualization, mobile touch pinch-to-zoom, color inversion, fullscreen, single-row controls in the editor toolbar, conditional saving to the original file, draft lifetime, file limits, and verification; includes required agent build verification and user-owned server lifecycle operations."
 상위파일: "MOC.md"
 ---
 
@@ -25,9 +25,9 @@ description: "Defines the contracts for revision-pinned PDF.js range loading, pr
 
 Zoom and pen width are selected from the shared `SelectField`'s custom lists. The current zoom level set with zoom buttons also remains in the option list. Lists are portaled to body in a regular editor pane and to the PDF root in fullscreen, so the toolbar and fullscreen boundary do not clip them. Fullscreen exit is also registered in the shared overlay stack, so Esc or Back closes the dropdown first and exits fullscreen on the next input. Navigating the list alone does not change zoom or width.
 
-The full-width toolbar sits above `.pdf-scroll` in normal layout, including in fullscreen. It follows the embedded drawing editor's layout with a solid surface, a bottom divider and two centered control groups on raised backgrounds. The navigation and annotation groups wrap onto separate rows in narrow panes. Each group scrolls horizontally if needed. Only the document scrolls vertically, so the toolbar leaves the first and last pages unobstructed.
+In a PDF tab, `EditorPane` provides a slot between navigation and file actions. `MediaViewer` passes it to the viewer, which portals its controls into the existing 32px editor row. The controls share the editor button sizes and scroll horizontally as one strip in narrow panes. There is no second toolbar above the page. Fullscreen and standalone viewers use a single compact row inside the viewer.
 
-Icon buttons follow the [UI style standard](ui-style.md) and provide a 24px target on desktop and 32px for coarse pointers with 16px icons, `4px` corners, and shared `HoverTipLayer` tooltips (`data-tip`, portaled to the PDF root in fullscreen). The primary Save button uses the shared `.mew-accent-button` vertical gradient (`12%` mix, or `8%` on Paper and low-contrast custom themes). In narrow panes, redundant zoom buttons and save text are hidden. Status and save errors also appear inside the bar.
+The controls use shared `HoverTipLayer` tooltips and the [UI style standard](ui-style.md). Save uses a disk icon with a localized accessible name. Narrow panes hide the redundant zoom buttons. Status text follows the controls, and save errors appear above the document.
 
 Two-finger touch pinch-to-zoom on `.pdf-scroll` scales `.pdf-pages` live via GPU transform around the gesture midpoint while keeping native workspace page zoom suppressed, then commits the rounded 25–400% zoom and exact scroll anchor in `useLayoutEffect` before paint so PDF.js rerenders crisply without jumping. Starting a pinch cancels any brand-new touch stroke started just before the second finger landed, consumes the remaining finger until all touches lift, and restores the preview on `touchcancel`. Single-finger panning and desktop `Ctrl/Cmd+wheel` browser zoom remain unchanged.
 

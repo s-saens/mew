@@ -30,7 +30,7 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 import {startWorkspacePinchZoom} from '${root}/src/utils/workspace-pinch-zoom.ts';
 import PdfViewer from '${root}/src/components/pdf-viewer.tsx';
 startWorkspacePinchZoom();
-function Fixture(){const [open,setOpen]=useState(true);return <I18nProvider><div style={{height:'100%',display:'flex',flexDirection:'column'}}><button id="toggle" onClick={()=>setOpen(!open)}>Toggle PDF</button><div style={{flex:1,minHeight:0}}>{open&&<PdfViewer src="/api/raw?path=fixture.pdf" download="/api/pdf?path=fixture.pdf" name="fixture.pdf" identity="test-user"/>}</div></div></I18nProvider>}
+function Fixture(){const [open,setOpen]=useState(true);const [host,setHost]=useState(null);return <I18nProvider><div style={{height:'100%',display:'flex',flexDirection:'column'}}><div data-editor-toolbar="" style={{display:'flex',height:32,alignItems:'center'}}><button id="toggle" onClick={()=>setOpen(!open)}>Toggle PDF</button><div data-pdf-toolbar-slot="" ref={setHost} style={{flex:1,minWidth:0}}/></div><div style={{flex:1,minHeight:0}}>{open&&<PdfViewer toolbarHost={host} src="/api/raw?path=fixture.pdf" download="/api/pdf?path=fixture.pdf" name="fixture.pdf" identity="test-user"/>}</div></div></I18nProvider>}
 createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/></React.StrictMode>);`
   const bundle = await build({ input: { app: 'virtual:pdf-fixture.tsx', 'pdf-save-worker': `${root}/src/utils/pdf-save-worker.ts` }, write: false, platform: 'browser', output: { format: 'esm', entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'pdf-fixture', resolveId(id) { if (id === 'virtual:pdf-fixture.tsx') return id; if (id.endsWith('.css')) return 'virtual:css' }, load(id) { if (id === 'virtual:pdf-fixture.tsx') return fixture; if (id === 'virtual:css') return '' } }] })
   const chunks = new Map(bundle.output.filter(item => item.type === 'chunk').map(item => [item.fileName, item.code]))
@@ -83,22 +83,18 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   t.diagnostic(`First page visible: ${Date.now() - started} ms; fixture: 500 pages`)
   await page.locator('.pdf-text-layer').filter({ hasText: 'Selectable document text' }).first().waitFor()
   assert.equal(await page.locator('select, datalist').count(), 0)
-  const checkTopBar = async (target: typeof page, wrapped: boolean) => {
-    const bounds = await target.locator('.pdf-top-bar').evaluate(bar => {
-      const rect = bar.getBoundingClientRect()
-      const viewer = bar.closest('.pdf-viewer')!
-      const root = viewer.getBoundingClientRect()
-      const scroll = viewer.querySelector('.pdf-scroll')!.getBoundingClientRect()
-      const nav = bar.querySelector('.pdf-toolbar')!.getBoundingClientRect()
-      const ink = bar.querySelector('.pdf-tools')!.getBoundingClientRect()
-      return {
-        atTop: rect.top === root.top && rect.width === root.width,
-        clearsDocument: scroll.top === rect.bottom,
-        wrapped: ink.top >= nav.bottom,
-        overflow: bar.scrollWidth > bar.clientWidth,
-      }
+  const checkTopBar = async (target: typeof page, fullscreen: boolean) => {
+    const selector = fullscreen ? '.pdf-fullscreen' : '[data-pdf-toolbar-slot]'
+    const bar = target.locator(selector + ' .pdf-top-bar')
+    await bar.waitFor()
+    const bounds = await bar.evaluate(el => {
+      const nav = el.querySelector('.pdf-toolbar')!.getBoundingClientRect()
+      const ink = el.querySelector('.pdf-tools')!.getBoundingClientRect()
+      const scroll = el.ownerDocument.querySelector('.pdf-scroll')!.getBoundingClientRect()
+      return { height: el.clientHeight, singleRow: ink.top < nav.bottom, clear: el.getBoundingClientRect().bottom <= scroll.top }
     })
-    assert.deepEqual(bounds, { atTop: true, clearsDocument: true, wrapped, overflow: false })
+    assert.ok(bounds.height <= 32 && bounds.singleRow && bounds.clear, JSON.stringify(bounds))
+    assert.equal(await target.locator('.pdf-top-bar').count(), 1)
   }
   await checkTopBar(page, false)
   assert.equal(await page.locator('.pdf-top-bar button[title]').count(), 0, 'toolbar buttons use shared HoverTipLayer instead of native title')
@@ -183,7 +179,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   const workerBeforeFullscreen = page.workers()[0]
   await page.getByRole('button', { name: 'PDF fullscreen', exact: true }).click()
   await page.locator('.pdf-viewer:fullscreen').waitFor()
-  await checkTopBar(page, false)
+  await checkTopBar(page, true)
   const zoomField = page.getByRole('combobox', { name: 'Zoom', exact: true })
   await zoomField.click()
   await page.getByRole('option', { name: '100%', exact: true }).click()
@@ -260,7 +256,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   await page.getByText('Unsaved annotations', { exact: true }).waitFor()
   await page.setViewportSize({ width: 320, height: 640 })
-  await checkTopBar(page, true)
+  await checkTopBar(page, false)
   await page.getByRole('combobox', { name: 'Pen width', exact: true }).click()
   await page.getByRole('option', { name: 'Thin', exact: true }).click()
   assert.equal(await penWidth.innerText(), 'Thin', 'the narrow tools row scrolls to the width control')

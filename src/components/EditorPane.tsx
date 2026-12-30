@@ -393,6 +393,7 @@ export function EditorPane({
   useEffect(() => setSelChars(0), [activePath]) // 탭을 바꾸면 앞 문서의 선택 수가 남는다
   // 미디어(바이너리)는 본문을 받아오지 않는다 — 크기는 /raw HEAD의 Content-Length로 묻는다
   const mediaPath = activeTab && mediaKind(activeTab.path) ? activeTab.path : null
+  const [pdfToolbar, setPdfToolbar] = useState<HTMLDivElement | null>(null)
   const [mediaBytes, setMediaBytes] = useState<number | null>(null)
   useEffect(() => {
     setMediaBytes(null)
@@ -940,6 +941,7 @@ export function EditorPane({
                     </div>
                     {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} className={editorToolbarButton} />}
                   </div>
+                  {mediaKind(activeTab.path) === 'pdf' && <div ref={setPdfToolbar} data-pdf-toolbar-slot className="min-w-0 flex-1" />}
                   <div data-editor-tools className="flex items-center gap-1">
                     {role === 'owner' && !permanentlyReadOnly && !loading && !revalidating && !activeTab.anchorPreview && !isExternalTabPath(activeTab.path) && (
                       <EditorPublishingButton key={JSON.stringify([workspace?.path, project, activeTab.path])} project={project}
@@ -1134,7 +1136,7 @@ export function EditorPane({
                   <MediaViewer key={`${project}:${activeTab.path}`} path={activeTab.path} kind="download" project={project} />
                 ) : mediaKind(activeTab.path) ? (
                   // key로 파일 전환 시 리마운트 — 이전 파일의 재생 상태가 남지 않게
-                  <MediaViewer key={`${project}:${activeTab.path}`} path={activeTab.path} kind={mediaKind(activeTab.path)!} project={project} identity={authEmail ?? 'guest'} onEdit={() => onPin(activeTab.path)} />
+                  <MediaViewer key={`${project}:${activeTab.path}`} path={activeTab.path} kind={mediaKind(activeTab.path)!} pdfToolbar={pdfToolbar} project={project} identity={authEmail ?? 'guest'} onEdit={() => onPin(activeTab.path)} />
                 ) : isSvg && activeTab.viewMode === 'hotview' ? (
                   <SvgPreview content={activeTab.content} />
                 ) : activeTab.viewMode === 'plain' ? (

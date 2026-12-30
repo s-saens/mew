@@ -10,7 +10,7 @@ import { useI18n } from '../i18n'
 const PdfViewer = lazy(() => import('./pdf-viewer'))
 
 /** 바이너리 미디어 탭 본문 — 내용은 /api/raw에서 브라우저가 직접 스트리밍한다 */
-export function MediaViewer({ path, kind, project, identity = 'guest', onEdit }: { path: string; kind: MediaKind; project?: string; identity?: string; onEdit?: () => void }) {
+export function MediaViewer({ path, kind, project, pdfToolbar, identity = 'guest', onEdit }: { path: string; kind: MediaKind; project?: string; pdfToolbar?: HTMLDivElement | null; identity?: string; onEdit?: () => void }) {
   const { externalRawUrl, rawUrl, externalDownloadUrl, downloadUrl } = useWorkspaceApi()
   const { t } = useI18n()
   const external = isExternalTabPath(path)
@@ -37,7 +37,7 @@ export function MediaViewer({ path, kind, project, identity = 'guest', onEdit }:
   }
 
   if (kind === 'pdf') {
-    return <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-ink-secondary" role="status">{t('pdf.loading')}</div>}><PdfViewer src={src} download={download} name={name} identity={identity} onEdit={onEdit} /></Suspense>
+    return <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-ink-secondary" role="status">{t('pdf.loading')}</div>}><PdfViewer toolbarHost={pdfToolbar} src={src} download={download} name={name} identity={identity} onEdit={onEdit} /></Suspense>
   }
 
   return (
