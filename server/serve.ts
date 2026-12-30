@@ -156,6 +156,7 @@ closeNotificationIpc = startNotificationIpc(message => {
       level: message.level,
       source: message.source,
       target: message.target,
+      answer: message.answer,
     }).then(() => undefined)
   }
   notificationService.resolveInboxByKey(message.account, message.key)

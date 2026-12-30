@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { readAgentTabs } from './userUiState.ts'
+import { agentPushText } from './agent-push-text.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, readJsonRecord, writeFileAtomic } from './dataDir.ts'
@@ -76,6 +78,8 @@ interface AccountNotificationState {
 }
 
 export interface AgentNoticeDispatchInput {
+  /** Ephemeral Web Push context. Never copy into the inbox or webhook payload. */
+  answer?: string
   key: string
   kind: BackgroundNoticeKind
   level: NoticeLevel
@@ -115,6 +119,7 @@ function normalizeSettings(raw: unknown, fallback = DEFAULT_NOTIFICATION_DELIVER
   return {
     pushEnabled: typeof input.pushEnabled === 'boolean' ? input.pushEnabled : fallback.pushEnabled,
     pushOnlyWhenAway: typeof input.pushOnlyWhenAway === 'boolean' ? input.pushOnlyWhenAway : fallback.pushOnlyWhenAway,
+    pushShowPreview: typeof input.pushShowPreview === 'boolean' ? input.pushShowPreview : fallback.pushShowPreview,
     pushShowSource: typeof input.pushShowSource === 'boolean' ? input.pushShowSource : fallback.pushShowSource,
     pushEvents: input.pushEvents !== undefined ? normalizeNoticeEvents(input.pushEvents, fallback.pushEvents) : [...fallback.pushEvents],
     webhookOnlyWhenAway: typeof input.webhookOnlyWhenAway === 'boolean' ? input.webhookOnlyWhenAway : fallback.webhookOnlyWhenAway,
@@ -473,30 +478,28 @@ export class NotificationService {
     return removed
   }
 
-  #buildPushPayload(notice: ServerNotificationItem, settings: NotificationDeliverySettings, badgeCount: number): Record<string, unknown> {
-    const message = serverNotificationMessage(settings.locale, notice.kind)
-    const title = settings.pushShowSource && notice.source ? `mew · ${notice.source}` : 'mew'
-    return {
-      id: notice.id,
-      kind: notice.kind,
-      title,
-      body: message,
-      tag: notice.id,
-      badgeCount,
-      url: notice.kind === 'test' ? '/' : `/?notice=${encodeURIComponent(notice.id)}`,
-    }
-  }
-
   async #deliverPushBatch(
     email: string,
     subscriptions: StoredPushSubscription[],
     notice: ServerNotificationItem,
     settings: NotificationDeliverySettings,
     badgeCount: number,
+    answer?: string,
   ): Promise<PushTestResult> {
     if (!subscriptions.length) return { sent: 0, failed: 0, removed: 0, results: [] }
     const vapid = this.vapidKeys()
-    const payload = this.#buildPushPayload(notice, settings, badgeCount)
+    const target = notice.target
+    const tab = settings.pushShowSource && target
+      ? readAgentTabs(email, target.workspacePath || target.cwd)?.tabs.find(item => item.id === target.tabId)
+      : undefined
+    const payload = {
+      id: notice.id,
+      kind: notice.kind,
+      tag: notice.id,
+      badgeCount,
+      url: notice.kind === 'test' ? '/' : `/?notice=${encodeURIComponent(notice.id)}`,
+      ...agentPushText(notice, settings, tab, answer),
+    }
     const urgency = notice.level === 'danger' || notice.kind === 'permission' ? 'high' : 'normal'
     const outcomes = await Promise.all(subscriptions.map(async sub => {
       const result = await sendWebPush(sub, payload, vapid, {
@@ -628,7 +631,7 @@ export class NotificationService {
       && snapshot.settings.pushEvents.includes(input.kind)
       && snapshot.subscriptions.length > 0
       && (!snapshot.settings.pushOnlyWhenAway || away)) {
-      tasks.push(this.#deliverPushBatch(account, snapshot.subscriptions, notice, snapshot.settings, snapshot.inboxCount).catch(err => {
+      tasks.push(this.#deliverPushBatch(account, snapshot.subscriptions, notice, snapshot.settings, snapshot.inboxCount, input.answer).catch(err => {
         console.error('[mew:notifications] Web Push delivery failed:', err)
       }))
     }

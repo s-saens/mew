@@ -60,6 +60,7 @@ export function configureDocsServer(server: ViteDevServer): void {
           level: message.level,
           source: message.source,
           target: message.target,
+          answer: message.answer,
         }).then(() => undefined)
       }
       notificationService.resolveInboxByKey(message.account, message.key)

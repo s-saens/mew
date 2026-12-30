@@ -30,6 +30,7 @@ export interface NotificationDeliverySettings {
   pushEnabled: boolean
   pushOnlyWhenAway: boolean
   pushShowSource: boolean
+  pushShowPreview: boolean
   pushEvents: BackgroundNoticeKind[]
   webhookOnlyWhenAway: boolean
   hostDesktopEnabled: boolean
@@ -41,6 +42,7 @@ export const DEFAULT_NOTIFICATION_DELIVERY_SETTINGS: NotificationDeliverySetting
   pushEnabled: true,
   pushOnlyWhenAway: true,
   pushShowSource: true,
+  pushShowPreview: false,
   pushEvents: [...BACKGROUND_NOTICE_KINDS],
   webhookOnlyWhenAway: false,
   hostDesktopEnabled: false,

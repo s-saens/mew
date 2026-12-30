@@ -1,13 +1,19 @@
 ---
 title: "Mobile browser notification delivery"
-description: "Records the mobile Notification-constructor failure and the service-worker delivery and Mewlink top-level permission bridge added on 2026-11-03. Separates local verification, physical-device limits, and pending central deployment."
+description: "Records the mobile Notification-constructor failure and the service-worker delivery and Mewlink top-level permission bridge added on 2026-11-03. Covers agent Web Push titles and reply previews. Separates local verification, physical-device limits, and pending central deployment."
 created: "2026-11-03"
-updated: "2026-11-03"
+updated: "2026-12-30"
 ---
 
 The existing notification hook relied on a constructor rejected by common mobile browsers. It now uses a shared service-worker delivery engine, with desktop fallback. Mewlink delegates permission and OS delivery to its top-level public device page through the trusted connection channel. The [feature contract](../features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#notification-settings-and-pc-desktop-notifications) and [ADR 0126](../decisions/0126-mobile-browser-notifications.md) own behavior and rationale.
 
 The notification worker has a narrow scope and no fetch/cache behavior. It uses opaque action IDs and the exact owning WindowClient, closes stale notifications, and never stores message bodies, senders, project paths, or navigation targets. Settings preserve existing channel preferences, explain iPhone/iPad Home Screen requirements, and make the three-second test guidance apply to other apps or tabs.
+
+## Agent Web Push text (2026-12-30)
+
+To help users identify the conversation from a collapsed alert, [background Web Push](../features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#background-web-push-persistent-inbox-and-webhooks) now leads with status and tab title. Reply previews require opt-in. A question mark is a hint and cannot confirm that a runtime is blocked.
+
+Local verification passed 55 notification and card tests including the isolated Chromium settings test. A temporary test-process timer kept Node alive for the webhook retry test's unreferenced timers. No build, deployment, server restart or physical phone verification took place.
 
 ## Verification and application
 

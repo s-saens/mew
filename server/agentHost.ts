@@ -228,6 +228,7 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
         level: notice.level,
         source: notice.source,
         target: notice.target,
+        ...(notice.kind === 'complete' ? { answer: started.cardSnapshot().answer } : {}),
       })
     })
   }

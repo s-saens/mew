@@ -12,6 +12,7 @@ export type NotificationIpcMessage =
     level: NoticeLevel
     source: string
     target?: AgentNoticeTarget
+    answer?: string
   }
   | {
     type: 'agent_notice_resolve'

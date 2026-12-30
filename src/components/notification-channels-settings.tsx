@@ -280,6 +280,15 @@ export function NotificationChannelsSettings({ portalContainer, pushSyncVersion 
               onChange={event => void patchSettings({ pushShowSource: event.target.checked })}
             />
           </label>
+          <label className="flex min-h-10 cursor-pointer items-center justify-between gap-4 py-1.5 text-sm text-ink">
+            <span>{t('mewcat.pushShowPreview')}</span>
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0 accent-accent"
+              checked={!!config.settings.pushShowPreview}
+              onChange={event => void patchSettings({ pushShowPreview: event.target.checked })}
+            />
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
