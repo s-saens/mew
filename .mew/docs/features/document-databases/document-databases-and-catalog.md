@@ -4,11 +4,11 @@ parent: "mew-database"
 title: "Document Databases·Full List"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-21"
+updated: "2026-12-30"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts", "shared/database-row-order.ts", "packages/editor/src/database/databaseHistory.ts", "packages/editor/src/database/databaseUndoKeys.ts"]
 commits: []
-description: "Defines the document database catalog, persisted references, trash, Markdown table conversion, database layouts and editing controls. Covers linked pages, synchronization, access boundaries and checked agent updates to existing cells."
+description: "Defines the document database catalog, persisted references, trash, Markdown table conversion, database layouts, editing controls, and mobile option menus. Covers linked pages, synchronization, access boundaries and checked agent updates to existing cells."
 상위파일:
   - "MOC.md"
   - "_document-databases.md"
@@ -207,6 +207,8 @@ Editable tables put a vertical add-column bar right of the field grid and a hori
 #### Selection options
 
 - Single-select values are stored as one string, and multi-select values as an array of strings. Options are managed per column, and new options can be added while editing a cell.
+
+- When the mobile keyboard covers a cell or linked page field, the selection menu moves above the keyboard so the search and creation input stays visible. Long lists scroll within the menu.
 
 - Each item in a selection list uses the same 16-color palette and default color calculation as task tags. Use the color circle to choose a color, the pencil to rename an option, and X to delete it. The chosen color is saved in per-column option metadata so it appears consistently across other cells, sessions, and row pages.
 

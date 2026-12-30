@@ -21,8 +21,12 @@ export function FrontmatterPopover({ anchor, label, onClose, children, initialFo
       const below = bottom - rect.bottom - 8, above = rect.top - top - 8
       const down = below >= Math.min(menu.scrollHeight, 280) || below >= above
       const maxHeight = Math.max(0, Math.min(height - 16, down ? below : above))
-      setPosition({ ...layout.toStyle({ left: Math.max(left + 8, Math.min(rect.left, right - menu.getBoundingClientRect().width - 8)),
-        top: down ? Math.max(top + 8, rect.bottom + 4) : Math.max(top + 8, rect.top - Math.min(menu.scrollHeight, maxHeight) - 4),
+      // The keyboard can leave the anchor outside the visual viewport.
+      menu.style.maxHeight = `${layout.toStyle({ maxHeight }).maxHeight}px`
+      const box = menu.getBoundingClientRect()
+      const preferredTop = down ? rect.bottom + 4 : rect.top - box.height - 4
+      setPosition({ ...layout.toStyle({ left: Math.max(left + 8, Math.min(rect.left, right - box.width - 8)),
+        top: Math.max(top + 8, Math.min(preferredTop, bottom - box.height - 8)),
         maxHeight, maxWidth }), visibility: 'visible' })
     }
     place()

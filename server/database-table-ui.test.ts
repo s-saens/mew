@@ -73,6 +73,27 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'tags', exact: true }).click()
       const tags = page.getByRole('dialog', { name: 'tags', exact: true })
+      if (width < 500 && bound) {
+        const input = tags.getByRole('combobox')
+        await input.tap()
+        await page.evaluate(`
+          document.querySelector('#root').style.paddingTop = '460px'
+          Object.defineProperty(visualViewport, 'height', { configurable: true, value: 360 })
+          visualViewport.dispatchEvent(new Event('resize'))
+        `)
+        await input.fill('Three')
+        const add = tags.getByRole('option', { name: /Three/ })
+        await add.waitFor()
+        const box = await tags.boundingBox()
+        assert.ok(box && box.y >= 8 && box.y + box.height <= 353, JSON.stringify(box))
+        assert.ok(await input.evaluate(el => el === el.ownerDocument.activeElement))
+        await input.fill('')
+        await page.evaluate(`
+          document.querySelector('#root').style.paddingTop = ''
+          delete visualViewport.height
+          visualViewport.dispatchEvent(new Event('resize'))
+        `)
+      }
       await page.evaluate('window.failEdit = true')
       await tags.getByRole('button', { name: 'One 항목 삭제', exact: true }).click()
       await page.getByRole('alert').first().waitFor()
