@@ -1,12 +1,12 @@
 // 전용 Postgres를 MEW_DB_TEST_DATABASE_URL로 지정한 경우에만 통합 테스트를 실행한다.
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { parse } from 'yaml'
 import { pathsForWorkspace, workspaceContext } from '../paths.ts'
-import { isDbConfigured, exec, closePool } from './pool.ts'
+import { isExternalPgConfigured, execExternalPg, exec, closePool } from './pool.ts'
 import { quoteIdent, projectSchema } from './identifiers.ts'
 import { subscribeDb, type DbEvent } from './hub.ts'
 import * as svc from './databaseService.ts'
@@ -15,33 +15,52 @@ import { RowPageError } from './rowPages.ts'
 
 process.env.DATABASE_URL = process.env.MEW_DB_TEST_DATABASE_URL ?? ''
 
+async function withTestWorkspace(t: TestContext, run: (root: string, project: string) => Promise<void>) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-db-service-'))
+  t.after(async () => {
+    await closePool()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+  process.env.MEW_SQLITE_PATH = path.join(root, 'test.sqlite')
+  process.env.MEW_SQLITE_SKIP_PG_MIGRATION = '1'
+  process.env.MEW_DB_REPOSITORY = '1'
+  const project = `test_${Math.random().toString(36).slice(2, 8)}`
+  await fs.mkdir(path.join(root, project))
+  await workspaceContext.run(pathsForWorkspace(root, 'tester@x.com'), () => run(root, project))
+}
+
+test('managed DB fixtures publish only in the temporary workspace', async t => {
+  await withTestWorkspace(t, async (root, project) => {
+    const view = await svc.createDatabase(project, '빈 표', null, undefined, { columns: ['A'], rows: [] })
+    const dir = path.join(root, '.mew', 'databases')
+    assert.deepEqual(await fs.readdir(dir), [view.id + '.jsonl'])
+    await closePool()
+    process.env.MEW_SQLITE_PATH = path.join(root, 'reopen.sqlite')
+    assert.equal((await svc.getView(project, view.id)).title, view.title)
+  })
+})
+
 test('databaseService 통합', async (t) => {
-  if (!isDbConfigured()) {
+  if (!isExternalPgConfigured()) {
     t.skip('MEW_DB_TEST_DATABASE_URL 미설정 — 격리 Postgres 주소를 지정하세요')
     return
   }
   try {
-    await exec('SELECT 1')
+    await execExternalPg('SELECT 1')
   } catch (err) {
+    await closePool()
     t.skip(`Postgres 접속 불가: ${(err as Error).message}`)
     return
   }
 
-  const project = `test_${Math.random().toString(36).slice(2, 8)}`
+  await withTestWorkspace(t, (_, project) => runIntegration(t, project))
+})
+
+async function runIntegration(t: TestContext, project: string) {
   let dbId = ''
   let firstColId = ''
   let rowId = ''
   let numColId = ''
-
-  t.after(async () => {
-    try {
-      await exec(`DROP SCHEMA IF EXISTS ${quoteIdent(projectSchema(project))} CASCADE`)
-      await exec(`DELETE FROM mew.databases WHERE project = $1`, [project])
-    } catch {
-      // 정리 실패는 무시 (다음 실행에 영향 없음 — 매번 랜덤 프로젝트)
-    }
-    await closePool()
-  })
 
   await t.test('createDatabase는 대표열·텍스트 열과 예시 2행을 저장한 managed DB를 만든다', async () => {
     const view = await svc.createDatabase(project, '  내 DB  ', 'tester@x.com')
@@ -379,4 +398,4 @@ test('databaseService 통합', async (t) => {
       ['row.insert', 'row.update', 'row.delete'],
     )
   })
-})
+}

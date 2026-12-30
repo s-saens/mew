@@ -1,8 +1,8 @@
 ---
 title: "Managed database repository storage"
-description: "Defines version 1 JSONL snapshots, SQLite publication and recovery, clone import, workspace isolation, conflict handling, opt-out and legacy enrollment for managed document databases."
+description: "Defines version 1 JSONL snapshots, SQLite publication and recovery, clone import, workspace isolation, conflict handling, legacy enrollment, opt-out and test isolation for managed document databases."
 created: "2026-12-22"
-updated: "2026-12-22"
+updated: "2026-12-30"
 ---
 
 ## Storage boundary
@@ -22,4 +22,6 @@ Use one server per checkout. SQLite serializes local writers. Independent filesy
 
 ## Verification
 
-Run `node --test server/db/repositorySync.test.ts` with the repository Node version. Tests use temporary workspaces and SQLite stores with PostgreSQL migration disabled.
+Run `node --test server/db/repositorySync.test.ts server/db/databaseService.test.ts` with the repository Node version. Both suites use temporary workspaces and SQLite stores with PostgreSQL migration disabled. The service test reopens a snapshot in a fresh catalog without PostgreSQL. Its integration suite requires `MEW_DB_TEST_DATABASE_URL`.
+
+Create the project directory inside the temporary workspace before creating a managed test database. Otherwise, a snapshot left in the checkout can block catalog refresh and database creation when its project directory is missing.
