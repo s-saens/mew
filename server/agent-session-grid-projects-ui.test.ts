@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('the agent session grid shows other workspace projects with collapsible dividers and per-project add cells', { timeout: 90_000 }, async () => {
+test('the agent session grid scopes cards, new sessions and @ mentions to their projects', { timeout: 90_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -30,7 +30,7 @@ function Fixture(){
  const [project,setProject]=React.useState('alpha');
  window.switchProject=setProject;
  const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
- return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel key={project} agentOpen project={project} workspacePath={'/ws/'+project} otherProjectPaths={['/ws/beta',project==='alpha'?'/ws/empty':'/ws/alpha']} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onOpenProject={p=>window.openedProjects.push(p)} onClose={()=>{}} /></DockWorkspace></div>;
+ return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel key={project} agentOpen project={project} workspacePath={'/ws/'+project} otherProjectPaths={['/ws/beta',project==='alpha'?'/ws/empty':'/ws/alpha']} tree={[{type:'file',name:'alpha.ts',path:'alpha.ts'}]} focusedFilePath="focused-alpha.ts" onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onOpenProject={p=>window.openedProjects.push(p)} onClose={()=>{}} /></DockWorkspace></div>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({
@@ -58,7 +58,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/other-project-agent-sync.tsx', 'src/components/DockWorkspace.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/other-project-agent-sync.tsx', 'src/components/DockWorkspace.tsx', 'src/components/MentionTextarea.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
@@ -83,6 +83,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         ] },
       }
       const putRequests: Array<{ workspacePath: string; tabs: Tab[] }> = []
+      const betaTrees: string[] = []
+      let betaRootFile: string | null = 'beta.ts'
+      let releaseDocs: () => void
+      const delayedDocs = new Promise<void>(resolve => { releaseDocs = resolve })
+      let releaseFailure: () => void
+      const delayedFailure = new Promise<void>(resolve => { releaseFailure = resolve })
       await page.route('http://mew-multi-grid.test/**', async route => {
         const url = new URL(route.request().url())
         if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
@@ -133,6 +139,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
         if (url.pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
+        const beta = url.searchParams.get('mewWorkspacePath') === '/ws/beta' && url.searchParams.get('mewProjectPath') === '/ws/beta'
+        if (url.pathname === '/api/tree') {
+          if (!beta) return route.fulfill({ json: [] })
+          const project = url.searchParams.get('project')!
+          betaTrees.push(project)
+          if (project === 'docs') await delayedDocs
+          else assert.equal(url.searchParams.get('path'), '', 'only read the root directory')
+          const name = project === 'docs' ? 'guide.md' : betaRootFile
+          if (!name) {
+            betaRootFile = 'retry.ts'
+            await delayedFailure
+            return route.fulfill({ status: 503, json: { error: 'unavailable' } })
+          }
+          const entries = [{ type: 'file', name, path: name }]
+          if (project === '.workspace') entries.push({ type: 'dir', name: 'src', path: 'src' })
+          return route.fulfill({ json: entries })
+        }
+        if (url.pathname === '/api/search/files') {
+          return route.fulfill({ json: { results: [{ project: '.workspace', path: beta ? 'src/nested.ts' : 'nested-alpha.ts' }] } })
+        }
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], count: 0, workspaces: {} } })
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${phone ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
       })
@@ -305,6 +331,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await barProject.count(), 0, 'the grid names projects in its dividers instead')
       await page.locator('[data-agent-session-card="a1"]').click()
       await page.locator('[data-agent-bar-project="/ws/alpha"]').waitFor()
+      const tabs = page.locator('[data-agent-popup-tabs]').getByRole('tab')
+      assert.equal(await tabs.count(), 1)
+      assert.match((await tabs.first().textContent())!, /Alpha session/)
       await page.keyboard.press('Escape')
       await barProject.waitFor({ state: 'detached' })
 
@@ -347,11 +376,71 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(ledgers['/ws/beta'].tabs[0].label, 'Beta renamed')
       assert.equal(ledgers['/ws/beta'].tabs[0].renamed, true)
 
-      // Switching to Tab view shows only the current project's tabs (/ws/alpha).
-      await page.locator('[data-agent-view-toggle="grid"]').click()
-      const tabs = page.getByRole('tab')
-      assert.equal(await tabs.count(), 1)
-      assert.match((await tabs.first().textContent())!, /Alpha session/)
+      // The floating composer can close while its @ menu is still portaled to the page.
+      await compose.click()
+      await input.fill('@')
+      const alphaFile = page.getByRole('button', { name: 'focused-alpha.ts focused-alpha.ts', exact: true })
+      await alphaFile.waitFor()
+      await compose.click()
+      await input.waitFor({ state: 'hidden' })
+
+      assert.deepEqual(betaTrees, [], 'the grid and other sessions do not fetch beta files')
+      const betaRootResponse = () => page.waitForResponse(response => {
+        const url = new URL(response.url())
+        return url.pathname === '/api/tree' && url.searchParams.get('mewWorkspacePath') === '/ws/beta'
+          && url.searchParams.get('project') === '.workspace'
+      })
+      const prefetch = betaRootResponse()
+      await betaCard.click()
+      const betaInput = page.locator('[data-agent-session-host="chat"][data-agent-session-workspace="/ws/beta"] .cm-content')
+      await betaInput.waitFor()
+      await prefetch
+      assert.deepEqual(betaTrees, ['.workspace'], 'the root loads before typing @')
+      assert.deepEqual(await tabs.evaluateAll(items => items.map(item => item.getAttribute('data-agent-popup-tab'))), ['b1'])
+      assert.equal(await alphaFile.count(), 0, 'a hidden composer must not leave its @ menu open')
+      const docsRequest = page.waitForRequest(request => request.url().includes('/api/tree?project=docs'))
+      await betaInput.fill('@')
+      await docsRequest
+      const betaFile = page.getByRole('button', { name: 'beta.ts beta.ts', exact: true })
+      await betaFile.waitFor()
+      await page.getByRole('button', { name: 'src src/', exact: true }).waitFor()
+      assert.equal(await page.getByRole('button', { name: /alpha\.ts/ }).count(), 0)
+      assert.deepEqual(betaTrees, ['.workspace', 'docs'])
+      releaseDocs!()
+      await page.getByRole('button', { name: 'guide.md Documents/guide.md', exact: true }).waitFor()
+      await betaFile.click()
+      const token = betaInput.locator('[data-document-token]')
+      assert.equal(await token.getAttribute('data-document-token'), '[[.workspace:beta.ts]]')
+      await betaInput.press('Control+End')
+      await page.keyboard.insertText('@nested')
+      await page.getByRole('button', { name: 'nested.ts src/nested.ts', exact: true }).click()
+      assert.equal(await token.nth(1).getAttribute('data-document-token'), '[[.workspace:src/nested.ts]]')
+      await betaInput.press('Control+Enter')
+      await page.waitForFunction("window.messages.some(m => m.type === 'prompt' && m.tab === 'b1' && m.cwd === '/ws/beta' && m.text === '[[.workspace:beta.ts]] [[.workspace:src/nested.ts]]')")
+      assert.equal(betaTrees.filter(project => project === '.workspace').length, 1, 'reuse the shallow listing across mentions')
+      await betaInput.fill('@')
+      await betaFile.waitFor()
+      betaRootFile = 'public.ts'
+      await page.evaluate("window.dispatchEvent(new Event('mew:permissions-changed'))")
+      const publicFile = page.getByRole('button', { name: 'public.ts public.ts', exact: true })
+      await publicFile.waitFor()
+      assert.equal(await betaFile.count(), 0)
+      // Open @ while a permission refresh is still in flight and fails.
+      await betaInput.press('Escape')
+      await publicFile.waitFor({ state: 'detached' })
+      await betaInput.fill('next ')
+      betaRootFile = null
+      const failed = betaRootResponse()
+      const pending = page.waitForRequest(request => request.url().includes('/api/tree?project=.workspace'))
+      await page.evaluate("window.dispatchEvent(new Event('mew:permissions-changed'))")
+      await pending
+      await betaInput.fill('next @')
+      await page.getByRole('button', { name: 'guide.md Documents/guide.md', exact: true }).waitFor()
+      releaseFailure!()
+      assert.equal((await failed).status(), 503)
+      await page.getByRole('button', { name: 'retry.ts retry.ts', exact: true }).waitFor()
+      assert.equal(await publicFile.count(), 0)
+      assert.equal(await page.getByRole('button', { name: /alpha\.ts/ }).count(), 0)
 
       assert.deepEqual(errors, [])
       await page.close()

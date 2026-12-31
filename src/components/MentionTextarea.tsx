@@ -76,6 +76,7 @@ export function MentionTextarea({
   inputRef,
   onHistoryNavigate,
   maxResults = 8,
+  mentionsEnabled = true,
   searchFiles,
   onTriggerChange,
   imageCapable = false,
@@ -89,6 +90,8 @@ export function MentionTextarea({
   options: MentionOption[]
   /** 스크롤로 모든 후보를 고를 수 있게 하려면 Infinity를 전달한다. */
   maxResults?: number
+  /** Hidden composers stay mounted, but their menus live outside the session. */
+  mentionsEnabled?: boolean
   searchFiles?: MentionFileSearch
   /** Let callers load additional candidates only while a trigger is open. */
   onTriggerChange?: (trigger: string | null) => void
@@ -125,7 +128,8 @@ export function MentionTextarea({
   const textareaRef = inputRef ?? ownTextareaRef
   const optionSets = useMemo<TriggerOptionSet[]>(() => [{ trigger: '@', options }, ...(triggers ?? [])], [options, triggers])
   const triggerChars = useMemo(() => optionSets.map((set) => set.trigger), [optionSets])
-  const [mention, setMention] = useState<{ trigger: string; from: number; query: string } | null>(null)
+  const [pendingMention, setMention] = useState<ReturnType<typeof mentionQueryAt>>(null)
+  const mention = mentionsEnabled ? pendingMention : null
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -233,7 +237,7 @@ export function MentionTextarea({
   }, [selected, shown])
 
   const syncMention = (next: string, caret: number) => {
-    const found = mentionQueryAt(next, caret, triggerChars)
+    const found = mentionsEnabled ? mentionQueryAt(next, caret, triggerChars) : null
     setMention(found)
     if (!found || found.trigger !== mention?.trigger || found.query !== mention?.query) setSelectedId(null)
   }

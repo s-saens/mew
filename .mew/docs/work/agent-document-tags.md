@@ -1,6 +1,6 @@
 ---
 title: "Document reference tags in agent messages and input"
-description: "Records document icon tags in sent agent questions and the November 4 extension to the composer and scheduled message previews and editors. Covers filename actions, atomic editing, exact reference preservation, workspace file search in agent input and Hotview, local checks, and browser and runtime limits."
+description: "Records document icon tags in sent agent questions and the November 4 extension to the composer and scheduled message previews and editors. Covers filename actions, atomic editing, exact reference preservation, workspace file search in agent input and Hotview, cross-project suggestions in the session grid, local checks, and browser and runtime limits."
 created: "2026-11-01"
 updated: "2026-12-31"
 ---
@@ -43,3 +43,11 @@ The required build refreshed local `dist/` assets. No deployment, launcher execu
 - A local 10,000-file fixture with a warm catalog took 1.56–2.39 ms per query (medians of 40 runs per query, five prefixes including a miss). Each result array held at most 50 files and 6,837 bytes. A full workspace tree took 199.57 ms (median of three runs) and 758,803 bytes. These are server function timings. They exclude the 60 ms input delay, cold indexing, network latency and rendering.
 - The broader selection passed 43 of 50 tests. All seven failures reproduced on `88109573` in isolated source snapshots. Four concern composer controls, resizing and caret placement. The others concern scrollbar width, unified filename ranking and the editor dependency boundary. The 43 remaining tests passed again after adding permission and cancellation coverage.
 - TypeScript, repository lint (with warnings), documentation checks and `git diff --check` passed. Build and deployment were disabled. No launcher or application server lifecycle actions were taken. Physical devices remain unverified.
+
+## December 31, 2026 — File mentions in another project's session
+
+The [grid](../development/agent-session-grid.md#conversation-popup) keeps hidden sessions mounted. A floating composer's suggestion menu could remain visible outside that session. The next conversation also lacked its own initial workspace listing. [Agent input](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) now hides inactive menus and preloads the other project's root directory when the session opens. Documents and filename searches use the same project client.
+
+- The grid browser test reproduced a lingering file from project A after project B opened. At 1100px and 390px, the fix showed B's root file and folder before the delayed Documents response, reused the listing, and sent both root and nested references to B's session. The test also verified permission changes and a failed request that finished after the menu opened. It now checks the live popup tabs for each project in place of a removed view toggle.
+- The same-project workspace search, document tags, and scheduled queue tests passed. Two other composer checks failed identically on the unchanged `415283e5` snapshot. One expects an older toolbar order without dictation. The other expects the long draft to shrink by an additional 60 pixels during a drag.
+- TypeScript, repository lint, `npm run check:docs`, and `git diff --check` passed. Existing lint warnings remain. Browser checks used isolated Chromium with simulated API responses and agent delivery. They verify request order and menu behavior. Physical devices and production latency remain unverified. Build and deployment were disabled. No launcher or application server lifecycle actions were taken.

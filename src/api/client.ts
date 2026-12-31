@@ -1572,8 +1572,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   }
 
   /** 프로젝트 루트 또는 지정한 폴더의 직접 자식만 읽는다. */
-  function fetchTree(project?: string, path = ''): Promise<TreeNode[]> {
-    return mewFetch(`/api/tree?${projectQs(project)}&path=${encodeURIComponent(path)}`).then(json<TreeNode[]>)
+  function fetchTree(project?: string, path = '', signal?: AbortSignal): Promise<TreeNode[]> {
+    return mewFetch(`/api/tree?${projectQs(project)}&path=${encodeURIComponent(path)}`, { signal }).then(json<TreeNode[]>)
   }
 
   function fetchTreeV1(project?: string, path = ''): Promise<TreeResponseV1> {

@@ -126,6 +126,7 @@ import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, typ
 import type { MentionInputHandle } from './agent-composer-input'
 import { MentionTextarea, type MentionFileSearch, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
 import { agentInputMentionOptions, agentInputProjectMentionOptions } from '../utils/agentInputMentions'
+import { useAgentMentionTree } from '../hooks/use-agent-mention-tree'
 import { cachedProjectCatalog, loadProjectCatalogProgressive } from './project-catalog-cache'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
 import { RuntimeSettingsButton } from './RuntimeSettingsModal'
@@ -267,6 +268,7 @@ function initialAgentInputHeight() {
 }
 
 function ResizableQueueTextarea({
+  active,
   value,
   onChange,
   onKeyDown,
@@ -278,6 +280,7 @@ function ResizableQueueTextarea({
   searchFiles,
   onTriggerChange,
 }: {
+  active: boolean
   value: string
   onChange: (value: string) => void
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void
@@ -367,6 +370,7 @@ function ResizableQueueTextarea({
       <div className="h-full" onKeyDownCapture={onKeyDown}>
       <MentionTextarea
         imageCapable
+        mentionsEnabled={active}
         autoFocus={canAutoFocusInput()}
         submitHint={label}
         value={value}
@@ -2773,6 +2777,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (tab.runtime && runtimeOf(tab.runtime).surface === 'terminal' && !allowTerminal) return <p className="p-3 text-sm text-ink-secondary">{t('access.terminalRequired')}</p>
     const isMain = isMainWs(targetWs)
     const owner = isMain ? null : (targetWs ? otherSnapshots[targetWs] : undefined)
+    if (!isMain && !owner) return null
     const sessionInfos = owner ? owner.infos : infos
     const sessionStore = owner ? owner.sessionItems : sessionItems
     const sessionSavedItems = owner ? owner.savedItems : savedItems
@@ -2841,7 +2846,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onResumeSession={(session, inPlace) => resumeSessionInTab(tab.id, session, targetWs, inPlace)}
               project={isMain ? project : projectSectionLabel(targetWs)}
               tree={isMain ? tree : NO_TREE}
-              mentionApi={owner?.api ?? api}
+              otherProjectApi={owner?.api}
               workspaceTree={isMain ? workspaceTree : undefined}
               focusedFilePath={isMain ? focusedFilePath : null}
               onLabel={(id, label) => setTabLabel(id, label, targetWs)}
@@ -3630,7 +3635,7 @@ function AgentSessionView({
   onResumeSession,
   project,
   tree,
-  mentionApi,
+  otherProjectApi,
   workspaceTree,
   focusedFilePath,
   onLabel,
@@ -3685,7 +3690,7 @@ function AgentSessionView({
   onResumeSession?: (session: SessionInfo, inPlace?: boolean) => void
   project: string
   tree: TreeNode[]
-  mentionApi: Pick<WorkspaceClient, 'fetchFullTree' | 'searchWorkspaceMentionPaths'>
+  otherProjectApi?: Pick<WorkspaceClient, 'fetchTree' | 'fetchFullTree' | 'searchWorkspaceMentionPaths'>
   workspaceTree?: TreeNode[]
   focusedFilePath: string | null
   onLabel: (tabId: string, label: string) => void
@@ -5566,33 +5571,18 @@ function AgentSessionView({
   }, [cwd, runtime, fetchSkills])
 
   const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
-  const { fetchFullTree, searchWorkspaceMentionPaths } = mentionApi
-  const [documentsMentionTree, setDocumentsMentionTree] = useState<TreeNode[]>([])
+  const mentionApi = otherProjectApi ?? api
+  const { searchWorkspaceMentionPaths } = mentionApi
+  const mentionsEnabled = active && !composerCliMode
+  const fileMenuOpen = mentionsEnabled && mentionTrigger === '@'
+  const otherRoot = useAgentMentionTree(mentionsEnabled ? otherProjectApi : undefined, WORKSPACE_PROJECT, fileMenuOpen)
+  const documentsMentionTree = useAgentMentionTree(mentionApi, 'docs', fileMenuOpen)
   const [registeredProjects, setRegisteredProjects] = useState<RegisteredProject[]>(
     () => cachedProjectCatalog(fetchProjectRegistry) ?? [],
   )
   useEffect(() => {
     setRegisteredProjects(cachedProjectCatalog(fetchProjectRegistry) ?? [])
   }, [fetchProjectRegistry])
-  useEffect(() => {
-    setDocumentsMentionTree([])
-    if (mentionTrigger !== '@' || cliMode || !active) return
-    let controller: AbortController | null = null
-    const refresh = () => {
-      controller?.abort()
-      const request = new AbortController()
-      controller = request
-      setDocumentsMentionTree([])
-      // Documents is a separate API scope, independent of the selected editor tab.
-      // Read the complete tree only while @ is open, including collapsed folders.
-      void fetchFullTree('docs', request.signal).then(nodes => {
-        if (!request.signal.aborted) setDocumentsMentionTree(nodes)
-      }).catch(() => { /* Keep existing project candidates; reopening @ retries. */ })
-    }
-    refresh()
-    window.addEventListener('mew:permissions-changed', refresh)
-    return () => { controller?.abort(); window.removeEventListener('mew:permissions-changed', refresh) }
-  }, [mentionTrigger, cliMode, active, notificationWorkspace, fetchFullTree])
 
   useEffect(() => {
     if (mentionTrigger !== '#' || cliMode || !active) return
@@ -5607,10 +5597,10 @@ function AgentSessionView({
       name: path.slice(path.lastIndexOf('/') + 1), path, type: 'file',
     })), WORKSPACE_PROJECT)
   }, [searchWorkspaceMentionPaths])
-  const fileSearch = active && !cliMode ? searchMentionFiles : undefined
+  const fileSearch = mentionsEnabled ? searchMentionFiles : undefined
   const fileMentionOptions = useMemo<MentionOption[]>(
-    () => agentInputMentionOptions(tree, project, focusedFilePath, documentsMentionTree, uiLocale, workspaceTree),
-    [tree, project, focusedFilePath, documentsMentionTree, uiLocale, workspaceTree],
+    () => agentInputMentionOptions(tree, project, focusedFilePath, documentsMentionTree, uiLocale, otherRoot ?? workspaceTree),
+    [tree, project, focusedFilePath, documentsMentionTree, uiLocale, otherRoot, workspaceTree],
   )
   const projectMentionOptions = useMemo<MentionOption[]>(
     () => agentInputProjectMentionOptions(registeredProjects, workingWorkspace, tree),
@@ -6054,6 +6044,7 @@ function AgentSessionView({
                   {editing ? (
                     <>
                       <ResizableQueueTextarea
+                        active={active}
                         label={uiText("예약 메시지 수정칸")}
                         onOpenFile={onOpenFile}
                         onOpenProject={onOpenProject}
@@ -6226,6 +6217,7 @@ function AgentSessionView({
           <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-[62px] flex-1 [--agent-composer-bottom-inset:12px]">
           <MentionTextarea
             key={editingQueued ? `queue:${editingQueued.index}` : 'draft'}
+            mentionsEnabled={mentionsEnabled}
             autoFocus={focusRequest > 0 && !editingQueued}
             imageCapable
             onOpenFile={composerCliMode ? undefined : onOpenFile}
