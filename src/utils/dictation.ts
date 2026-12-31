@@ -1,4 +1,4 @@
-import { DICTATION_WS_PATH, type DictationErrorCode, type DictationMessage, type DictationRequest } from '../../shared/dictation.ts'
+import { DICTATION_WS_PATH, type DictationErrorCode, type DictationLanguage, type DictationMessage, type DictationRequest } from '../../shared/dictation.ts'
 
 export type DictationFailure = DictationErrorCode | 'browser' | 'permission' | 'microphone' | 'connection'
 export type DictationState = 'starting' | 'recording' | 'finishing' | { downloading: number }
@@ -41,7 +41,7 @@ function microphoneSource(stream: MediaStream): { context: AudioContext; source:
 }
 
 /** Call from a user gesture. Capture starts before the connection opens, so no first word is lost. */
-export function startDictation(openSocket: (url: string) => WebSocket, events: DictationEvents): Dictation {
+export function startDictation(openSocket: (url: string) => WebSocket, language: DictationLanguage, events: DictationEvents): Dictation {
   let stream: MediaStream | undefined, context: AudioContext | undefined, socket: WebSocket | undefined
   let ended = false, stopping = false, finishTimer: ReturnType<typeof setTimeout> | undefined
   const waiting: (string | ArrayBuffer)[] = []
@@ -99,7 +99,7 @@ export function startDictation(openSocket: (url: string) => WebSocket, events: D
       }
       // Unplugging the device or revoking permission ends the track without an error.
       granted.getAudioTracks()[0]?.addEventListener('ended', stop)
-      request({ type: 'start', sampleRate: context.sampleRate })
+      request({ type: 'start', sampleRate: context.sampleRate, language })
       connect()
       microphone.source.connect(capture)
       void context.resume()

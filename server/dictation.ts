@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { DICTATION_WS_PATH, type DictationErrorCode, type DictationMessage, type DictationRequest } from '../shared/dictation.ts'
+import { DICTATION_WS_PATH, isDictationLanguage, type DictationErrorCode, type DictationLanguage, type DictationMessage, type DictationRequest } from '../shared/dictation.ts'
 import { watchSocketAccess } from './access-socket.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { DICTATION_MODEL, dictationModelInstalled, downloadDictationModel } from './dictation-model.ts'
@@ -105,7 +105,7 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
     const fail = (code: DictationErrorCode) => { send({ type: 'error', code }); ws.close() }
     const idle = setTimeout(() => ws.terminate(), CLIENT_IDLE_MS).unref()
 
-    async function start(sampleRate: number) {
+    async function start(sampleRate: number, language: DictationLanguage) {
       if (!runtimeInstalled()) { fail('unsupported'); return }
       if (!dictationModelInstalled(directory, model)) {
         clearTimeout(idle)
@@ -129,7 +129,7 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
         onDone: () => { id = 0; send({ type: 'done' }); ws.close() },
         onFail: () => { id = 0; fail('failed') },
       })
-      post({ type: 'start', id, sampleRate })
+      post({ type: 'start', id, sampleRate, language })
     }
 
     ws.on('error', () => ws.close())
@@ -148,9 +148,9 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
       }
       let message: DictationRequest
       try { message = JSON.parse(raw.toString()) } catch { ws.close(1008, 'invalid message'); return }
-      if (message?.type === 'start' && !started && Number.isInteger(message.sampleRate) && message.sampleRate >= 8000 && message.sampleRate <= 192_000) {
+      if (message?.type === 'start' && !started && Number.isInteger(message.sampleRate) && message.sampleRate >= 8000 && message.sampleRate <= 192_000 && isDictationLanguage(message.language)) {
         started = true
-        void start(message.sampleRate)
+        void start(message.sampleRate, message.language)
       } else if (message?.type === 'stop' && id) post({ type: 'stop', id })
       else ws.close(1008, 'invalid message')
     })

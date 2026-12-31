@@ -12,7 +12,7 @@ Writing messages based only on the response language or the language of recent c
 
 ## Decision
 
-Add **Commit language** to the Git group in agent default guidance. Default to English and offer Korean, English, Japanese, Simplified Chinese, and options to follow the Mew UI language or agent response language. Apply it to the title and body while retaining repository prefixes and formats, explicit user requests, and project guidance.
+Add **Commit language** to the Git group in agent default guidance. [ADR 0305](0305-language-settings-in-one-place.md) later moved the control to Settings → Language; storage and behavior are unchanged. Default to English and offer Korean, English, Japanese, Simplified Chinese, and options to follow the Mew UI language or agent response language. Apply it to the title and body while retaining repository prefixes and formats, explicit user requests, and project guidance.
 
 Use an independent settings section in the account-specific `agent-guidance.md` as the canonical source. If the section is absent from an existing file, supplement it with English-default guidance only when reading, preserving the source, revision, direct edits, and damaged sections. Do not change the response language.
 

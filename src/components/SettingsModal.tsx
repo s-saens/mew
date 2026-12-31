@@ -7,14 +7,15 @@ import type { MobileDockPanel } from '../utils/mobile-dock'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useEffect, useId, useRef, useState, type Ref } from 'react'
-import { ArrowLeft, Bell, Emoji, EyeClosed, KeyCommand, LayoutLeft, NavArrowRight, Palette, Settings, Xmark } from 'iconoir-react'
+import { ArrowLeft, Bell, Emoji, EyeClosed, KeyCommand, Language, LayoutLeft, NavArrowRight, Palette, Settings, Xmark } from 'iconoir-react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 
 import { DEFAULT_SHORTCUTS, formatKeyCombo, resetAllBindings, resetBinding, setBinding, useShortcutBindings } from '@mew/shortcuts'
-import { LOCALES, LOCALE_NAMES, localizeShortcut, useI18n, type Locale, type TranslationKey } from '../i18n'
+import { localizeShortcut, useI18n, type TranslationKey } from '../i18n'
 import { DEFAULT_FONT_PREFERENCES, type FontPreferences } from '../utils/fontPreferences'
 import { DEFAULT_THEME_PALETTE, type ThemeSettings } from '../utils/theme-color'
+import { LanguageSettings } from './language-settings'
 import { ThemeSettingsPanel } from './theme-settings'
 import type { MewcatSkinSelection } from '../utils/mewcatSkin'
 import { MewcatSkinSettings } from './mewcat-skin-settings'
@@ -22,7 +23,7 @@ import { MewcatSizeSettings } from './mewcat-size-settings'
 import { MewcatNotificationSettings } from './mewcat-notifications'
 import { MewcatBreakSettings } from './mewcat-break'
 
-export type SettingsSection = 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
+export type SettingsSection = 'appearance' | 'language' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
 type Section = SettingsSection
 
 interface SettingsModalProps {
@@ -34,6 +35,9 @@ interface SettingsModalProps {
   dockAvailable?: readonly MobileDockPanel[]
   /** owner·manager만 숨김 목록 탭을 본다 — 모두의 트리를 바꾸는 전역 설정이라 */
   canEditIgnore: boolean
+  /** Agent languages are part of the account's agent instructions, which need server file access. */
+  canEditAgentLanguages?: boolean
+  canDictate?: boolean
   fontPreferences: FontPreferences
   themeSettings: ThemeSettings
   mewcatSkin: MewcatSkinSelection
@@ -45,6 +49,7 @@ interface SettingsModalProps {
 
 const SECTION_LABEL: Record<Section, TranslationKey> = {
   appearance: 'settings.appearance',
+  language: 'settings.language',
   dock: 'settings.dock',
   notifications: 'settings.notifications',
   mewcat: 'settings.mewcat',
@@ -52,13 +57,13 @@ const SECTION_LABEL: Record<Section, TranslationKey> = {
   ignore: 'settings.ignoreList',
 }
 
-const SECTION_ICON: Record<Section, typeof Palette> = { appearance: Palette, notifications: Bell, dock: LayoutLeft, mewcat: Emoji, shortcuts: KeyCommand, ignore: EyeClosed }
+const SECTION_ICON: Record<Section, typeof Palette> = { appearance: Palette, language: Language, notifications: Bell, dock: LayoutLeft, mewcat: Emoji, shortcuts: KeyCommand, ignore: EyeClosed }
 const group = 'border-t border-edge pt-3 first:border-t-0 first:pt-0'
 const iconButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-8'
 const smallButton = 'rounded border border-edge-strong px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
-/** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. The width of its own box decides between one and two columns. */
-export function SettingsModal({ docked = false, mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
+/** Workspace appearance, languages, notifications, tools, shortcuts, and shared ignore rules. The width of its own box decides between one and two columns. */
+export function SettingsModal({ docked = false, mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, canEditAgentLanguages = false, canDictate = false, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
   useUiLocale()
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
   const initialSection: Section = sectionRequest?.id ? sectionRequest.section : mewcatRequest ? 'mewcat' : 'appearance'
@@ -100,6 +105,7 @@ export function SettingsModal({ docked = false, mewcatHostRef, mewcatRequest, se
 
   const sections: Section[] = [
     'appearance',
+    'language',
     'notifications',
     'dock',
     'mewcat',
@@ -173,6 +179,7 @@ export function SettingsModal({ docked = false, mewcatHostRef, mewcatRequest, se
               onThemeSettingsChange={onThemeSettingsChange}
             />
           )}
+          {section === 'language' && <LanguageSettings agent={canEditAgentLanguages} dictation={canDictate} portalContainer={portalContainer} />}
           {section === 'notifications' && <div className={group}><MewcatNotificationSettings hasCat={mewcatSkin !== null} portalContainer={portalContainer} /></div>}
           {section === 'dock' && <DockSettingsPanel available={dockAvailable} portalContainer={portalContainer} />}
           {section === 'mewcat' && <div className="flex flex-col gap-3"><div className={group}><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /></div><div className={group}><MewcatSizeSettings /></div><div className={group}><MewcatBreakSettings /></div></div>}
@@ -206,7 +213,7 @@ export function SettingsModal({ docked = false, mewcatHostRef, mewcatRequest, se
 
 const FONT_SUGGESTIONS = ['Noto Serif KR', 'IBM Plex Sans KR', 'IBM Plex Mono', 'Pretendard', 'Arial', 'Georgia', 'Menlo', 'Consolas']
 
-// ── 화면: 테마·언어·글꼴 ─────────────────────────────────────────────────────
+// ── 화면: 테마·글꼴 ─────────────────────────────────────────────────────
 function AppearancePanel({
   themeSettings,
   fonts,
@@ -221,19 +228,11 @@ function AppearancePanel({
   onThemeSettingsChange: (settings: ThemeSettings) => void
 }) {
   useUiLocale()
-  const { locale, setLocale, t } = useI18n()
+  const { t } = useI18n()
   const fontId = useId()
   return (
     <div className="flex flex-col gap-3">
       <div className={group}><ThemeSettingsPanel value={themeSettings} onChange={onThemeSettingsChange} /></div>
-      <div className={`${group} flex items-center gap-3`}>
-        <div className="min-w-0 flex-1 text-xs font-semibold">{t('settings.language')}</div>
-        <div className="w-44 shrink-0">
-          <SelectField portalContainer={portalContainer} label={t('settings.language')} value={locale}
-            options={LOCALES.map((value) => ({ value, label: LOCALE_NAMES[value] }))}
-            onChange={(value) => setLocale(value as Locale)} />
-        </div>
-      </div>
       <div className={group}>
         <div className="text-xs font-semibold">{t('settings.fonts')}</div>
         <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">

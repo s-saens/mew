@@ -63,6 +63,16 @@ test('language selection does not infer a setting from free text, duplicated mar
   }
 })
 
+test('a document language replaces the response language for documents only', () => {
+  const block = (key: string, text: string) => `<!-- mew:agent-setting:${key} -->\n${text}\n<!-- /mew:agent-setting:${key} -->`
+  const response = block('language', guidanceOptions.language.ko)
+  const guidance = `${response}\n${block('documentLanguage', guidanceOptions.documentLanguage.en)}`
+  assert.equal(documentationLocale(response), 'ko')
+  assert.equal(documentationLocale(guidance), 'en')
+  assert.match(withDocumentationSkillGuidance(guidance), /source language: English \(en\), following the document-language setting/)
+  assert.equal(documentationLocale(`${response}\n${block('documentLanguage', 'Match each folder.')}`), undefined, 'a custom rule is never overridden by the response language')
+})
+
 test('all runtimes expose documentation entrypoints while dependencies and native sources remain outside the active library', async () => {
   const home = path.join(DATA_DIR, 'documentation-home')
   fs.mkdirSync(home)

@@ -61,7 +61,7 @@ async function fixture(t: TestContext, { corrupt = false, authorize }: { corrupt
   }
   const install = async () => {
     const client = await open()
-    client.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 }))
+    client.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' }))
     await client.closed
     return client.frames
   }
@@ -91,24 +91,24 @@ test('streams stay separate, stop flushes the last text, and a dead process is r
   const { open, install } = await fixture(t)
   await install()
   const one = await open(), two = await open()
-  one.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 }))
-  two.ws.send(JSON.stringify({ type: 'start', sampleRate: 48_000 }))
+  one.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' }))
+  two.ws.send(JSON.stringify({ type: 'start', sampleRate: 48_000, language: 'en-US' }))
   one.ws.send(Buffer.alloc(1600)); two.ws.send(Buffer.alloc(4800)); one.ws.send(Buffer.alloc(800))
   one.ws.send(JSON.stringify({ type: 'stop' })); two.ws.send(JSON.stringify({ type: 'stop' }))
   await Promise.all([one.closed, two.closed])
   const text = (frames: DictationMessage[]) => frames.flatMap(frame => frame.type === 'text' ? [frame.text] : []).join('')
-  assert.equal(text(one.frames), '+1600+800 2400@16000')
-  assert.equal(text(two.frames), '+4800 4800@48000')
+  assert.equal(text(one.frames), '+1600+800 2400@16000 ko-KR')
+  assert.equal(text(two.frames), '+4800 4800@48000 en-US')
   assert.deepEqual(one.frames.at(-1), { type: 'done' })
 
   const crashed = await open()
-  crashed.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 })); crashed.ws.send(Buffer.alloc(2))
+  crashed.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); crashed.ws.send(Buffer.alloc(2))
   await crashed.closed
   assert.deepEqual(crashed.frames, [{ type: 'error', code: 'failed' }])
   const next = await open()
-  next.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 })); next.ws.send(JSON.stringify({ type: 'stop' }))
+  next.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); next.ws.send(JSON.stringify({ type: 'stop' }))
   await next.closed
-  assert.equal(text(next.frames), ' 0@16000')
+  assert.equal(text(next.frames), ' 0@16000 ko-KR')
 })
 
 test('a fifth speaker is refused and invalid requests are closed', async t => {
@@ -116,14 +116,14 @@ test('a fifth speaker is refused and invalid requests are closed', async t => {
   await install()
   const speakers = await Promise.all(Array.from({ length: 4 }, open))
   for (const speaker of speakers) {
-    speaker.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 })); speaker.ws.send(Buffer.alloc(10))
+    speaker.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); speaker.ws.send(Buffer.alloc(10))
     await once(speaker.ws, 'message')
   }
   const fifth = await open()
-  fifth.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 }))
+  fifth.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' }))
   await fifth.closed
   assert.deepEqual(fifth.frames, [{ type: 'error', code: 'busy' }])
-  for (const message of ['nonsense', '{"type":"start","sampleRate":1}', '{"type":"stop"}']) {
+  for (const message of ['nonsense', '{"type":"start","sampleRate":1,"language":"ko-KR"}', '{"type":"start","sampleRate":16000}', '{"type":"start","sampleRate":16000,"language":"xx"}', '{"type":"stop"}']) {
     const client = await open()
     client.ws.send(message)
     assert.equal((await client.closed)[0], 1008, message)

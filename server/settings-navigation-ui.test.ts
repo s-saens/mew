@@ -101,8 +101,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await back()
         await categories.waitFor()
       }
-      await categories.getByRole('button', { name: 'Appearance', exact: true }).tap()
-      await modal.getByRole('combobox', { name: 'Language', exact: true }).tap()
+      await categories.getByRole('button', { name: 'Language', exact: true }).tap()
+      await modal.getByRole('combobox', { name: 'Display', exact: true }).tap()
       await page.getByRole('listbox').waitFor()
       await back()
       await page.getByRole('listbox').waitFor({ state: 'hidden' })

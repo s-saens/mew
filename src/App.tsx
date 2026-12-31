@@ -7,7 +7,7 @@ import { WorkspaceApiProvider, useWorkspaceApi } from './api/workspace-api-conte
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { HeaderResources } from './components/header-resources'
 import { RuntimeControls } from './runtime/runtime-controls'
-import { normalizeWorkspaceLocation } from './runtime/app-runtime'
+import { getAppRuntime, normalizeWorkspaceLocation } from './runtime/app-runtime'
 import { headerIconControlClassName } from './components/header-control'
 import { LayoutPresets } from './components/layout-presets'
 import { factoryLayout, editorIds, layoutPresetsKey, legacyLayoutPresetsKey, normalizeLayoutSnapshot, type LayoutSnapshot } from './utils/layout-presets'
@@ -1341,6 +1341,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
     sectionRequest: settingsSectionRequest,
     dockAvailable: mobileDockPanels,
     canEditIgnore: caps.system,
+    canEditAgentLanguages: caps.agent && caps.serverFiles,
+    canDictate: caps.agent && getAppRuntime().kind !== 'demo',
     fontPreferences,
     themeSettings,
     mewcatSkin,

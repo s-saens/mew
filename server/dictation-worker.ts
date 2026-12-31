@@ -1,13 +1,13 @@
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { tidyTranscript } from '../shared/dictation.ts'
+import { tidyTranscript, type DictationLanguage } from '../shared/dictation.ts'
 
 // Speech recognition runs in its own process: decoding blocks the event loop, and exiting is
 // the only way to return the model's memory. `server/dictation.ts` starts and stops it.
 
 export type DictationWorkerRequest =
-  | { type: 'start'; id: number; sampleRate: number }
+  | { type: 'start'; id: number; sampleRate: number; language: DictationLanguage }
   | { type: 'audio'; id: number; pcm: Uint8Array }
   | { type: 'stop' | 'cancel'; id: number }
 export type DictationWorkerMessage = { type: 'text'; id: number; text: string } | { type: 'done'; id: number }
@@ -15,6 +15,7 @@ export type DictationWorkerMessage = { type: 'text'; id: number; text: string } 
 interface Stream {
   acceptWaveform(input: { samples: Float32Array; sampleRate: number }): void
   inputFinished(): void
+  setOption(key: 'language', value: DictationLanguage): void
 }
 interface Recognizer {
   createStream(): Stream
@@ -55,7 +56,9 @@ function decode(id: number, final = false) {
 
 process.on('message', (message: DictationWorkerRequest) => {
   if (message.type === 'start') {
-    sessions.set(message.id, { stream: recognizer.createStream(), sampleRate: message.sampleRate, sent: '' })
+    const stream = recognizer.createStream()
+    stream.setOption('language', message.language)
+    sessions.set(message.id, { stream, sampleRate: message.sampleRate, sent: '' })
     return
   }
   const session = sessions.get(message.id)

@@ -147,12 +147,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal((await stored()).palette.primary, '#3094dd', 'migration preserves the previous visible accent')
     assert.equal(await grid.getByRole('button').count(), 10, 'eight presets, the migrated theme and the final add button')
     assert.equal(await page.locator('select, datalist, input[list]').count(), 0)
-    const language = page.getByRole('combobox', { name: '언어', exact: true })
+    await page.getByRole('button', { name: '언어', exact: true }).click()
+    const language = page.getByRole('combobox', { name: '화면', exact: true })
     await language.press('Enter'); await language.press('ArrowDown')
     assert.equal(await page.evaluate("localStorage.getItem('mew:locale')"), 'ko', 'navigation does not save')
     await language.press('Enter')
-    await page.getByRole('combobox', { name: 'Language', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Display', exact: true }).click()
     await page.getByRole('option', { name: '한국어', exact: true }).click()
+    await page.getByRole('button', { name: '화면', exact: true }).click()
+    const documentFont = page.getByRole('combobox', { name: '문서', exact: true })
     await checkFontRows(['화면', '문서', '코드'])
     await page.locator('label').filter({ hasText: /^화면$/ }).click()
     assert.equal(await page.getByRole('combobox', { name: '화면', exact: true }).evaluate(el => el.ownerDocument.activeElement === el), true, 'clicking a font label focuses its field')
@@ -166,9 +169,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await font.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
     assert.equal(await font.inputValue(), 'Custom Mono', 'IME confirmation does not pick a suggestion')
     await font.press('Escape')
-    await language.click()
-    assert.equal(await page.getByRole('listbox', { name: '코드', exact: true }).count(), 0, 'font suggestions stay closed while the language dropdown opens')
-    await language.press('Escape')
+    await documentFont.click()
+    assert.equal(await page.getByRole('listbox', { name: '코드', exact: true }).count(), 0, 'suggestions close when the list of another font opens')
+    await documentFont.press('Escape')
     await page.reload(); await font.waitFor()
     assert.equal(await font.inputValue(), 'Custom Mono', 'custom font survives reload')
     await font.click(); await font.press('ArrowUp'); await font.press('Enter')
@@ -342,11 +345,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       })
       assert.deepEqual(settings, { opacity: '0.55', gradient: true, attachment: 'fixed', blur: 'blur(16px)', content: 'rgba(0, 0, 0, 0)' }, `${label}: phone settings sit on the shared theme background tint`)
     }
-    await language.click()
-    const glassList = page.getByRole('listbox', { name: '언어', exact: true })
-    assert.ok((await backgroundAlpha('[role=listbox]:not([aria-hidden=true])')).every(alpha => Math.abs(alpha - .7) < .005), 'the actual language dropdown has a 70% background')
+    await documentFont.click()
+    const glassList = page.getByRole('listbox', { name: '문서', exact: true })
+    assert.ok((await backgroundAlpha('[role=listbox]:not([aria-hidden=true])')).every(alpha => Math.abs(alpha - .7) < .005), 'an actual dropdown has a 70% background')
     assert.equal(await glassList.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(16px)')
-    await language.press('Escape')
+    await documentFont.press('Escape')
     assert.equal(await glassList.count(), 0, 'the blurred dropdown retains keyboard dismissal')
     assert.deepEqual(await backgroundAlpha('#sample-button'), [1], 'the primary action retains its solid semantic color')
     assert.equal(await page.locator('#sample-sidebar').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the mobile sidebar reveals the shared gradient despite its absolute position')
@@ -457,7 +460,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await checkFontRows(['화면', '문서', '코드'])
         await font.scrollIntoViewIfNeeded()
         await capture(`${width}-${mode}-fonts`)
-        for (const dropdown of [language, font]) {
+        for (const dropdown of [documentFont, font]) {
           await dropdown.click()
           const list = page.getByRole('listbox')
           const bounds = await list.boundingBox()
@@ -557,15 +560,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await capture(`${width}-edit-custom`)
       await cancelEditor()
     }
-    await customize.click()
+    const narrow = page.viewportSize()!, categories = page.getByRole('navigation').getByRole('button')
     for (const [option, labels, addLabel] of [
       ['English', ['Background color HEX code', 'Text color HEX code', 'Primary color HEX code'], 'Add theme'],
       ['日本語', ['背景色の HEX コード', '文字色の HEX コード', '主要色の HEX コード'], 'テーマを追加'],
       ['简体中文', ['背景色 HEX 代码', '文字色 HEX 代码', '主要色 HEX 代码'], '添加主题'],
       ['한국어', ['배경색 HEX 코드', '글씨색 HEX 코드', '주요색 HEX 코드'], '테마 추가'],
     ] as const) {
+      // The categories stay beside the section on a wide screen; the checks below run on the narrow one.
+      await page.setViewportSize({ width: 1100, height: 850 })
+      await categories.nth(1).click()
       await page.getByRole('combobox').first().click()
       await page.getByRole('option', { name: option, exact: true }).click()
+      await categories.first().click()
+      await page.setViewportSize(narrow)
+      await page.getByRole('dialog').getByRole('group').first().getByRole('button').last().click()
       const fontNames = { English: ['Interface', 'Document', 'Code'], 日本語: ['画面', '文書', 'コード'], 简体中文: ['界面', '文档', '代码'], 한국어: ['화면', '문서', '코드'] }
       await checkFontRows(fontNames[option])
       for (const label of labels) {

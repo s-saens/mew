@@ -1,10 +1,10 @@
 import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { mewFetch } from '../utils/remote-transport.ts'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { AlignLeft, Book, Bug, CheckCircle, ClipboardCheck, CodeBrackets, Community, EditPencil, Folder, GitCommit, Globe, Journal, Label, Language, Link, MultiplePages, NavArrowDown, PageEdit, RefreshDouble, Settings, TestTube, Translate, Xmark } from 'iconoir-react'
+import { AlignLeft, Book, Bug, CheckCircle, ClipboardCheck, CodeBrackets, Community, EditPencil, Folder, GitCommit, Globe, Journal, Label, Link, MultiplePages, NavArrowDown, PageEdit, RefreshDouble, Settings, TestTube, Xmark } from 'iconoir-react'
 import { ConfirmDialog, DialogFrame, HoverTipLayer, SelectField } from '@mew/ui'
 import { useI18n } from '../i18n'
-import { documentationGuidanceKeys, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../../shared/agent-guidance'
+import { documentationGuidanceKeys, guidanceOptions, languageGuidanceKeys, type GuidanceKey, type GuidanceSnapshot, type LanguageGuidanceKey } from '../../shared/agent-guidance'
 import { defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../../shared/agent-capacity-retry'
 import { AgentCapacityRetryFields, type CapacityRetryDraft } from './agent-capacity-retry-fields'
 import { popupBox, popupFrame, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
@@ -16,27 +16,30 @@ import type { ProjectGuidanceSnapshot } from '../../shared/project-agent-context
 import './agent-guidance-settings.css'
 
 const copy = {
-  ko: { title: '에이전트 기본 지침', scope: '모든 프로젝트에 공통으로 적용됩니다. 변경 내용은 다음 요청부터 반영됩니다.', file: '파일 보기', close: '닫기', reload: '다시 불러오기', loading: '불러오는 중…', saving: '저장 중…', saved: '저장했습니다.', error: '지침을 불러오지 못했습니다. 다시 시도하세요.', custom: '직접 편집한 지침', inherit: '별도 지정 안 함', commit: '커밋 방식', commitLanguage: '커밋 언어', agent: '에이전트 응답 설정 따르기', always: '매 변경 완료 후 커밋', requested: '요청할 때만 커밋', mew: 'mew 언어 설정에 따름', language: '응답 언어', testing: '테스트 작성', required: '필수 작성', project: '프로젝트 지침에 따름', debugger: '디버거 활용', enabled: '활성화', disabled: '비활성화', subagents: '서브에이전트 위임', automatic: '필요할 때 자동 위임', explicit: '요청할 때만 위임', never: '사용 안 함', detail: '답변 길이', concise: '간결하게', detailed: '자세하게', customHint: '직접 편집한 항목에서 다른 값을 선택하면 해당 지침을 바꿉니다.' },
-  en: { title: 'Agent instructions', scope: 'Shared by all projects. Changes apply from the next request.', file: 'View file', close: 'Close', reload: 'Reload', loading: 'Loading…', saving: 'Saving…', saved: 'Saved.', error: 'Could not load instructions. Try again.', custom: 'Custom instructions', inherit: 'Not specified', commit: 'Git commits', commitLanguage: 'Commit language', agent: 'Follow agent response settings', always: 'Commit after each completed change', requested: 'Commit only when requested', mew: 'Follow mew language settings', language: 'Response language', testing: 'Test writing', required: 'Required', project: 'Follow project instructions', debugger: 'Debugger use', enabled: 'Enabled', disabled: 'Disabled', subagents: 'Subagent delegation', automatic: 'Delegate when useful', explicit: 'Delegate only when requested', never: 'Do not use', detail: 'Response length', concise: 'Concise', detailed: 'Detailed', customHint: 'Choosing another value replaces the custom instructions for that setting.' },
-  ja: { title: 'エージェントの基本指針', scope: 'すべてのプロジェクトに共通です。変更は次のリクエストから適用されます。', file: 'ファイルを表示', close: '閉じる', reload: '再読み込み', loading: '読み込み中…', saving: '保存中…', saved: '保存しました。', error: '指針を読み込めませんでした。再試行してください。', custom: '直接編集した指針', inherit: '指定なし', commit: 'コミット方法', commitLanguage: 'コミット言語', agent: 'エージェントの応答設定に従う', always: '変更完了ごとにコミット', requested: '依頼時のみコミット', mew: 'mewの言語設定に従う', language: '応答言語', testing: 'テスト作成', required: '必須', project: 'プロジェクトの指針に従う', debugger: 'デバッガーの活用', enabled: '有効', disabled: '無効', subagents: 'サブエージェントへの委任', automatic: '必要に応じて自動で委任', explicit: '依頼時のみ委任', never: '使用しない', detail: '回答の長さ', concise: '簡潔に', detailed: '詳しく', customHint: '別の値を選ぶと、その項目の直接編集した指針が置き換わります。' },
-  'zh-CN': { title: '代理默认指引', scope: '适用于所有项目。更改从下一次请求开始生效。', file: '查看文件', close: '关闭', reload: '重新加载', loading: '加载中…', saving: '保存中…', saved: '已保存。', error: '无法加载指引，请重试。', custom: '自定义指引', inherit: '不指定', commit: '提交方式', commitLanguage: '提交语言', agent: '跟随代理回复设置', always: '每次完成更改后提交', requested: '仅在请求时提交', mew: '跟随 mew 语言设置', language: '回复语言', testing: '测试编写', required: '必须编写', project: '遵循项目指引', debugger: '调试器使用', enabled: '启用', disabled: '禁用', subagents: '子代理委派', automatic: '需要时自动委派', explicit: '仅在请求时委派', never: '不使用', detail: '回复长度', concise: '简洁', detailed: '详细', customHint: '选择其他值将替换该项的自定义指引。' },
+  ko: { title: '에이전트 기본 지침', scope: '모든 프로젝트에 공통으로 적용됩니다. 변경 내용은 다음 요청부터 반영됩니다.', file: '파일 보기', close: '닫기', reload: '다시 불러오기', loading: '불러오는 중…', saving: '저장 중…', saved: '저장했습니다.', error: '지침을 불러오지 못했습니다. 다시 시도하세요.', custom: '직접 편집한 지침', inherit: '별도 지정 안 함', commit: '커밋 방식', always: '매 변경 완료 후 커밋', requested: '요청할 때만 커밋', testing: '테스트 작성', required: '필수 작성', project: '프로젝트 지침에 따름', debugger: '디버거 활용', enabled: '활성화', disabled: '비활성화', subagents: '서브에이전트 위임', automatic: '필요할 때 자동 위임', explicit: '요청할 때만 위임', never: '사용 안 함', detail: '답변 길이', concise: '간결하게', detailed: '자세하게', customHint: '직접 편집한 항목에서 다른 값을 선택하면 해당 지침을 바꿉니다.' },
+  en: { title: 'Agent instructions', scope: 'Shared by all projects. Changes apply from the next request.', file: 'View file', close: 'Close', reload: 'Reload', loading: 'Loading…', saving: 'Saving…', saved: 'Saved.', error: 'Could not load instructions. Try again.', custom: 'Custom instructions', inherit: 'Not specified', commit: 'Git commits', always: 'Commit after each completed change', requested: 'Commit only when requested', testing: 'Test writing', required: 'Required', project: 'Follow project instructions', debugger: 'Debugger use', enabled: 'Enabled', disabled: 'Disabled', subagents: 'Subagent delegation', automatic: 'Delegate when useful', explicit: 'Delegate only when requested', never: 'Do not use', detail: 'Response length', concise: 'Concise', detailed: 'Detailed', customHint: 'Choosing another value replaces the custom instructions for that setting.' },
+  ja: { title: 'エージェントの基本指針', scope: 'すべてのプロジェクトに共通です。変更は次のリクエストから適用されます。', file: 'ファイルを表示', close: '閉じる', reload: '再読み込み', loading: '読み込み中…', saving: '保存中…', saved: '保存しました。', error: '指針を読み込めませんでした。再試行してください。', custom: '直接編集した指針', inherit: '指定なし', commit: 'コミット方法', always: '変更完了ごとにコミット', requested: '依頼時のみコミット', testing: 'テスト作成', required: '必須', project: 'プロジェクトの指針に従う', debugger: 'デバッガーの活用', enabled: '有効', disabled: '無効', subagents: 'サブエージェントへの委任', automatic: '必要に応じて自動で委任', explicit: '依頼時のみ委任', never: '使用しない', detail: '回答の長さ', concise: '簡潔に', detailed: '詳しく', customHint: '別の値を選ぶと、その項目の直接編集した指針が置き換わります。' },
+  'zh-CN': { title: '代理默认指引', scope: '适用于所有项目。更改从下一次请求开始生效。', file: '查看文件', close: '关闭', reload: '重新加载', loading: '加载中…', saving: '保存中…', saved: '已保存。', error: '无法加载指引，请重试。', custom: '自定义指引', inherit: '不指定', commit: '提交方式', always: '每次完成更改后提交', requested: '仅在请求时提交', testing: '测试编写', required: '必须编写', project: '遵循项目指引', debugger: '调试器使用', enabled: '启用', disabled: '禁用', subagents: '子代理委派', automatic: '需要时自动委派', explicit: '仅在请求时委派', never: '不使用', detail: '回复长度', concise: '简洁', detailed: '详细', customHint: '选择其他值将替换该项的自定义指引。' },
 }
 const button = 'inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
 const generalCopy = { ko: '일반', en: 'General', ja: '一般', 'zh-CN': '常规' }
 const codeQualityCopy = { ko: '코드 품질', en: 'Code quality', ja: 'コード品質', 'zh-CN': '代码质量' }
 const capacityRetryDraft = (value: AgentCapacityRetrySettings): CapacityRetryDraft => ({ delaySeconds: String(value.delaySeconds), maxRetries: String(value.maxRetries) })
 const documentationKeys = new Set<GuidanceKey>(documentationGuidanceKeys)
-const gitKeys: GuidanceKey[] = ['commit', 'commitLanguage']
-const generalKeys = (Object.keys(guidanceOptions) as GuidanceKey[]).filter(key => !gitKeys.includes(key) && !documentationKeys.has(key))
-const settingIcons: Record<GuidanceKey, typeof Settings> = {
-  language: Language, detail: AlignLeft, subagents: Community, debugger: Bug, testing: TestTube, codeQuality: CodeBrackets,
-  commit: GitCommit, commitLanguage: Translate,
+/** Languages live in Settings > Language. */
+type PopupGuidanceKey = Exclude<GuidanceKey, LanguageGuidanceKey>
+const gitKeys: PopupGuidanceKey[] = ['commit']
+const elsewhere = new Set<GuidanceKey>([...gitKeys, ...documentationGuidanceKeys, ...languageGuidanceKeys])
+const generalKeys = (Object.keys(guidanceOptions) as GuidanceKey[]).filter((key): key is PopupGuidanceKey => !elsewhere.has(key))
+const settingIcons: Record<PopupGuidanceKey, typeof Settings> = {
+  detail: AlignLeft, subagents: Community, debugger: Bug, testing: TestTube, codeQuality: CodeBrackets,
+  commit: GitCommit,
   documentation: Book, decisionRecords: ClipboardCheck, workRecords: Journal, documentWriting: EditPencil,
   documentStructure: MultiplePages, documentDescriptions: Label, documentLinks: Link, documentChecks: CheckCircle,
 }
 
 
-async function request(init?: RequestInit): Promise<GuidanceSnapshot> {
+export async function requestAgentGuidance(init?: RequestInit): Promise<GuidanceSnapshot> {
   const response = await mewFetch('/api/fs/agent-guidance', { cache: 'no-store', ...init })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`)
@@ -97,7 +100,7 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
         if (workspacePath && next.projectRoot !== workspacePath) throw new Error(scopeText.changed)
         if (generation.current === version) { setProjectData(next); setProjectDraft(next.settings.instructions); setProjectEnabled(next.settings.enabled) }
       } else {
-        const next = await request()
+        const next = await requestAgentGuidance()
         if (generation.current === version) {
           setData(next); setGlobalDraft(next.instructions ?? '')
           setRetryDraft(capacityRetryDraft(next.capacityRetry ?? defaultAgentCapacityRetrySettings))
@@ -123,7 +126,7 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
     setBusy(true); setSaving(true); setError(''); setNotice('')
     const version = ++generation.current
     try {
-      const next = await request({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, revision: data.revision }) })
+      const next = await requestAgentGuidance({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, revision: data.revision }) })
       window.dispatchEvent(new CustomEvent('mew:external-file-updated', { detail: { path: next.path, content: next.content } }))
       if (generation.current === version) {
         setData(next)
@@ -159,9 +162,9 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
     const timer = window.setTimeout(saveDrafts, 400)
     return () => window.clearTimeout(timer)
   }, [busy, error, globalDirty, globalDraft, projectDirty, projectDraft, projectEnabled, data, projectData])
-  const labels: Record<string, string> = { ...text, ko: '한국어', en: 'English', ja: '日本語', zh: '简体中文' }
-  const settingLabels: Record<GuidanceKey, string> = { ...text, ...docText, codeQuality: codeQualityCopy[locale] }
-  const guidanceField = (key: GuidanceKey) => {
+  const labels: Record<string, string> = text
+  const settingLabels: Record<PopupGuidanceKey, string> = { ...text, ...docText, codeQuality: codeQualityCopy[locale] }
+  const guidanceField = (key: PopupGuidanceKey) => {
     if (!data) return null
     const value = data.settings[key], hasDefault = documentationKeys.has(key) || key === 'codeQuality'
     const active = value !== 'inherit' && value !== 'project'
@@ -184,7 +187,7 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
         </>} />
     </li>
   }
-  const guidanceGroup = (label: string, keys: readonly GuidanceKey[]) => data && <SettingsGroup label={label}>
+  const guidanceGroup = (label: string, keys: readonly PopupGuidanceKey[]) => data && <SettingsGroup label={label}>
     <SettingsList>{keys.map(guidanceField)}</SettingsList>
     {keys.some(key => data.settings[key] === 'custom') && <SettingsHint>{text.customHint}</SettingsHint>}
   </SettingsGroup>

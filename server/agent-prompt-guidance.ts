@@ -20,7 +20,7 @@ function projectRules(parts: ProjectContextParts, isolated: boolean) {
     language: inline, detail: inline, subagents: inline, commit: inline, commitLanguage: finish,
     testing: code, codeQuality: code, debugger: code,
     documentation: changes, decisionRecords: changes, workRecords: changes,
-    documentWriting: docs, documentStructure: docs, documentDescriptions: docs, documentLinks: docs, documentChecks: docs,
+    documentLanguage: docs, documentWriting: docs, documentStructure: docs, documentDescriptions: docs, documentLinks: docs, documentChecks: docs,
   }
   for (const { key, text } of guidanceSections(parts.guidance)) {
     if (!text.trim()) continue

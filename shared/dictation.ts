@@ -2,8 +2,22 @@ export const DICTATION_WS_PATH = '/api/dictation/ws'
 
 export type DictationErrorCode = 'unsupported' | 'download' | 'busy' | 'failed'
 
+/**
+ * Languages the model transcribes as shipped, by its own locale codes. A fixed language keeps quiet
+ * or short speech from turning into another language, which automatic detection does.
+ */
+export const DICTATION_LANGUAGES = [
+  'ko-KR', 'en-US', 'ja-JP', 'zh-CN', 'es-US', 'fr-FR', 'de-DE', 'it-IT',
+  'pt-BR', 'nl-NL', 'ru-RU', 'uk-UA', 'tr-TR', 'ar-AR', 'hi-IN', 'vi-VN',
+] as const
+export type DictationLanguage = typeof DICTATION_LANGUAGES[number]
+
+export function isDictationLanguage(value: unknown): value is DictationLanguage {
+  return (DICTATION_LANGUAGES as readonly unknown[]).includes(value)
+}
+
 /** The client sends `start`, then mono 16-bit little-endian PCM frames, then `stop`. */
-export type DictationRequest = { type: 'start'; sampleRate: number } | { type: 'stop' }
+export type DictationRequest = { type: 'start'; sampleRate: number; language: DictationLanguage } | { type: 'stop' }
 
 /** `text` carries only newly recognized characters, so the client can type them at the caret. */
 export type DictationMessage =

@@ -34,6 +34,13 @@ export const guidanceOptions = {
     ja: 'Respond to the user in Japanese.',
     zh: 'Respond to the user in Simplified Chinese.',
   },
+  documentLanguage: {
+    inherit: '',
+    ko: 'Write project documentation and agent instruction files in Korean. Explicit requests and existing project or file language rules take precedence.',
+    en: 'Write project documentation and agent instruction files in English. Explicit requests and existing project or file language rules take precedence.',
+    ja: 'Write project documentation and agent instruction files in Japanese. Explicit requests and existing project or file language rules take precedence.',
+    zh: 'Write project documentation and agent instruction files in Simplified Chinese. Explicit requests and existing project or file language rules take precedence.',
+  },
   detail: {
     inherit: '',
     concise: 'Keep responses concise, focusing on results and essential information.',
@@ -103,6 +110,9 @@ export const guidanceOptions = {
 } as const
 
 export type GuidanceKey = keyof typeof guidanceOptions
+/** Edited in Settings > Language; the agent instructions popup shows the rest. */
+export const languageGuidanceKeys = ['language', 'commitLanguage', 'documentLanguage'] as const satisfies readonly GuidanceKey[]
+export type LanguageGuidanceKey = typeof languageGuidanceKeys[number]
 export const documentationGuidanceKeys = ['documentation', 'decisionRecords', 'workRecords', 'documentWriting', 'documentStructure', 'documentDescriptions', 'documentLinks', 'documentChecks'] as const satisfies readonly GuidanceKey[]
 export type DocumentationGuidanceKey = typeof documentationGuidanceKeys[number]
 export type GuidanceSnapshot = {

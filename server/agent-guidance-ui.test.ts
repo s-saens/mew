@@ -50,7 +50,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           }
           if (route.request().method() === 'PUT') {
             const input = route.request().postDataJSON()
-            if (!heldPreset && input.key === 'language') {
+            if (!heldPreset && input.key === 'subagents') {
               heldPreset = true
               await new Promise<void>(resolve => { releaseSave = resolve })
             }
@@ -107,7 +107,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.equal(await page.locator('select').count(), 0, 'settings never open an OS select menu')
       const field = (name: string) => page.getByRole('combobox', { name, exact: true })
       const valueOf = (name: string) => field(name).locator('[data-guidance-value]').textContent()
-      await field('응답 언어').waitFor()
+      await field('답변 길이').waitFor()
+      for (const name of ['응답 언어', '커밋 언어']) assert.equal(await field(name).count(), 0, 'languages are edited in Settings')
       const guidanceBounds = (await dialog.boundingBox())!
       assert.ok(guidanceBounds.width === Math.min(576, width - 24) && guidanceBounds.height >= (width >= 768 ? 670 : 780), JSON.stringify(guidanceBounds))
       assert.deepEqual(await dialog.evaluate(el => {
@@ -128,12 +129,12 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           assert.ok(row.height >= (width < 768 ? 44 : 36) && row.height <= 48, `${name} uses a compact, touchable row`)
         }
       }
-      await assertRows(['응답 언어', '답변 길이', '서브에이전트 위임', '디버거 활용', '테스트 작성', '코드 품질', '커밋 방식', '커밋 언어'])
+      await assertRows(['답변 길이', '서브에이전트 위임', '디버거 활용', '테스트 작성', '코드 품질', '커밋 방식'])
       await assertRows(['재시도 간격 (초)', '최대 재시도 횟수'], 'spinbutton')
-      const languageBounds = (await field('응답 언어').boundingBox())!, detailBounds = (await field('답변 길이').boundingBox())!
-      assert.ok(Math.abs(languageBounds.x - detailBounds.x) < 1 && Math.abs(languageBounds.width - detailBounds.width) < 1 && detailBounds.y > languageBounds.y, 'values line up in one column')
+      const detailBounds = (await field('답변 길이').boundingBox())!, subagentBounds = (await field('서브에이전트 위임').boundingBox())!
+      assert.ok(Math.abs(detailBounds.x - subagentBounds.x) < 1 && Math.abs(detailBounds.width - subagentBounds.width) < 1 && subagentBounds.y > detailBounds.y, 'values line up in one column')
       assert.equal(await dialog.getByRole('button', { name: /설정 저장|지침 저장/ }).count(), 0)
-      await field('응답 언어').scrollIntoViewIfNeeded()
+      await field('답변 길이').scrollIntoViewIfNeeded()
       for (const dark of [false, true]) {
         await page.evaluate(`window.fixtureTheme(${dark})`)
         await page.screenshot({ path: `/tmp/mew-guidance-polish-${width}-${dark ? 'dark' : 'light'}.png` })
@@ -275,15 +276,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.keyboard.press('Escape')
       await page.evaluate('window.fixtureTheme(false)')
       if (width === 320) {
-        await field('커밋 언어').tap()
-        const commitMenu = page.getByRole('listbox', { name: '커밋 언어' })
+        await field('커밋 방식').tap()
+        const commitMenu = page.getByRole('listbox', { name: '커밋 방식' })
         const commitBounds = (await commitMenu.boundingBox())!
         assert.ok(commitBounds.x >= 0 && commitBounds.x + commitBounds.width <= width)
-        assert.equal(await commitMenu.getByRole('option').count(), 6)
-        for (const dark of [false, true]) {
-          await page.evaluate(`window.fixtureTheme(${dark})`)
-          await page.screenshot({ path: `/tmp/mew-commit-language-${width}-${dark ? 'dark' : 'light'}.png` })
-        }
+        assert.equal(await commitMenu.getByRole('option').count(), 3)
         await page.keyboard.press('Escape')
         await field('서브에이전트 위임').tap()
         const bounds = (await page.getByRole('listbox', { name: '서브에이전트 위임' }).boundingBox())!
@@ -292,9 +289,9 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         assert.equal(await dialog.count(), 1, 'a narrow-screen dropdown closes before the settings dialog')
         assert.equal(await page.locator('summary', { hasText: '브랜치 세부 설정' }).count(), 0)
         for (const name of ['브랜치 전략', 'Git 자동 처리', '작업 폴더', '병합 방식']) assert.equal(await field(name).count(), 0)
-        await assertRows(['커밋 방식', '커밋 언어'])
+        await assertRows(['커밋 방식'])
         assert.equal(await field('커밋 방식').isDisabled(), false)
-        await field('커밋 언어').scrollIntoViewIfNeeded()
+        await field('커밋 방식').scrollIntoViewIfNeeded()
         for (const dark of [false, true]) {
           await page.evaluate(`window.fixtureTheme(${dark})`)
           await page.screenshot({ path: `/tmp/mew-guidance-polish-${width}-git-${dark ? 'dark' : 'light'}.png` })
@@ -307,11 +304,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await page.close()
         continue
       }
-      await field('응답 언어').focus()
+      await field('서브에이전트 위임').focus()
       await page.keyboard.press('Enter')
-      await page.getByRole('listbox', { name: '응답 언어' }).waitFor()
-      assert.equal(await page.getByRole('listbox', { name: '응답 언어' }).evaluate(el => !!el.closest('[role="dialog"]')), true, 'selection menus stay within the shared dialog focus boundary')
-      assert.equal(await page.getByRole('option').first().textContent(), 'mew 언어 설정에 따름')
+      await page.getByRole('listbox', { name: '서브에이전트 위임' }).waitFor()
+      assert.equal(await page.getByRole('listbox', { name: '서브에이전트 위임' }).evaluate(el => !!el.closest('[role="dialog"]')), true, 'selection menus stay within the shared dialog focus boundary')
+      assert.equal(await page.getByRole('option').first().textContent(), '별도 지정 안 함')
       await page.keyboard.press('ArrowDown')
       await page.keyboard.press('Enter')
       await page.getByRole('status').filter({ hasText: '저장 중' }).waitFor()
@@ -319,45 +316,17 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.equal(await page.getByRole('button', { name: '닫기', exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true)
       releaseSave!()
       await page.getByRole('status').filter({ hasText: '저장했습니다.' }).waitFor()
-      assert.equal(state.settings.language, 'ko')
-      assert.equal(await page.getByLabel('응답 언어', { exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true)
+      assert.equal(state.settings.subagents, 'automatic')
+      assert.equal(await page.getByLabel('서브에이전트 위임', { exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true)
       assert.equal(await valueOf('답변 길이'), '직접 편집한 지침')
-      await choose('응답 언어', 'mew 언어 설정에 따름')
+      await choose('서브에이전트 위임', '별도 지정 안 함')
       await page.getByRole('status').filter({ hasText: '저장했습니다.' }).waitFor()
-      assert.equal(state.settings.language, 'mew')
-      await field('응답 언어').click()
-      for (const dark of [false, true]) {
-        await page.evaluate(`window.fixtureTheme(${dark})`)
-        const triggerBounds = (await field('응답 언어').boundingBox())!
-        const bounds = (await page.getByRole('listbox', { name: '응답 언어' }).boundingBox())!
-        if (width >= 768) assert.ok(bounds.x <= triggerBounds.x + 1 && bounds.x + bounds.width >= triggerBounds.x + triggerBounds.width - 1 && bounds.x + bounds.width <= guidanceBounds.x + guidanceBounds.width, `language listbox covers its trigger inside the popup at ${width}px (${dark ? 'dark' : 'light'})`)
-        assert.ok(Math.abs(bounds.y - (triggerBounds.y + triggerBounds.height + 4)) <= 1, `language listbox opens directly below its trigger at ${width}px (${dark ? 'dark' : 'light'})`)
-        await page.screenshot({ path: `/tmp/mew-language-guidance-${width}-${dark ? 'dark' : 'light'}.png` })
-      }
-      await page.keyboard.press('Escape')
-      await choose('응답 언어', '한국어')
-      await page.getByRole('status').filter({ hasText: '저장했습니다.' }).waitFor()
+      assert.equal(state.settings.subagents, 'inherit')
       const gitGroup = page.getByRole('group', { name: 'Git', exact: true })
-      for (const name of ['커밋 방식', '커밋 언어']) assert.equal(await gitGroup.getByRole('combobox', { name, exact: true }).count(), 1)
-      assert.equal(await gitGroup.getByRole('combobox', { name: '응답 언어', exact: true }).count(), 0)
+      assert.equal(await gitGroup.getByRole('combobox').count(), 1)
       for (const name of ['브랜치 전략', 'Git 자동 처리', '작업 폴더', '병합 방식']) assert.equal(await field(name).count(), 0)
       assert.equal(await gitGroup.locator('summary').count(), 0, 'branch details are removed')
       assert.equal(await field('커밋 방식').isDisabled(), false)
-      assert.equal(await valueOf('커밋 언어'), 'English')
-      assert.equal(await field('커밋 언어').isDisabled(), false, 'commit language remains configurable')
-      await field('커밋 언어').click()
-      assert.deepEqual(await page.getByRole('listbox', { name: '커밋 언어' }).getByRole('option').allTextContents(), ['English', '한국어', '日本語', '简体中文', 'mew 언어 설정에 따름', '에이전트 응답 설정 따르기'])
-      for (const dark of [false, true]) {
-        await page.evaluate(`window.fixtureTheme(${dark})`)
-        await page.screenshot({ path: `/tmp/mew-commit-language-${width}-${dark ? 'dark' : 'light'}.png` })
-      }
-      await page.keyboard.press('Escape')
-      for (const [option, value] of [['한국어', 'ko'], ['日本語', 'ja'], ['简体中文', 'zh'], ['mew 언어 설정에 따름', 'mew'], ['에이전트 응답 설정 따르기', 'agent'], ['English', 'en']]) {
-        await choose('커밋 언어', option)
-        await page.getByRole('status').filter({ hasText: '저장했습니다.' }).waitFor()
-        assert.equal(state.settings.commitLanguage, value)
-        assert.equal(state.settings.language, 'ko', 'commit language changes preserve the response language')
-      }
       await gitGroup.scrollIntoViewIfNeeded()
       for (const dark of [false, true]) {
         await page.evaluate(`window.fixtureTheme(${dark})`)
@@ -371,7 +340,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await page.getByRole('status').filter({ hasText: '저장했습니다.' }).waitFor()
         assert.equal(state.settings.subagents, value)
         assert.equal(await valueOf('서브에이전트 위임'), option)
-        assert.equal(state.settings.language, 'ko')
+        assert.equal(state.settings.language, 'inherit')
         assert.equal(state.settings.detail, 'custom')
       }
       assert.equal(await valueOf('테스트 작성'), '필수 작성')
@@ -385,7 +354,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await choose('디버거 활용', option)
         await page.getByRole('status').filter({ hasText: '저장했습니다.' }).waitFor()
         assert.equal(state.settings.debugger, value)
-        assert.equal(state.settings.language, 'ko')
+        assert.equal(state.settings.language, 'inherit')
         assert.equal(state.settings.detail, 'custom')
       }
       await field('디버거 활용').click()
@@ -412,10 +381,10 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.keyboard.press('Escape')
       await page.evaluate('window.fixtureTheme(false)')
       conflict = true
-      await choose('응답 언어', 'English')
+      await choose('서브에이전트 위임', '사용 안 함')
       await page.getByRole('alert').filter({ hasText: '파일이 변경' }).waitFor()
-      assert.equal(await valueOf('응답 언어'), '한국어')
-      assert.equal(await page.getByLabel('응답 언어', { exact: true }).isDisabled(), true)
+      assert.equal(await valueOf('서브에이전트 위임'), '필요할 때 자동 위임')
+      assert.equal(await field('서브에이전트 위임').isDisabled(), true)
       conflict = false
       await page.getByRole('button', { name: '다시 불러오기' }).click()
       await page.waitForFunction("!document.querySelector('[role=combobox]')?.disabled")
@@ -435,15 +404,14 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.equal(await menu.count(), 0)
       assert.equal(await dialog.count(), 1, 'Esc closes the list before its settings dialog')
       assert.equal(await field('답변 길이').evaluate(el => el === el.ownerDocument.activeElement), true)
-      await field('응답 언어').click()
+      await field('서브에이전트 위임').click()
       await page.getByText('모든 프로젝트에 공통으로 적용됩니다.', { exact: false }).click()
       assert.equal(await menu.count(), 0, 'outside click dismisses the list')
       await page.getByRole('button', { name: '파일 보기' }).click()
       await page.waitForFunction('window.opened === "/data/agent-guidance.md"')
       assert.equal(await dialog.count(), 0)
       await button.click()
-      await page.getByLabel('응답 언어', { exact: true }).waitFor()
-      assert.equal(await valueOf('응답 언어'), '한국어')
+      await field('답변 길이').waitFor()
       assert.equal(await valueOf('서브에이전트 위임'), '필요할 때 자동 위임')
       assert.equal(await valueOf('테스트 작성'), '필수 작성')
       assert.equal(await valueOf('디버거 활용'), '활성화')

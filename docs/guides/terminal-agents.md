@@ -74,11 +74,11 @@ Click the terminal icon left of the model selector to enable **CLI Command Mode*
 <a id="dictate-a-message"></a>
 ## Dictate a message
 
-Click the microphone between the clock and Send, then speak. Text appears at the cursor as you talk, and you can edit it at any time. Send becomes Stop while recording; click it or press `Ctrl+Enter` to finish, then send the message yourself.
+Click the microphone between the clock and Send, then speak. On phones and tablets this closes the on-screen keyboard. Text appears at the cursor as you talk, and you can edit it at any time. Send becomes Stop while recording; click it or press `Ctrl+Enter` to finish, then send the message yourself.
 
 Speech is recognized on the device running Mew and is never sent to an outside service or saved. The first use downloads a 683 MB speech model to that device; the button shows progress, and you click it again when the download finishes. Dictation then uses about 1 GB of memory and releases it after five idle minutes. Your browser must open Mew over HTTPS or localhost to use a microphone. Dictation is unavailable when Mew runs in Termux.
 
-Korean, English, Japanese, Chinese, and other supported languages are detected automatically. Check English technical terms spoken inside another language, because the model often mishears them.
+Mew listens for one language at a time: your display language, unless you choose another under **Settings → Language → Voice input**. Speech in any other language may produce no text. Check English technical terms spoken inside another language, because the model often mishears them.
 
 ## Conversations Continued in External CLIs
 
