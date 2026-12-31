@@ -831,7 +831,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   if (!showHeader) return orphans ? <div className="flex flex-col gap-1.5">{orphans}{list}</div> : list
   return <section data-agent-project-section={section.workspacePath} data-main={section.main || undefined} data-collapsed={collapsed || undefined} aria-label={section.label} className="flex flex-col">
     <div className="flex items-center gap-1">
-      <button type="button" data-agent-project-toggle={section.workspacePath} aria-expanded={!collapsed}
+      <button type="button" data-agent-project-toggle={section.workspacePath} aria-expanded={!collapsed} aria-current={section.main || undefined}
         data-tip={collapsed ? uiText("펼치기") : uiText("접기")} onClick={onToggleCollapse}
         {...headerProps} onContextMenu={event => event.preventDefault()}
         onKeyDown={event => {
@@ -839,8 +839,8 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
           event.preventDefault()
           onMoveBy(event.key === 'ArrowUp' ? -1 : 1)
         }}
-        className={`group relative flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] font-medium select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${section.main ? 'text-ink' : 'text-ink-secondary hover:text-ink'}`}>
-        <NavArrowRight width={12} height={12} className={`shrink-0 text-ink-muted transition-transform duration-200 group-hover:text-ink motion-reduce:transition-none ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true" />
+        className={`group relative flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${section.main ? 'font-semibold text-accent' : 'font-medium text-ink-secondary hover:text-ink'}`}>
+        <NavArrowRight width={12} height={12} className={`shrink-0 transition-transform duration-200 motion-reduce:transition-none ${section.main ? '' : 'text-ink-muted group-hover:text-ink'} ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true" />
         <span className="min-w-0 truncate">{section.label}</span>
         {collapsed && hasAwaiting && <span role="img" aria-label={BUBBLE_LABEL.awaitingApproval} className="size-1.5 shrink-0 rounded-full bg-orange-500" />}
         {collapsed && !hasAwaiting && hasBusy && <span role="img" aria-label={BUBBLE_LABEL.running} className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />}
@@ -862,7 +862,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
         </button>
       )}
       {section.commandMenu}
-      <span className="h-px min-w-2 flex-1 bg-edge" aria-hidden="true" />
+      <span data-agent-project-rule className={`h-px min-w-2 flex-1 ${section.main ? 'bg-accent/50' : 'bg-edge'}`} aria-hidden="true" />
       {orphans}
     </div>
     {body.mounted && <div ref={element => { body.ref.current = element; bodyRef(element) }} inert={collapsed}><div className="pt-1.5">{list}</div></div>}

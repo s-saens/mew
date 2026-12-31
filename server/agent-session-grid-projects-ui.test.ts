@@ -145,6 +145,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(sectionOrder, ['/ws/alpha', '/ws/beta', '/ws/empty', '/ws/gamma'])
       assert.equal(await sections.nth(0).getAttribute('data-main'), 'true')
 
+      // Only the current project's divider carries the accent, in its title and rule.
+      const currentMarks = () => sections.evaluateAll(items => items.map(item => {
+        const color = (selector: string, property: string) => {
+          const element = item.querySelector(selector)!
+          return element.ownerDocument.defaultView!.getComputedStyle(element).getPropertyValue(property)
+        }
+        return {
+          current: item.querySelector('[data-agent-project-toggle]')!.getAttribute('aria-current'),
+          title: color('[data-agent-project-toggle]', 'color'),
+          rule: color('[data-agent-project-rule]', 'background-color'),
+        }
+      }))
+      const [current, ...others] = await currentMarks()
+      assert.equal(current.current, 'true')
+      for (const other of others) {
+        assert.equal(other.current, null)
+        assert.notEqual(other.title, current.title)
+        assert.notEqual(other.rule, current.rule)
+      }
+
       // Never wrote an empty ledger merely by viewing /ws/empty.
       await page.waitForTimeout(100)
       assert.equal(putRequests.some(req => req.workspacePath === '/ws/empty'), false, 'viewing an empty project does not persist an empty ledger')
@@ -159,6 +179,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await emptyMain.locator('[data-agent-session-add]').waitFor()
       assert.equal(await emptyToggle.getAttribute('aria-expanded'), 'true')
       assert.equal(await sections.first().getAttribute('data-agent-project-section'), '/ws/empty')
+      assert.deepEqual((await currentMarks()).map(mark => mark.current), ['true', null, null, null], 'the mark follows the opened project')
       await page.evaluate("window.switchProject('alpha')")
       await page.locator('[data-agent-project-section="/ws/alpha"][data-main]').waitFor()
       await sections.nth(3).waitFor()
