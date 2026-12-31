@@ -180,9 +180,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await emptyToggle.getAttribute('aria-expanded'), 'true')
       assert.equal(await sections.first().getAttribute('data-agent-project-section'), '/ws/empty')
       assert.deepEqual((await currentMarks()).map(mark => mark.current), ['true', null, null, null], 'the mark follows the opened project')
+      const openButtons = () => page.locator('[data-agent-project-open]').evaluateAll(items => items.map(item => item.getAttribute('data-agent-project-open')))
+      assert.ok(!(await openButtons()).includes('/ws/empty'), 'the current project has no open button')
       await page.evaluate("window.switchProject('alpha')")
       await page.locator('[data-agent-project-section="/ws/alpha"][data-main]').waitFor()
       await sections.nth(3).waitFor()
+      assert.deepEqual(await openButtons(), ['/ws/beta', '/ws/empty', '/ws/gamma'], 'only other projects have an open button')
 
       // Cards are numbered continuously across expanded projects (alpha:1, beta:2, gamma:3).
       const cards = page.locator('[data-agent-session-card]')

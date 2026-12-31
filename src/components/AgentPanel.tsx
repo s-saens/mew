@@ -2990,7 +2990,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
       onDeleteTeamRun: deleteTeamRun,
       onOpenWorktreeSlot: openWorktreeSlot,
-      onOpenProject: onOpenProject && workspacePath ? () => onOpenProject(workspacePath) : undefined,
       commandMenu: projectCommandButton(mainCommandPath, mainLabel, api),
       onCompose: id => { if (surface?.id === id && surface.workspacePath === workspacePath && surface.mode === 'composer') closeSurface(); else activate(id, 'composer', workspacePath) },
     },
