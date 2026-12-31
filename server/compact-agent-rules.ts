@@ -33,7 +33,10 @@ const intent = 'Record intent after required docs, before commit or uncommitted 
 const git = 'Git: check branch/status first; use existing main checkout (even elsewhere), else stop & explain. New branch/worktree/auto-merge only on request. Preserve branches, worktrees, dirty/untracked work; never auto-stash/reset/clean/overwrite/delete.'
 const execution = 'Build/deploy only on current request (overrides saved rules; Command Button ok). Run applicable type, test, lint, doc checks.'
 
-export function routeDefaultProse(text: string, start: string[], changes: string[], finish: string[]) {
+export function routeDefaultProse(text: string, start: string[], changes: string[], finish: string[], isolated = false) {
+  const workflow = isolated
+    ? 'Git: check branch and status first. Work only in the assigned slot. Preserve other changes and stay on the assigned checkout. Honor the commit preference. Mew handles integration.'
+    : git
   switch (text.replaceAll('\r\n', '\n')) {
     case currentIntro: case priorCurrentIntro: case formerIntro:
       start.push(reportSkills, discovery)
@@ -42,11 +45,11 @@ export function routeDefaultProse(text: string, start: string[], changes: string
       finish.push(intent)
       break
     case `${gitWorkingGuidance}\n\n${buildDeployDefaultGuidance}`:
-      changes.unshift(git)
+      changes.unshift(workflow)
       start.push(execution)
       break
     case `${gitWorkingGuidance}\n\n${buildDeployDefaultGuidance}\n\n${skillUsageGuidance}`:
-      changes.unshift(git)
+      changes.unshift(workflow)
       start.push(execution, reportSkills)
       break
     default:

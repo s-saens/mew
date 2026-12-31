@@ -31,6 +31,7 @@ import { workspacePaths } from './paths.ts'
 import { listSkills } from './skills.ts'
 import { resolveAgentCwd } from './agentCwd.ts'
 import { bindAgentEdit } from './agent-edit-mcp.ts'
+import { SlotWriter } from './worktree-writer.ts'
 import { isManagedWorktreeSlotPath } from './git-worktree-pool.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 
@@ -309,6 +310,7 @@ async function handleConnection(
           .catch(error => send(ws, { type: 'history_details', requestId: msg.requestId, ...range, error: describeError(error) }))
       }
       else if (msg.type === 'prompt') {
+        if (!assistant) new SlotWriter(cwd, account ?? '', tab, runtime).validate()
         const prompt = msg.text
         // 실제 전송 블록(image/audio/resource_link)은 AgentSession이 런타임의 ACP promptCapabilities에 맞춰 고른다.
         const images = validImages(msg.images)

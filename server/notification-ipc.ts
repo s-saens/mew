@@ -4,6 +4,7 @@ import { DATA_DIR } from './dataDir.ts'
 import { connectPrivateIpc, createPrivateIpcServer, ipcEndpoint, listenPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
 
 export type NotificationIpcMessage =
+  | { type: 'landing_ready'; account: string; cwd: string }
   | {
     type: 'agent_notice'
     account: string
@@ -51,7 +52,9 @@ export function startNotificationIpc(
         try {
           const parsed = JSON.parse(line) as Partial<NotificationIpcMessage>
           if (!parsed || typeof parsed !== 'object' || typeof parsed.account !== 'string' || !parsed.account) continue
-          if (parsed.type === 'agent_notice' && typeof parsed.key === 'string' && typeof parsed.kind === 'string' && typeof parsed.level === 'string' && typeof parsed.source === 'string') {
+          if (parsed.type === 'landing_ready' && typeof parsed.cwd === 'string' && path.isAbsolute(parsed.cwd)) {
+            void Promise.resolve(onMessage(parsed as NotificationIpcMessage)).catch(err => console.error('[mew:landing]', err))
+          } else if (parsed.type === 'agent_notice' && typeof parsed.key === 'string' && typeof parsed.kind === 'string' && typeof parsed.level === 'string' && typeof parsed.source === 'string') {
             void Promise.resolve(onMessage(parsed as NotificationIpcMessage)).catch(err => {
               console.error('[mew:notifications-ipc] Handler failed:', err)
             })

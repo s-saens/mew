@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, readJsonFile } from './dataDir.ts'
+import { jobFor, journalOwner, publicJob, saveJob } from './worktree-landing-store.ts'
 import { normalizeEmail } from './auth.ts'
 import { isAcpRuntime } from './agentRuntimes.ts'
 import { protectDirectory } from './platform/storage.ts'
@@ -125,6 +126,16 @@ interface StoredTeamsFile {
   accounts: Record<string, AgentTeamConfig[]>
 }
 
+function withLanding(run: AgentTeamRun) {
+  if (!run.verified || run.state !== 'succeeded') return run
+  try {
+    const job = jobFor(run.workspacePath, { landingKey: run.runId, ownerAccount: run.account, journalOwner })
+    return job ? { ...run, landing: publicJob(job) } : run
+  } catch {
+    return { ...run, landing: { id: run.runId, phase: 'attention' as const, reason: 'recovery', checks: 0, repairs: 0 } }
+  }
+}
+
 export class AgentTeamStore {
   readonly dir: string
   readonly teamsFile: string
@@ -224,7 +235,7 @@ export class AgentTeamStore {
     const key = normalizeEmail(account)
     const parsed = readJsonFile<AgentTeamRun>(this.#runFile(runId))
     if (!parsed || normalizeEmail(parsed.account) !== key) return null
-    return parsed
+    return withLanding(parsed)
   }
 
   listRuns(account: string, workspacePath?: string): AgentTeamRun[] {
@@ -235,7 +246,7 @@ export class AgentTeamStore {
       if (targetWs && path.resolve(run.workspacePath) !== targetWs) return false
       return true
     })
-    return runs.toSorted((a, b) => b.startedAt - a.startedAt)
+    return runs.toSorted((a, b) => b.startedAt - a.startedAt).map(withLanding)
   }
 
   deleteRun(account: string, runId: string): boolean {
@@ -262,6 +273,16 @@ export class AgentTeamStore {
           : step),
       }
       writeAtomic(this.#runFile(run.runId), updated)
+      if (run.verified) {
+        try {
+          const job = jobFor(run.workspacePath, { landingKey: run.runId, ownerAccount: run.account, journalOwner })
+          if (job?.phase === 'writing') {
+            job.phase = 'interrupted'
+            job.writerPid = 0
+            saveJob(run.workspacePath, job)
+          }
+        } catch { /* Preserve journal recovery errors for explicit inspection. */ }
+      }
       changed++
     }
     return changed

@@ -3,6 +3,9 @@ import type { McpServer } from '@agentclientprotocol/sdk'
 import { AgentSession, type AgentEvent } from './agentAcp.ts'
 import { runWithAgentAccount } from './agent-account-settings.ts'
 import { acquireWorktreeSlot, collectChangedFiles, inspectWorktreePool, resolvePrimaryCheckout } from './git-worktree-pool.ts'
+import { landingPolicy, mayVerify } from './worktree-landing-store.ts'
+import { beginTeam, markTeamInterrupted, setTeamWriting, submitTeam } from './worktree-writer.ts'
+import { landFinishedSlots } from './worktree-auto-land.ts'
 import { broadcastAccount } from './presence.ts'
 import { AgentTeamError, AgentTeamStore, agentTeamStore } from './agent-teams.ts'
 import { bindAgentTeamMcp, type BoundAgentTeamMcp } from './agent-team-mcp.ts'
@@ -42,6 +45,7 @@ export interface AgentTurnExecutionResult {
 export type ExecuteAgentTurn = (input: AgentTurnExecutionInput) => Promise<AgentTurnExecutionResult>
 
 export interface AcquireTeamSlotInput {
+  teamRun?: string
   workspacePath: string
   account: string
   tabId: string
@@ -155,14 +159,15 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
         await session.setThinking(member.thinkingConfigId, member.thinkingId)
       }
       const effectivePrompt = `${permissionPrefix(member.permission)}${prompt}`
-      await session.runOnce(effectivePrompt)
+      const stop = await session.runOnce(effectivePrompt)
+      if (stop !== 'end_turn' || !session.canSubmitWork) throw new Error('Team step did not complete safely')
       if (signal.aborted) throw new Error('팀 실행이 취소되었습니다.')
       const summary = text.trim().slice(-MAX_SUMMARY_LEN) || '(응답 없음)'
       return { summary, outputTail: tail || summary }
     } finally {
       signal.removeEventListener('abort', onAbort)
       detach()
-      session.dispose()
+      await session.disposeAndWait()
     }
   })
 }
@@ -170,14 +175,15 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
 async function defaultAcquireSlot(input: AcquireTeamSlotInput): Promise<AcquireTeamSlotResult> {
   try {
     const pool = await inspectWorktreePool(input.workspacePath)
-    if (!pool.supported) return { cwd: input.workspacePath, slotId: null }
+    if (!pool.supported) throw new Error('Isolation unavailable')
     const acquired = await acquireWorktreeSlot(
       input.workspacePath,
       { mode: 'isolated', tabId: input.tabId, ensureGitignore: true },
-      { account: input.account, ownerKind: 'team' },
+      { account: input.account, ownerKind: 'team', teamRun: input.teamRun },
     )
     return { cwd: acquired.cwd, slotId: acquired.slot?.slotId ?? null }
-  } catch {
+  } catch (error) {
+    if (input.teamRun) throw error
     return { cwd: input.workspacePath, slotId: null }
   }
 }
@@ -309,11 +315,16 @@ export class AgentTeamEngine {
     if (!workspacePath) throw new AgentTeamError('프로젝트 경로가 필요합니다')
 
     const runId = `run-${crypto.randomBytes(6).toString('hex')}`
-    const isolate = request.isolateWorktree ?? team.isolateWorktree ?? true
+    const primary = await resolvePrimaryCheckout(workspacePath)
+    const verified = !!landingPolicy(primary?.primaryRoot ?? workspacePath)
+    if (verified && workspacePath !== primary?.primaryRoot) throw new AgentTeamError('Use the enrolled primary workspace', 409)
+    if (verified && !mayVerify(account)) throw new AgentTeamError('Verified work requires owner access', 403)
+    const isolate = verified || (request.isolateWorktree ?? team.isolateWorktree ?? true)
     const checkout = isolate
-      ? await this.#acquireSlot({ workspacePath, account, tabId: `team-${runId}` })
+      ? await this.#acquireSlot({ workspacePath, account, tabId: `team-${runId}`, teamRun: verified ? runId : undefined })
       : { cwd: workspacePath, slotId: null }
 
+    if (verified && !checkout.slotId) throw new AgentTeamError('Isolated checkout unavailable', 409)
     const now = Date.now()
     const initialSteps: AgentTeamStepRun[] = team.mode === 'pipeline'
       ? team.members.map((member, index) => ({
@@ -343,8 +354,12 @@ export class AgentTeamEngine {
         cwd: checkout.cwd,
       }]
 
+    if (verified && checkout.slotId) {
+      await beginTeam(workspacePath, account, runId, checkout.slotId, initialSteps[0].runtime)
+    }
     const run: AgentTeamRun = {
       runId,
+      ...(verified ? { verified: true } : {}),
       teamId: team.id,
       teamName: team.name,
       mode: team.mode,
@@ -377,6 +392,8 @@ export class AgentTeamEngine {
     const team = this.store.getTeam(account, run.teamId)
     if (!team) throw new AgentTeamError('원본 팀 설정이 삭제되어 재개할 수 없습니다', 404)
 
+    if (run.verified && (!landingPolicy(run.workspacePath) || !mayVerify(account))) throw new AgentTeamError('Verified access required', 403)
+    if (run.verified && run.slotId) await setTeamWriting(run.workspacePath, run.account, run.runId, run.slotId, 'writing')
     const nextIndex = run.currentStepIndex + 1
     run.state = 'running'
     run.updatedAt = Date.now()
@@ -400,6 +417,7 @@ export class AgentTeamEngine {
         ? { ...step, state: 'cancelled', finishedAt: step.state === 'running' ? now : undefined }
         : step)
       this.#persist(run)
+      if (run.verified) markTeamInterrupted(run.workspacePath, run.account, run.runId)
     }
     return run
   }
@@ -410,6 +428,9 @@ export class AgentTeamEngine {
     if (!existing) throw new AgentTeamError('팀 실행 기록을 찾을 수 없습니다', 404)
     if (existing.state === 'running') {
       this.#active.get(runId)?.controller.abort()
+    }
+    if (existing.verified && (existing.state === 'running' || existing.state === 'waiting_approval')) {
+      markTeamInterrupted(existing.workspacePath, existing.account, existing.runId)
     }
     this.store.deleteRun(account, runId)
     this.#broadcast(account, { type: 'agent-teams', workspacePath: existing.workspacePath, runId })
@@ -433,13 +454,20 @@ export class AgentTeamEngine {
     const promise = (team.mode === 'pipeline'
       ? this.#runPipeline(team, run, startIndex, controller.signal, approvalNote)
       : this.#runCoordinator(team, run, controller.signal)
-    ).catch(error => {
+    ).then(async () => {
+      if (!run.verified || run.state !== 'succeeded' || controller.signal.aborted) return
+      if (run.steps.some(step => step.state !== 'succeeded' || !step.slotId)) throw new Error('Required team step did not succeed')
+      const ids = [...new Set(run.steps.map(step => step.slotId!))]
+      await submitTeam(run.workspacePath, run.account, run.runId, ids, run.steps[0].runtime)
+      void landFinishedSlots(run.workspacePath).catch(error => console.error('[mew:team-landing]', error))
+    }).catch(error => {
       if (controller.signal.aborted || run.state === 'cancelled') return
       const now = Date.now()
       run.state = 'failed'
       run.error = errorMessage(error)
       run.finishedAt = now
       this.#persist(run)
+      if (run.verified) markTeamInterrupted(run.workspacePath, run.account, run.runId)
     }).finally(() => {
       if (this.#active.get(run.runId)?.controller === controller) {
         this.#active.delete(run.runId)
@@ -496,6 +524,7 @@ export class AgentTeamEngine {
         step.finishedAt = Date.now()
 
         if (member.pauseAfter && index < team.members.length - 1) {
+          if (run.verified && run.slotId) await setTeamWriting(run.workspacePath, run.account, run.runId, run.slotId, 'paused')
           run.state = 'waiting_approval'
           this.#persist(run)
           return
@@ -514,6 +543,7 @@ export class AgentTeamEngine {
         run.error = `${member.name}: ${step.error}`
         run.finishedAt = now
         this.#persist(run)
+        if (run.verified) markTeamInterrupted(run.workspacePath, run.account, run.runId)
         return
       }
     }
@@ -561,11 +591,12 @@ export class AgentTeamEngine {
       }
 
       const dispatchId = `dispatch-${++dispatchSeq}-${member.id}`
-      const useIsolatedSlot = args.parallel === true && member.permission === 'full' && args.isolated !== false
+      const useIsolatedSlot = run.verified || (args.parallel === true && member.permission === 'full' && args.isolated !== false)
       const workerCheckout = useIsolatedSlot
-        ? await this.#acquireSlot({ workspacePath: run.workspacePath, account: run.account, tabId: `team-${run.runId}-${dispatchId}` })
+        ? await this.#acquireSlot({ workspacePath: run.workspacePath, account: run.account, tabId: `team-${run.runId}-${dispatchId}`, teamRun: run.verified ? run.runId : undefined })
         : { cwd: run.cwd, slotId: run.slotId ?? null }
 
+      if (run.verified && !workerCheckout.slotId) throw new AgentTeamError('Worker isolation unavailable', 409)
       const step: AgentTeamStepRun = {
         id: dispatchId,
         memberId: member.id,
@@ -741,6 +772,7 @@ export class AgentTeamEngine {
       run.error = `${lead.name}: ${leadStep.error}`
       run.finishedAt = now
       this.#persist(run)
+      if (run.verified) markTeamInterrupted(run.workspacePath, run.account, run.runId)
     } finally {
       boundMcp?.close()
     }

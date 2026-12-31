@@ -13,7 +13,7 @@ import { compactSkillCatalog, skillLibraryPrompt, type RuntimeSkillPolicy } from
 const wait = 'Bg results needed: wait or status tool now; never rerun/rely on notifications (detached exempt).'
 const titleRule = 'Once per reply before final answer: mew-edit set_session_title (short user-lang title); never mention/retry.'
 
-function projectRules(parts: ProjectContextParts) {
+function projectRules(parts: ProjectContextParts, isolated: boolean) {
   const inline: string[] = [], start: string[] = [], finish: string[] = []
   const code: string[] = [], changes: string[] = [], docs: string[] = []
   const destinations: Record<GuidanceKey, string[]> = {
@@ -26,7 +26,7 @@ function projectRules(parts: ProjectContextParts) {
     if (!text.trim()) continue
     if (!key || !(key in guidanceOptions)) {
       if (key) start.push(text)
-      else routeDefaultProse(text.trim(), start, changes, finish)
+      else routeDefaultProse(text.trim(), start, changes, finish, isolated)
       continue
     }
     const setting = key as GuidanceKey
@@ -49,7 +49,7 @@ function projectRules(parts: ProjectContextParts) {
 }
 
 /** One private file per active turn. Retries reuse it even if the settings change. */
-export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy, sessionTitle = false, execution?: AgentExecutionOptions) {
+export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy, sessionTitle = false, execution?: AgentExecutionOptions, isolated = false) {
   const lines: string[] = [], index: string[] = [], inline: string[] = []
   function section(label: string, texts: string[]) {
     const body = texts.filter(Boolean).join('\n').trim()
@@ -59,7 +59,7 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     index.push(`${label} ${first}-${lines.length}`)
   }
   if (parts) {
-    const rules = projectRules(parts)
+    const rules = projectRules(parts, isolated)
     inline.push(...rules.inline)
     section('Start', rules.start)
     section('Edits', rules.changes)

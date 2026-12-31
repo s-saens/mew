@@ -8,6 +8,7 @@ import { composeRuntimePrompt, RUNTIMES } from './agentRuntimes.ts'
 import { listSkills } from './skills.ts'
 import { isAgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { validAgentReply } from '../shared/agent-reply.ts'
+import { SlotWriter } from './worktree-writer.ts'
 import { AgentScheduledPromptError, readScheduledPrompts as read, writeScheduledPrompts as write, type AgentScheduledPrompt } from './agent-scheduled-store.ts'
 
 export { AgentScheduledPromptError, type AgentScheduledPrompt }
@@ -74,6 +75,8 @@ function arm() {
 async function dispatch(job: AgentScheduledPrompt) {
   const { connectAgentHost } = await import('./agentHost.ts')
   if (!eligible(job)) throw new AgentScheduledPromptError('예약 소유자 로그인이 필요합니다')
+  const writer = new SlotWriter(job.cwd, job.account ?? '', job.tab, job.runtime)
+  if (writer.validate() ? writer.lease !== job.slotLease : !!job.slotLease) throw new AgentScheduledPromptError('Stale scheduled slot lease')
   const client = await connectAgentHost(job.runtime, job.tab, job.cwd, {}, job.sessionId)
   try {
     const wanted = new Set(job.skills)
@@ -109,7 +112,9 @@ async function runDue() {
   } finally { running = false; arm() }
 }
 export function scheduleAgentPrompt(input: unknown): AgentScheduledPrompt {
-  const job = { ...validate(input), account: agentSettingsAccount(), id: crypto.randomUUID(), createdAt: new Date().toISOString() }
+  const job: AgentScheduledPrompt = { ...validate(input), account: agentSettingsAccount(), id: crypto.randomUUID(), createdAt: new Date().toISOString() }
+  const writer = new SlotWriter(job.cwd, job.account ?? '', job.tab, job.runtime)
+  if (writer.validate()) job.slotLease = writer.lease
   const jobs = read(); jobs.push(job); write(jobs); arm(); syncHost(job); return job
 }
 

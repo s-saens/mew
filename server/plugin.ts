@@ -52,6 +52,7 @@ export function configureDocsServer(server: ViteDevServer): void {
     const worktreeAutoLand = startWorktreeAutoLand()
     server.httpServer.once('close', worktreeAutoLand.close)
     const notificationIpc = startNotificationIpc(message => {
+      if (message.type === 'landing_ready') return worktreeAutoLand.onAgentNotice(message.cwd)
       if (message.type === 'agent_notice') {
         worktreeAutoLand.onAgentNotice(message.target?.cwd)
         return notificationService.dispatchAgentNotice(message.account, {

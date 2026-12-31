@@ -8,7 +8,7 @@ import type { AgentReplyReference } from '../shared/agent-reply.ts'
 
 const FILE = path.join(DATA_DIR, 'agent-scheduled-prompts.json')
 
-export type AgentScheduledPrompt = { account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; reply?: AgentReplyReference; at: string; createdAt: string }
+export type AgentScheduledPrompt = { slotLease?: string; account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; reply?: AgentReplyReference; at: string; createdAt: string }
 export class AgentScheduledPromptError extends Error {}
 
 export function readScheduledPrompts(): AgentScheduledPrompt[] {

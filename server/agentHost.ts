@@ -675,7 +675,10 @@ async function handleHostMessage(
       await switchSession(String(command.sessionId), peer)
       chooseFallback()
     }
-    else if (command.type === 'close_session') stop()
+    else if (command.type === 'close_session') {
+      await session.settleSlot()
+      stop()
+    }
   } catch (err) {
     // 인증 실패는 AgentSession의 auth 상태로 이미 방송된다. 나머지만 요청한 화면에 오류로 돌린다.
     if (command.type !== 'authenticate' && command.type !== 'retry_auth') {

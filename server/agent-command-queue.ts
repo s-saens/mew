@@ -22,6 +22,7 @@ export function queueAgentCommand(session: AgentSession, store: AgentCommandStor
       id: record.id,
       text: record.command,
       cancel: () => store.stop(owner, record.id),
+      succeeded: () => store.read(owner, record.id).state === 'completed',
       run: async context => {
         if (store.read(owner, record.id).state !== 'queued') return
         if (!authorize(owner)) {

@@ -148,6 +148,7 @@ if (purgeForbiddenAgentEnv()) console.warn('[mew] 저장된 공급자 OAuth toke
 reapOrphanAgents()
 const worktreeAutoLand = startWorktreeAutoLand()
 closeNotificationIpc = startNotificationIpc(message => {
+  if (message.type === 'landing_ready') return worktreeAutoLand.onAgentNotice(message.cwd)
   if (message.type === 'agent_notice') {
     worktreeAutoLand.onAgentNotice(message.target?.cwd)
     return notificationService.dispatchAgentNotice(message.account, {

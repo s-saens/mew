@@ -55,6 +55,8 @@ export interface AgentTeamStepRun {
 }
 
 export interface AgentTeamRun {
+  verified?: boolean
+  landing?: import('./worktree-pool.ts').LandingSummary
   runId: string
   teamId: string
   teamName: string

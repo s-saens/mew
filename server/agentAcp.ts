@@ -7,6 +7,8 @@ import { HistoryIndex, validHistoryDetailsRequest, type HistoryRequest, type His
 import { agentDisplayEvent, compactHistoryWork, isSessionTitleTool } from '../shared/agent-display.ts'
 import { randomUUID } from 'node:crypto'
 import { agentGitEnv } from './agent-git-identity.ts'
+import { SlotWriter } from './worktree-writer.ts'
+import { emitNotificationIpc } from './notification-ipc.ts'
 import { agentCard } from './agent-card.ts'
 import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachmentRef } from '../shared/agent-attachment.ts'
 import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
@@ -177,6 +179,7 @@ async function measureAgentPhase<T>(runtime: string, phase: string, operation: (
 
 type QueuedPrompt = {
   kind: 'prompt'
+  resumeLanding?: boolean
   /** 창에 보여 줄 원문 */
   text: string
   /** ACP 런타임에 실제로 보낼 프롬프트 */
@@ -202,6 +205,7 @@ export type AgentQueuedTask = {
   text: string
   run: (context: { sessionId: string; afterUserCount: number }) => Promise<void>
   cancel: () => void
+  succeeded?: () => boolean
 }
 type QueuedCli = AgentQueuedTask & { kind: 'cli' }
 /** Holds a scheduled message's place: nothing behind it runs until the server sends it at `at`. */
@@ -592,6 +596,10 @@ export class AgentSession {
   #queue: QueuedItem[] = []
   /** Agent tab whose scheduled messages hold slots in this queue; set by the host. */
   #scheduleTab: string | null = null
+  #slotWriter?: SlotWriter
+  #slotTimer?: NodeJS.Timeout
+  #slotCapture?: Promise<void>
+  #slotSuccess = false
   #activeTask: QueuedCli | null = null
   #reader: UsageReader | null = null
   #usage: Usage | null = null
@@ -1358,11 +1366,18 @@ export class AgentSession {
       return
     }
     this.#memoryKillRetry = false
+    if (!automatic) item.resumeLanding = true
+    if (!this.#admitSlot(item)) {
+      this.#queue.push(item)
+      this.#broadcast(this.#metaEvent())
+      return
+    }
     this.#run(item)
   }
 
   enqueueTask(task: AgentQueuedTask) {
     if (this.#disposed || this.#authRequired || !this.#sessionId) throw new Error('에이전트 대화를 준비한 뒤 다시 시도하세요')
+    this.#slotWriter?.validate()
     if (this.#activeTask?.id === task.id || this.#queue.some(item => item.kind === 'cli' && item.id === task.id)) return
     this.#admitMemory()
     this.#queue.push({ ...task, kind: 'cli' })
@@ -1389,6 +1404,7 @@ export class AgentSession {
     void Promise.resolve().then(() => task.run({ sessionId: this.#sessionId, afterUserCount }))
       .catch((error: unknown) => { if (!this.#disposed) this.#emit({ type: 'error', message: describeError(error) }) })
       .finally(() => {
+        if (this.#slotWriter?.writing) this.#slotSuccess = task.succeeded?.() === true
         this.#activeTask = null
         this.busy = false
         this.#drainQueue()
@@ -1435,6 +1451,7 @@ export class AgentSession {
   /** The host names the tab so scheduled messages can hold their slots in this queue. */
   bindSchedules(tab: string) {
     this.#scheduleTab = tab
+    this.#slotWriter = new SlotWriter(this.cwd, this.#account ?? '', tab, this.runtime)
     this.syncScheduled()
   }
 
@@ -1472,6 +1489,7 @@ export class AgentSession {
       const job = addScheduledPrompt({
         account: this.#account, runtime: this.runtime, tab: this.#scheduleTab, cwd: this.cwd, sessionId: this.#sessionId,
         text: usageLimitContinuationPrompt, skills: [], at: at.toISOString(),
+        ...(this.#slotWriter?.writing && { slotLease: this.#slotWriter.lease, execution: this.#activePromptSettings?.execution }),
       })
       this.#queue.unshift({ kind: 'scheduled', id: job.id, text: job.text, at: job.at })
       return at
@@ -1610,7 +1628,7 @@ export class AgentSession {
         }
         const policy = currentSkillPolicy(this.cwd)
         promptText = refreshSelectedRuntimePrompt(this.runtime, promptText, policy.enabled)
-        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy, this.#mcpServers.some(server => server.name === 'mew-edit'), settings?.execution)
+        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy, this.#mcpServers.some(server => server.name === 'mew-edit'), settings?.execution, !!isManagedWorktreeSlotPath(this.cwd))
         return guidance.text
       })
       retrySettings = runWithAgentAccount(this.#account, () => readAgentCapacityRetrySettings())
@@ -1618,6 +1636,7 @@ export class AgentSession {
     catch (error) {
       this.#emit({ type: 'error', message: describeError(error) })
       guidance?.dispose()
+      this.#finishSlot(false)
       // Keep queued work available for editing/retry; do not silently discard CLI tasks.
       this.#broadcast(this.#metaEvent())
       this.#armIdleTimer()
@@ -1635,6 +1654,9 @@ export class AgentSession {
     this.#turns += 1
     const turnStartedAt = Date.now()
     const slot = isManagedWorktreeSlotPath(this.cwd)
+    if (slot && !omitMewInstructions) {
+      context += '\n' + contextBlock('Mew assigned this isolated checkout. Work and commit only here. The server handles integration. Do not switch to or edit the primary checkout.')
+    }
     const earlier = carriedContext(this.#events, slot ? `It may refer to files under ${slot.primaryRoot}. You now work in ${this.cwd}, a separate worktree of the same repository without the uncommitted changes in the first folder. Edit files only in the worktree.` : '')
     if (earlier) context = [context, contextBlock(earlier)].filter(Boolean).join('\n\n')
     if (reply) {
@@ -1655,6 +1677,7 @@ export class AgentSession {
     this.#promptSettingsActive = !!settings && (['modelId', 'thinkingId', 'modeId', 'fastMode'] as const)
       .some(key => settings[key] !== undefined && settings[key] !== currentSettings[key])
     const emitTurnEnd = (stopReason: string) => {
+      this.#slotSuccess = stopReason === 'end_turn' && !abort.signal.aborted
       const endedAt = Date.now()
       const useTools = !this.#runtimeBackgroundSessions.has(this.#sessionId)
       const trackerChanged = useTools ? this.#toolBackgroundTracker.onTurnEnd(stopReason) : false
@@ -1799,6 +1822,7 @@ export class AgentSession {
           this.busy = false
         }
         if (this.#authRequired) {
+          this.#finishSlot(false)
           this.#armIdleTimer()
           return
         }
@@ -1806,9 +1830,56 @@ export class AgentSession {
       })
   }
 
+  #retrySlot() {
+    if (this.#slotTimer || this.#disposed) return
+    this.#slotTimer = setTimeout(() => {
+      this.#slotTimer = undefined
+      this.#drainQueue()
+    }, 500)
+    this.#slotTimer.unref()
+  }
+
+  #admitSlot(next: QueuedItem) {
+    if (!this.#slotWriter || next.kind === 'clear' || next.kind === 'scheduled') return true
+    if (this.#slotCapture || this.#slotWriter.writing || !this.#slotWriter.start(next.kind === 'prompt' ? next.settings?.execution : undefined, next.kind === 'prompt' && next.resumeLanding)) {
+      this.#retrySlot()
+      return false
+    }
+    this.#slotSuccess = false
+    return true
+  }
+
+  #finishSlot(success: boolean) {
+    if (!this.#slotWriter?.writing || this.#slotCapture) return
+    this.#slotCapture = this.#slotWriter.finish(success).then(() => {
+      if (this.#account) void emitNotificationIpc({ type: 'landing_ready', account: this.#account, cwd: this.cwd })
+    }).catch(error => {
+      this.#emit({ type: 'error', message: describeError(error) })
+    }).finally(() => {
+      this.#slotCapture = undefined
+      if (!this.#slotWriter?.writing) this.#drainQueue()
+    })
+  }
+
+  get canSubmitWork() {
+    return (!this.busy || this.#promptFinishing && this.#followUpStartedAt === null) && !this.#totalLiveBackgroundTasks()
+      && !this.#pending.size && !this.#pendingElicitations.size && !this.#authRequired && !this.#memoryContinuation
+      && !this.#capacityPaused && !this.#memoryPaused && !this.#accessIssue
+  }
+
+  settleSlot() {
+    if (this.canSubmitWork) this.#finishSlot(this.#slotSuccess)
+    else if (!this.busy && !this.#slotSuccess) this.#finishSlot(false)
+    return this.#slotCapture
+  }
+
   /** 큐의 다음 항목 하나만 시작한다. clear 뒤의 프롬프트는 새 세션에서 시작한다. */
   #drainQueue() {
     if (this.#disposed || this.busy || this.#clearFailed) return
+    if (this.#slotWriter?.writing) {
+      if (!this.settleSlot()) this.#retrySlot()
+      return
+    }
     if (this.#authRequired || this.#accessIssue || this.#memoryPaused || this.#capacityPaused) {
       this.#broadcast(this.#metaEvent())
       this.#armIdleTimer()
@@ -1831,6 +1902,12 @@ export class AgentSession {
     if (next.kind === 'scheduled') {
       this.#broadcast(this.#metaEvent())
       this.#armIdleTimer()
+      return
+    }
+    try {
+      if (!this.#admitSlot(next)) return
+    } catch (error) {
+      this.#emit({ type: 'error', message: describeError(error) })
       return
     }
     if (next === this.#memoryContinuation) this.#memoryContinuation = null
@@ -2509,6 +2586,7 @@ export class AgentSession {
     if (startedAt === null) return
     this.#followUpStartedAt = null
     this.#followUpMode = null
+    this.#slotSuccess &&= stopReason === 'end_turn'
     const endedAt = Date.now()
     const useTools = !this.#runtimeBackgroundSessions.has(this.#sessionId)
     if (useTools) this.#toolBackgroundTracker.onTurnEnd(stopReason)
@@ -2719,6 +2797,8 @@ export class AgentSession {
     if (this.#hibernateTimer) clearTimeout(this.#hibernateTimer)
     this.#saveTranscript()
     this.#disposed = true
+    clearTimeout(this.#slotTimer)
+    this.#finishSlot(false)
     this.#promptAbort?.abort()
     this.#capacityRetry = null
     clearInterval(this.#memoryTimer)

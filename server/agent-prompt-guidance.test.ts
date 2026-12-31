@@ -210,3 +210,12 @@ test('an unavailable reference directory falls back to complete inline guidance'
   result.dispose()
   assert.equal(fs.readFileSync(directory, 'utf8'), 'occupied')
 })
+
+test('a managed slot replaces only the default main checkout rule for this turn', t => {
+  const isolated = promptGuidance(project(), policy, false, undefined, true)
+  const ordinary = promptGuidance(project(), policy)
+  t.after(() => { isolated.dispose(); ordinary.dispose() })
+  assert.match(inspect(isolated.text).body, /Work only in the assigned slot/)
+  assert.doesNotMatch(inspect(isolated.text).body, /use existing main checkout/)
+  assert.match(inspect(ordinary.text).body, /use existing main checkout/)
+})

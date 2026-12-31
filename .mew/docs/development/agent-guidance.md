@@ -1,7 +1,7 @@
 ---
 title: "Agent guidance and context delivery"
-description: "Defines account and project guidance, preset migration, revision APIs, and compact ACP prompts with scoped default rules and preserved custom text. Covers Git, documentation, Build/Deploy, session pinning, scheduled execution and Antigravity opt-out."
-updated: "2026-12-28"
+description: "Defines account and project guidance, preset migration, revision APIs, and compact ACP prompts with scoped default rules, managed worktree slot Git overrides, and preserved custom text. Covers Git, documentation, Build/Deploy, session pinning, scheduled execution and Antigravity opt-out."
+updated: "2026-12-31"
 상위파일: "agent-sessions.md"
 ---
 
@@ -45,6 +45,8 @@ All accounts receive `gitWorkingGuidance` from `shared/agent-guidance.ts` at req
 At request time, omit a complete isolated `mew:agent-setting:branch` section, regardless of its version or customized text. Keep the stored MD/TXT and revision unchanged, including when another preference is saved. Continue validating retired markers on writes to avoid consuming other settings. Missing, duplicate, nested, or overlapping branch markers return 409 during context delivery until repaired through View file; do not send ambiguous old automation instructions or discard neighboring text. Unmarked handwritten and project instructions remain unchanged.
 
 New seeds contain no branch-strategy metadata. Interactive sessions, CLI, schedules, and project context use the same reader. Existing supervisors must be reopened after the user applies server-side code; the build updates frontend assets only. [ADR 0156](../decisions/0156-single-main-agent-workflow.md) supersedes the previous account strategy and automation behavior.
+
+When an ACP turn runs inside a managed worktree slot (`.worktrees/_pool/slot-<N>`), `server/compact-agent-rules.ts` and `server/agent-prompt-guidance.ts` replace only the default main-checkout rule at delivery time and append a short slot notice instructing the agent to work and commit only in its assigned checkout while Mew handles integration ([ADR 0303](../decisions/0303-verified-worktree-landing.md)). Saved account guidance files, custom prose, and revisions stay unchanged.
 
 ### Account and runtime ownership
 
