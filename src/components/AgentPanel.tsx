@@ -764,13 +764,13 @@ function SessionPicker({
   onOpenChange: setOpen,
   onSearch,
   onPick,
+  onDelete,
 }: {
   sessions: SessionInfo[] | null
   searching: boolean
   searchError: string | null
   /** 다른 탭이 이미 열어 둔 세션 — 같은 세션을 두 프로세스가 붙들면 전사가 엉킨다 */
   takenIds: string[]
-  onDelete,
   loadingClaims: boolean
   /** 드롭다운을 열었다 — 여기서 목록을 받아 온다 */
   onOpen: (query: string) => void | Promise<void>
@@ -778,13 +778,13 @@ function SessionPicker({
   onOpenChange: (open: boolean) => void
   onSearch: (query: string) => void
   onPick: (session: SessionInfo) => void
+  onDelete?: (session: SessionInfo) => Promise<void> | void
 }) {
   useUiLocale()
   const { t } = useI18n()
   const {
     searchInput,
     setSearchInput,
-  onDelete?: (session: SessionInfo) => Promise<void> | void
     setComposing,
     query,
     queryChanged,
@@ -902,13 +902,13 @@ function SessionPicker({
                   onPick(session)
                   setOpen(false)
                 }}
+                onDelete={onDelete}
               />
             )}
           </div>
           <div
             data-agent-history-resize="right"
             aria-hidden="true"
-                onDelete={onDelete}
             onPointerDown={(event) => startResize('right', event)}
             className="absolute bottom-2 right-0 top-0 z-10 w-1.5 cursor-ew-resize touch-none"
           />
@@ -2906,7 +2906,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const closePicker = () => { setPickerOpen(false); setPickerWorkspace(workspacePath) }
   // Only what is on screen may take Esc and Back; a hidden panel leaves them to the foreground.
   const onScreen = gridVisible && allowAgent && tabsSynced
-  const addSession = (targetWs: string | null = workspacePath) => { focusGroup('agent'); openDefaultTab('agent', targetWs) }
+  const addSession = (targetWs: string | null = workspacePath) => { focusGroup('agent'); setTeamPickerWorkspace(null); setOpenTeamRunId(null); openDefaultTab('agent', targetWs) }
   // Closing acts on what the user sees: the new-session popup, the open session, or the focused card.
   const closeFocusedSession = () => {
     const focusedCard = document.activeElement?.closest<HTMLElement>('[data-agent-session-card]')
@@ -2961,11 +2961,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       queues: sessionQueues,
       savedItems,
       adding: pickingAgent && pickerIsMain,
+      addingTeam: teamPickerWorkspace !== null && isMainWs(teamPickerWorkspace),
+      teamRuns: teamRunsForWorkspace(workspacePath),
+      openTeamRunId,
       onOpen: id => activate(id, undefined, workspacePath),
       onClose: id => closeTab(id, workspacePath),
       onRename: (id, title) => renameSession(id, title, workspacePath),
       onReorder: reorderWithin(agentTabs, workspacePath),
       onAdd: () => addSession(workspacePath),
+      onAddTeam: workspacePath ? () => openTeamPicker(workspacePath) : undefined,
+      onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
+      onDeleteTeamRun: deleteTeamRun,
       onOpenWorktreeSlot: openWorktreeSlot,
       onOpenProject: onOpenProject && workspacePath ? () => onOpenProject(workspacePath) : undefined,
       commandMenu: projectCommandButton(mainCommandPath, mainLabel, api),
@@ -2975,17 +2981,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       const snap = otherSnapshots[otherPath]
       const list = snap?.agentTabs ?? []
       const label = projectSectionLabel(otherPath)
-      addingTeam: teamPickerWorkspace !== null && isMainWs(teamPickerWorkspace),
-      teamRuns: teamRunsForWorkspace(workspacePath),
-      openTeamRunId,
       return {
         workspacePath: otherPath,
         label,
         main: false,
         tabs: list,
-      onAddTeam: workspacePath ? () => openTeamPicker(workspacePath) : undefined,
-      onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
-      onDeleteTeamRun: deleteTeamRun,
         infos: snap?.infos ?? {},
         worktreeSlots: slotsById(snap?.worktreePool),
         orphanSlots: orphanSlotsOf(snap?.worktreePool, snap?.tabs ?? [], !!snap?.tabsSynced),
@@ -2996,11 +2996,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         queues: snap?.sessionQueues ?? sessionQueues,
         savedItems: snap?.savedItems ?? (() => null),
         adding: pickingAgent && activePickerWs === otherPath,
+        addingTeam: teamPickerWorkspace === otherPath,
+        teamRuns: teamRunsForWorkspace(otherPath),
+        openTeamRunId,
         onOpen: id => activate(id, undefined, otherPath),
         onClose: id => closeTab(id, otherPath),
         onRename: (id, title) => renameSession(id, title, otherPath),
         onReorder: reorderWithin(list, otherPath),
         onAdd: () => addSession(otherPath),
+        onAddTeam: () => openTeamPicker(otherPath),
+        onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
+        onDeleteTeamRun: deleteTeamRun,
         onOpenProject: onOpenProject ? () => onOpenProject(otherPath) : undefined,
         commandMenu: projectCommandButton(otherPath, label, snap?.api),
         onCompose: id => { if (surface?.id === id && surface.workspacePath === otherPath && surface.mode === 'composer') closeSurface(); else activate(id, 'composer', otherPath) },
@@ -3010,17 +3016,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   if (dock) return <>
     {closeConfirmation}
     {worktreeDialog}
-        addingTeam: teamPickerWorkspace === otherPath,
-        teamRuns: teamRunsForWorkspace(otherPath),
-        openTeamRunId,
     {crossProjectEnabled && otherProjects.map(otherPath => (
       <OtherProjectAgentSync
         key={otherPath}
         workspacePath={otherPath}
         cacheAccount={cacheAccount}
-        onAddTeam: () => openTeamPicker(otherPath),
-        onOpenTeamRun: runId => { focusGroup('agent'); setPickerOpen(false); setTeamPickerWorkspace(null); setOpenTeamRunId(runId) },
-        onDeleteTeamRun: deleteTeamRun,
         allowAgent={allowAgent}
         gridVisible={gridVisible}
         foldPreview={previewItems}
@@ -3153,21 +3153,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   : <RuntimePicker canViewSessions={allowTerminal} orphanSlots={pickerIsMain ? pickerOrphans : undefined} onOpenSlot={slotId => setInspectingSlot({ slotId, workspacePath })} onSelect={(runtime) => addRuntimeTab(runtime, undefined, 'agent')} />}
               </div>
             </>}
-          </>}
-        </AgentDockContent>
-      </DockInlineBody>
-    </DockPanel>}
-    {allowTerminal && terminalGroups.map((group) => {
-      const list = groupTabs(group), selected = groupActive(group), anyTerminal = tabs.length > agentTabs.length
-      const picking = terminalOpen && ((pickerOpen && pickerGroup === group) || (tabsSynced && !anyTerminal))
-      return <DockPanel key={group} id={group} tabs={list.map((tab) => tab.id)} kind="terminal" visible={terminalOpen && (picking || list.length > 0 || !anyTerminal)} onFocus={() => focusGroup(group)}>
-        <TerminalTabBar group={group} tabs={list} activeId={selected} pickerOpen={picking} onActivate={activate}
-          onAdd={() => { focusGroup(group); showNewTabPicker(group) }}
-          onRename={renameTab} onReorder={reorderWithin(list)}
-          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (onCloseTerminal ?? onClose)() }} />
-        {(!tabsSynced || picking || !list.length || openRuntimeError) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
-        <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>
-        {!tabsSynced && <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>}
             {teamPickerWorkspace !== null && <>
               <AgentPopupLayer onScreen={onScreen} onClose={() => setTeamPickerWorkspace(null)} backdrop skipEnter={returningToPanel} />
               <AgentTeamPickerPopup
@@ -3193,6 +3178,21 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 onClose={() => setOpenTeamRunId(null)}
               />
             </>}
+          </>}
+        </AgentDockContent>
+      </DockInlineBody>
+    </DockPanel>}
+    {allowTerminal && terminalGroups.map((group) => {
+      const list = groupTabs(group), selected = groupActive(group), anyTerminal = tabs.length > agentTabs.length
+      const picking = terminalOpen && ((pickerOpen && pickerGroup === group) || (tabsSynced && !anyTerminal))
+      return <DockPanel key={group} id={group} tabs={list.map((tab) => tab.id)} kind="terminal" visible={terminalOpen && (picking || list.length > 0 || !anyTerminal)} onFocus={() => focusGroup(group)}>
+        <TerminalTabBar group={group} tabs={list} activeId={selected} pickerOpen={picking} onActivate={activate}
+          onAdd={() => { focusGroup(group); showNewTabPicker(group) }}
+          onRename={renameTab} onReorder={reorderWithin(list)}
+          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (onCloseTerminal ?? onClose)() }} />
+        {(!tabsSynced || picking || !list.length || openRuntimeError) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
+        <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>
+        {!tabsSynced && <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>}
         {tabsSynced && picking && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
         {runtimeErrorNotice}
         </AgentDockContent>

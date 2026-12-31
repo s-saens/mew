@@ -1675,6 +1675,7 @@ export const uiMessages = {
   "예약·대기 메시지": ["Scheduled and queued messages", "预约和排队消息", "予約・待機中のメッセージ"],
   "예약되거나 대기 중인 메시지가 없습니다": ["No scheduled or queued messages", "没有预约或排队的消息", "予約または待機中のメッセージはありません"],
   "눌러서 제목 수정": ["Click to rename", "点击修改标题", "クリックしてタイトルを変更"],
+  "더블클릭해서 제목 수정": ["Double-click to rename", "双击修改标题", "ダブルクリックしてタイトルを変更"],
   "메시지 입력": ["Write a message", "输入消息", "メッセージを入力"],
   "백그라운드 작업 {p0}개가 실행 중입니다. 새 대화를 시작할까요?": ["{p0} background tasks are running. Start a new conversation?", "{p0} 个后台任务正在运行。要开始新对话吗？", "{p0} 件のバックグラウンド作業が実行中です。新しい会話を始めますか？"],
   "새 대화를 시작하면 이 세션의 백그라운드 작업이 종료됩니다.": ["Starting a new conversation stops this session's background tasks.", "开始新对话将停止此会话的后台任务。", "新しい会話を始めると、このセッションのバックグラウンド作業が終了します。"],
@@ -1841,12 +1842,10 @@ export const uiMessages = {
   "PR 브랜치 저장": ["Save PR branch", "保存 PR 分支", "PR ブランチ保存"],
   "브랜치 이름 (비우면 자동 생성)": ["Branch name (auto if blank)", "分支名（留空则自动生成）", "ブランチ名（空欄なら自動生成）"],
   "대화 기록 메뉴": ["Conversation history menu", "对话记录菜单", "会話履歴メニュー"],
-  "이 대화 기록을 삭제할까요?": ["Delete this conversation history?", "要删除这条对话记录吗？", "この会話履歴を削除しますか？"],
   "세션ID 복사": ["Copy session ID", "复制会话 ID", "セッション ID をコピー"],
+  "이 대화 기록을 삭제할까요?": ["Delete this conversation history?", "要删除这条对话记录吗？", "この会話履歴を削除しますか？"],
   "Mew의 대화 목록과 저장된 기록에서 삭제됩니다.": ["It will be removed from Mew's history list and saved transcript.", "将从 Mew 的记录列表和已保存的转录中删除。", "Mew の履歴一覧と保存済み記録から削除されます。"],
   "대화 기록을 삭제하지 못했습니다.": ["Could not delete conversation history.", "无法删除对话记录。", "会話履歴を削除できませんでした。"],
-} as const
-
   "취소됨": ["Cancelled", "已取消", "キャンセル済み"],
   "순차": ["Sequential", "顺序", "順次"],
   "동적": ["Dynamic", "动态", "動的"],
@@ -1902,4 +1901,6 @@ export const uiMessages = {
   "다음 단계에 전달할 메모 (선택)": ["Optional note for the next stage", "传递给下一阶段的备注（可选）", "次のステージに伝えるメモ（任意）"],
   "승인하고 계속": ["Approve & continue", "批准并继续", "承認して続行"],
   "워커 호출": ["Worker dispatch", "工作代理调用", "ワーカー呼び出し"],
+} as const
+
 export type UiMessage = keyof typeof uiMessages

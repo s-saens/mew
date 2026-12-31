@@ -169,6 +169,7 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 - `server/user-ui-routes.test.ts` covers account isolation, guest rejection, and capability checks for `GET /api/user-ui/agent-tabs/workspaces`.
 - `server/agent-tab-view-toggle-ui.test.ts` covers toggling between grid view and tab view, live socket and draft preservation, the absence of the overview button, titles that open under the mouse or keyboard focus, close buttons on touch, local session focus after a remote selection, F2 renaming, inline new-tab picker, closing to empty, and reload persistence at 1100px and 390px.
 - `server/agent-tab-preview-ui.test.ts` checks that unopened cards update while saved reads wait. `server/agent-tab-cards.test.ts` and `server/agentHost.test.ts` cover account isolation, older supervisors, and one-shot reads.
+- `server/agent-teams.test.ts` and `server/agent-teams-ui.test.ts` cover Agent Team storage, sequential pipelines with approval resume, coordinator `mew-team` MCP dispatch and guardrails, the split `Agent` / `Agent Team` `+` cell, team cards, and popups at 1100px and 390px.
 - `server/agent-history-preview-ui.test.ts` covers history search, claims, and read-only restoration.
 - `server/theme-workspace-ui.test.ts` covers gradient themes.
 - `server/git-worktree-pool.test.ts` and `server/worktree-pool-ui.test.ts` cover lazy isolation, warm slot reuse, `.gitignore` gating, Touch-Zone overlap detection, the Local Merge Train, on-demand branch publishing, HTTP API routes, and desktop/mobile slot dialog controls.
