@@ -222,8 +222,9 @@ function BackIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 }
 
-export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation, nextTabSignal = 0, previousTabSignal = 0 }: {
+export function GitWorkbench({ project, account, repositoryPath, onNotice, onBack, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation, nextTabSignal = 0, previousTabSignal = 0 }: {
   project: string
+  account?: string
   repositoryPath: string
   onNotice: (message: string) => void
   onBack?: () => void
@@ -718,7 +719,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             : <OpenNewWindow width={16} height={16} aria-hidden="true" />}
         </a>}
       </>, actionsHost)}
-      {aiOpen && <GitAiCommitDialog key={project} project={project} files={[...selectedFiles]}
+      {aiOpen && <GitAiCommitDialog key={project} project={project} account={account} files={[...selectedFiles]}
         onStarted={(startedJob, startedWorkspace) => { setAiWorkspace(startedWorkspace); applyAiJob(startedJob); setAiOpen(false) }}
         onJobChange={applyAiJob}
         onClose={() => { setAiOpen(false); void refresh() }}

@@ -104,7 +104,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.getByRole('option', { name: 'Claude Agent', exact: true }).locator('svg').count() > 0, true, 'runtime options show their icon')
       await page.getByRole('option', { name: 'Claude Agent', exact: true }).click()
       await page.getByRole('combobox', { name: '에이전트: Claude Agent', exact: true }).waitFor()
-      await page.locator('[data-agent-composer]').getByRole('meter', { name: '구독 한도 5시간 · 42% 남음' }).waitFor()
+      await page.locator('[data-agent-composer]').getByRole('meter', { name: 'Claude Agent · 구독 한도 5시간 · 42% 남음' }).waitFor()
       const settings = page.locator('[data-composer-settings]:visible')
       const picker = (name: string) => settings.getByRole('combobox', { name, exact: true })
       await picker('모델').getByText('Opus 5.6', { exact: true }).waitFor()

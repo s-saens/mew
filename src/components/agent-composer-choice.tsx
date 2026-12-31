@@ -7,12 +7,16 @@ import type { AgentChoice } from '../../shared/agent-choice'
 import { cachedAgentRuntimes, refreshAgentRuntimes, subscribeAgentRuntimes } from '../utils/agentPickerCache'
 import { loadRuntimeOrder } from '../utils/agent-runtime-options'
 import { orderAgentRuntimes, runtimeOf } from './agentRuntimes'
+import { RuntimeQuotaIcon } from './runtime-quota-icon'
 import { HeaderSelect } from './agent-header-select'
 import { unresolvedOption, type useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
 
-/** 입력칸의 런타임 아이콘 — 모델·노력도·권한처럼 위로 펼치는 드롭다운. 설치된 런타임만 고른다. */
+/** 입력칸의 런타임 아이콘 — 모델·노력도·권한처럼 위로 펼치는 드롭다운. 설치된 런타임만 고르고, 아이콘마다 남은 구독 한도를 채워 보인다. */
 export function ComposerRuntimeButton({
   runtime,
+  account,
+  model,
+  visible = true,
   connectedRuntime = '',
   disabled = false,
   ariaLabel,
@@ -22,6 +26,11 @@ export function ComposerRuntimeButton({
   onSubmit,
 }: {
   runtime: string
+  account: string
+  /** 고른 모델의 표시 이름 — 모델 묶음별 한도를 고를 때 쓴다 */
+  model?: string | null
+  /** 화면에 보이지 않는 입력창은 한도를 구독하지 않는다 */
+  visible?: boolean
   connectedRuntime?: string
   disabled?: boolean
   ariaLabel?: string
@@ -47,7 +56,7 @@ export function ComposerRuntimeButton({
         ? statuses.some(status => status.id === item.id && status.installed && !status.installing && !status.removing)
         : fallbackAllWhenUnknown)
     ))
-    .map(item => ({ id: item.id, label: item.label, icon: <item.Glyph /> }))
+    .map(item => ({ id: item.id, label: item.label, icon: <RuntimeQuotaIcon runtime={item.id} account={account} model={item.id === runtime ? model : null} /> }))
 
   const current = runtime ? runtimeOf(runtime) : null
   const title = current ? uiText('에이전트: {p0}', { p0: current.label }) : uiText('에이전트 선택')
@@ -62,7 +71,7 @@ export function ComposerRuntimeButton({
       disabled={disabled || options.length === 0}
       trigger={
         <span className="flex w-full items-center justify-center">
-          {current ? <current.Glyph /> : <Brain width={14} height={14} aria-hidden="true" />}
+          {current ? <RuntimeQuotaIcon runtime={current.id} account={account} model={model} enabled={visible} /> : <Brain width={14} height={14} aria-hidden="true" />}
           <span className="sr-only">{current?.label ?? uiText('에이전트 선택')}</span>
         </span>
       }
@@ -76,6 +85,7 @@ export function ComposerRuntimeButton({
 /** 에이전트 입력창 하단과 같은 스타일의 런타임·모델·사고 수준 선택 줄. */
 export function AgentComposerChoiceBar({
   label,
+  account,
   value,
   catalog,
   disabled = false,
@@ -83,6 +93,7 @@ export function AgentComposerChoiceBar({
   children,
 }: {
   label: string
+  account: string
   value: AgentChoice | null
   catalog: ReturnType<typeof useAgentChoiceCatalog>
   disabled?: boolean
@@ -109,6 +120,8 @@ export function AgentComposerChoiceBar({
     <div data-composer-settings className="flex min-h-8 min-w-0 flex-1 items-center gap-1">
       <ComposerRuntimeButton
         runtime={runtime}
+        account={account}
+        model={displayModels.find(model => model.modelId === selected.model)?.name}
         ariaLabel={`${label} ${uiText('에이전트')}`}
         fallbackAllWhenUnknown
         disabled={disabled}

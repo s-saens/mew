@@ -12,11 +12,13 @@ import type { AgentTabInfo } from './agent-session-grid'
 import { cachedAgentRuntimes, refreshAgentRuntimes, subscribeAgentRuntimes } from '../utils/agentPickerCache'
 import { loadRuntimeOrder } from '../utils/agent-runtime-options'
 import { RUNTIMES, orderAgentRuntimes, runtimeOf } from './agentRuntimes'
-import { copy, interval, quotaPeriod, readRuntimeStatus, storedOptIn, storeOptIn, storeRuntimeStatus, type RuntimeStatus } from '../utils/agent-usage'
+import { copy, refreshRuntimeStatuses, setQuotaOptIn, statusRuntimes, storeRuntimeStatus } from '../utils/agent-usage'
+import { useRuntimeStatuses } from '../hooks/use-runtime-statuses'
 import { RuntimeAccountSection } from './runtime-account-section'
 import { RuntimeSettingsButton } from './RuntimeSettingsModal'
 import { RuntimeUpdateAction, runtimeUpdateIds, useRuntimeUpdates } from './runtime-update-actions'
-import { QuotaMeter, QuotaRows, useQuotaPopup } from './AgentQuotaBattery'
+import { QuotaRows, useQuotaPopup } from './AgentQuotaBattery'
+import { RuntimeQuotaIcon } from './runtime-quota-icon'
 
 const labels = {
   ko: { title: '에이전트 런타임 및 구독 한도', signedOut: '로그인 필요', show: '상단바에 표시', sessions: '열린 세션 토큰', estimate: 'API 환산 비용', limit: '최대 3개', unknown: '사용량 정보 없음' },
@@ -24,9 +26,7 @@ const labels = {
   ja: { title: 'エージェントランタイムと契約上限', signedOut: 'ログインが必要です', show: '上部に表示', sessions: '開いているセッションのトークン', estimate: 'API 換算費用', limit: '最大3件', unknown: '使用量不明' },
   'zh-CN': { title: '代理运行时和订阅额度', signedOut: '需要登录', show: '在顶栏显示', sessions: '已打开会话的令牌数', estimate: 'API 估算费用', limit: '最多3个', unknown: '暂无用量信息' },
 }
-const supported = new Set(['codex', 'claude', 'kimi', 'antigravity', 'cursor'])
 const agents = RUNTIMES.filter(item => item.surface === 'acp').map(item => item.id)
-type Status = RuntimeStatus | null
 type Infos = Record<string, AgentTabInfo>
 
 function loadIds(key: string) {
@@ -44,55 +44,24 @@ function saveIds(key: string, ids: string[] | null) {
   } catch { /* The selection still applies to this panel. */ }
 }
 
-function useRuntimeAccounts(account: string, enabled: boolean, live: string, optedIn: boolean, open: boolean) {
+/** The runtime list has its own shared cache; this keeps it fresh while the bar is on screen. */
+function useAgentRuntimeList(enabled: boolean) {
   const [runtimes, setRuntimes] = useState<AgentRuntimeStatus[] | null>(cachedAgentRuntimes)
-  const [statuses, setStatuses] = useState<Record<string, Status>>({})
-  const [now, setNow] = useState(Date.now)
   useEffect(() => subscribeAgentRuntimes(setRuntimes), [])
   useEffect(() => {
     if (!enabled) return
     const refresh = () => {
-      if (document.hidden) return
-      setNow(Date.now())
-      void refreshAgentRuntimes().catch(() => { /* Live sessions can still supply runtime IDs. */ })
+      if (!document.hidden) void refreshAgentRuntimes().catch(() => { /* Live sessions can still supply runtime IDs. */ })
     }
     refresh()
-    const timer = window.setInterval(refresh, interval)
+    const timer = window.setInterval(refresh, 5 * 60_000)
     document.addEventListener('visibilitychange', refresh)
     return () => {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [enabled])
-  const installed = (runtimes ?? []).filter(item => item.installed && supported.has(item.id)).map(item => item.id)
-  const ids = [...new Set([...installed, ...live.split(',')])].filter(id => supported.has(id) && (id !== 'antigravity' || optedIn)).join(',')
-  useEffect(() => {
-    if (!enabled || !ids) return
-    let current = true
-    const refresh = () => {
-      if (document.hidden) return
-      setNow(Date.now())
-      for (const id of ids.split(',')) void readRuntimeStatus(id, account).then(status => {
-        if (current) setStatuses(previous => ({ ...previous, [id]: status }))
-      })
-    }
-    refresh()
-    const timer = window.setInterval(refresh, interval)
-    const clock = window.setInterval(() => { if (!document.hidden) setNow(Date.now()) }, 30_000)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      current = false
-      window.clearInterval(timer)
-      window.clearInterval(clock)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  // Opening the popup asks again for signed-out runtimes; other results come from the shared cache.
-  }, [account, enabled, ids, open])
-  const accept = (id: string, status: RuntimeStatus) => {
-    storeRuntimeStatus(id, account, status)
-    setStatuses(previous => ({ ...previous, [id]: status }))
-  }
-  return { runtimes, installed, statuses, now, accept }
+  return runtimes
 }
 
 function sessionTotals(sessions: AgentTabInfo[]) {
@@ -136,7 +105,7 @@ function RuntimeDetails({ id, label, status, windows, now, totals, api, barToggl
   const versions = installed ? runtimeUpdateIds(id).flatMap(updateId => updates.status?.items.filter(item => item.id === updateId && item.current) ?? []) : []
   return <>
     {windows.length > 0 ? <QuotaRows windows={windows} now={now} />
-      : installed && supported.has(id) && !api && !totals && quotaOptIn?.on !== false && <span className="text-ink-secondary">{c.unknown}</span>}
+      : installed && statusRuntimes.has(id) && !api && !totals && quotaOptIn?.on !== false && <span className="text-ink-secondary">{c.unknown}</span>}
     {totals && <div className="mt-1 text-ink-secondary tabular-nums">
       <div className="flex justify-between gap-2">{c.sessions}<span>{totals.tokens.toLocaleString(locale)}</span></div>
       {totals.cost !== null && <div className="flex justify-between gap-2">{c.estimate}<span>${totals.cost.toFixed(4)}</span></div>}
@@ -164,11 +133,8 @@ function RuntimeDetails({ id, label, status, windows, now, totals, api, barToggl
 export function AgentUsageBar({ account, enabled, tabs, infos, canViewSessions }: { account: string; enabled: boolean; tabs: AgentTab[]; infos: Infos; canViewSessions: boolean }) {
   const { locale } = useI18n()
   const c = labels[locale] ?? labels.en
-  const q = copy[locale] ?? copy.en
   const recentKey = 'mew:agent-usage-recent:' + account
   const selectionKey = 'mew:agent-usage-selection:' + account
-  const optKey = 'mew:agent-quota-opt-in:' + account + ':antigravity'
-  const [optedIn, setOptedIn] = useState(() => storedOptIn(optKey))
   const [recent, setRecent] = useState(() => loadIds(recentKey) ?? [])
   const [selection, setSelection] = useState(() => loadIds(selectionKey))
   const [open, setOpen] = useState(false)
@@ -190,7 +156,11 @@ export function AgentUsageBar({ account, enabled, tabs, infos, canViewSessions }
   }
   useEffect(() => { saveIds(recentKey, recent) }, [recentKey, recent])
   const live = [...new Set(connected.map(item => item.runtime))]
-  const { runtimes, installed, statuses, now, accept } = useRuntimeAccounts(account, enabled, live.join(','), optedIn, open)
+  const runtimes = useAgentRuntimeList(enabled)
+  const installed = (runtimes ?? []).filter(item => item.installed && statusRuntimes.has(item.id)).map(item => item.id)
+  const { now, statusOf, optedIn } = useRuntimeStatuses(account, [...new Set([...installed, ...live])].filter(id => statusRuntimes.has(id)), enabled)
+  // Opening the popup asks again for signed-out runtimes.
+  useEffect(() => { if (open) refreshRuntimeStatuses() }, [open])
   // Signing in continues in a new session, from here or from the settings dialog above this popup.
   useEffect(() => {
     if (!open) return
@@ -201,14 +171,14 @@ export function AgentUsageBar({ account, enabled, tabs, infos, canViewSessions }
   const available = new Set([...installed, ...live])
   const describe = (id: string) => {
     const agy = id === 'antigravity'
-    const status = agy && !optedIn ? null : statuses[id]
+    const status = statusOf(id)
     const windows = status?.quota ?? []
     const api = status?.authentication === 'api_key'
     const subscription = !api && status?.subscription !== 'free' && (windows.length > 0 || status?.authentication === 'connected')
     const signedOut = status?.authentication === 'signed_out'
     const sessions = connected.filter(item => item.runtime === id).map(item => item.info)
     const { Glyph, label } = runtimeOf(id)
-    return { id, agy, api, subscription, signedOut, windows, Glyph, label, plan: status?.plan,
+    return { id, agy, api, subscription, signedOut, windows, Glyph, label, model: sessions[0]?.model, plan: status?.plan,
       quota: shortestQuota(windows, now, sessions[0]?.model),
       totals: sessionTotals(sessions),
       showable: !signedOut && (subscription || api || agy || live.includes(id) || status?.authentication === 'connected') }
@@ -225,15 +195,10 @@ export function AgentUsageBar({ account, enabled, tabs, infos, canViewSessions }
       aria-controls={open ? popupId : undefined} onClick={() => setOpen(value => !value)}
       className="flex h-8 min-w-7 items-center gap-2 overflow-x-auto rounded px-1 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent">
       {!selected.length && <StatsUpSquare width={16} height={16} />}
-      {selected.map(({ id, Glyph, label, quota, api, totals }) => {
-        const detail = quota ? q.remaining.replace('{period}', quotaPeriod(locale)(quota)).replace('{value}', String(Math.floor(quota.remainingPercent)))
-          + (quota.resetsAt ? ' · ' + q.reset + ' ' + new Date(quota.resetsAt).toLocaleString(locale) : '') : q.unavailable
-        return <span key={id} data-usage-runtime={id} className="flex shrink-0 items-center gap-1">
-          {api ? <><span className="flex size-4 items-center justify-center"><Glyph /></span>
-            <span className="rounded-full border border-edge-bright px-1 text-[11px] tabular-nums" data-tip={label + ' · ' + c.sessions}>{totals ? Intl.NumberFormat(locale, { notation: 'compact' }).format(totals.tokens) : 'API'}</span></>
-            : <QuotaMeter label={label + ' · ' + detail} quota={quota} glyph={<Glyph />} />}
-        </span>
-      })}
+      {selected.map(({ id, label, model, api, totals }) => <span key={id} data-usage-runtime={id} className="flex shrink-0 items-center gap-1">
+        <RuntimeQuotaIcon runtime={id} account={account} model={model} />
+        {api && <span className="rounded-full border border-edge-bright px-1 text-[11px] tabular-nums" data-tip={label + ' · ' + c.sessions}>{totals ? Intl.NumberFormat(locale, { notation: 'compact' }).format(totals.tokens) : 'API'}</span>}
+      </span>)}
     </button>
     {open && createPortal(<div ref={popupRef} id={popupId} role="dialog" tabIndex={-1} aria-label={c.title} style={position}
       className="fixed z-[1199] w-[22rem] overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface px-3 text-xs text-ink shadow-xl outline-none">
@@ -262,8 +227,8 @@ export function AgentUsageBar({ account, enabled, tabs, infos, canViewSessions }
             <RuntimeDetails id={id} label={label} status={status} windows={windows} now={now} totals={totals} api={api} updates={updates}
               barToggle={rows.some(row => row.id === id) ? { checked, disabled: !checked && selected.length >= 3,
                 onChange: () => choose([...selected.map(item => item.id).filter(value => value !== id), ...(checked ? [] : [id])]) } : undefined}
-              quotaOptIn={agy && status?.installed ? { on: optedIn, onToggle: () => { storeOptIn(optKey, !optedIn); setOptedIn(!optedIn) } } : undefined}
-              onAccount={({ authentication, plan, quota, subscription }) => accept(id, { authentication, plan, quota, subscription })} />
+              quotaOptIn={agy && status?.installed ? { on: optedIn(id), onToggle: () => setQuotaOptIn(account, id, !optedIn(id)) } : undefined}
+              onAccount={({ authentication, plan, quota, subscription }) => storeRuntimeStatus(id, account, { authentication, plan, quota, subscription })} />
           </div>}
         </section>
       })}

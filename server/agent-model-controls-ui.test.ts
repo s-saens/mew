@@ -136,7 +136,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       if (initial === 'live' && runtime === 'codex') {
         const battery = page.getByRole('button', { name: '구독 한도 5시간 · 68% 남음' })
         await battery.waitFor()
-        assert.equal(await page.getByRole('meter').count(), 1)
+        assert.equal(await page.locator('[data-composer-quota-pill]').count(), 1)
+        await page.locator('.composer-runtime-select [data-quota-glyph][aria-valuenow="68"]').waitFor()
         const composer = page.locator('[data-agent-composer]')
         const actions = composer.locator('[data-agent-composer-actions]')
         for (const control of [actions.getByTitle(/^에이전트:/), model, effort, permission,

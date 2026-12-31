@@ -6260,7 +6260,8 @@ function AgentSessionView({
               attachmentPickerContext.current = { target: editingQueued ? 'queue' : 'composer', version: queuedEditVersionRef.current, projectRoot: fileWorkspace }
               attachmentInputRef.current?.click()
             }} />
-            <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
+            <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime} account={cacheAccount} visible={visible}
+              model={displayedModels.find(option => option.id === displayedModelId)?.label}
               disabled={!!editingQueued || composerCliMode}
               onSelect={chooseRuntime} onReturnToInput={focusComposerInput} onSubmit={submit} />
             <HeaderSelect className="composer-model-select max-w-max flex-1" value={displayedModelId} options={displayedModels} title={uiText("모델")} searchable

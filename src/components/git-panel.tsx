@@ -10,8 +10,9 @@ import { GitWorkbench } from './GitWorkbench'
 import type { GitWorkbenchNavigation } from '../utils/git-workbench-navigation'
 import { GitHubAccount } from './github-account'
 
-export function GitPanel({ visible, initialState, workspacePath, onChange, onNotice, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, onClose, onPanelFocus, nextTabSignal, previousTabSignal, closeTabSignal = 0, navigation }: {
+export function GitPanel({ visible, account, initialState, workspacePath, onChange, onNotice, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, onClose, onPanelFocus, nextTabSignal, previousTabSignal, closeTabSignal = 0, navigation }: {
   visible: boolean
+  account?: string
   initialState: unknown
   workspacePath?: string
   onChange: (state: GitPanelState) => void
@@ -55,7 +56,7 @@ export function GitPanel({ visible, initialState, workspacePath, onChange, onNot
     </DockPanel>
     <DockBody group={group} active onFocus={onPanelFocus}>
       <GitShortcutScope onClose={onClose} className="flex h-full min-h-0 min-w-0 flex-col">
-        <GitWorkbench project={tab.project} repositoryPath={tab.path} onNotice={onNotice} onOpenDiff={onOpenDiff} onRevealFile={onRevealFile} onOpenWorktree={onOpenWorktree} onPrepareBranchChange={onPrepareBranchChange} workspacePath={workspacePath} branchHost={branchHost} actionsHost={actionsHost} navigation={navigation} nextTabSignal={nextTabSignal} previousTabSignal={previousTabSignal}
+        <GitWorkbench project={tab.project} account={account} repositoryPath={tab.path} onNotice={onNotice} onOpenDiff={onOpenDiff} onRevealFile={onRevealFile} onOpenWorktree={onOpenWorktree} onPrepareBranchChange={onPrepareBranchChange} workspacePath={workspacePath} branchHost={branchHost} actionsHost={actionsHost} navigation={navigation} nextTabSignal={nextTabSignal} previousTabSignal={previousTabSignal}
           visible={visible && (!dock || (dock.desktop ? !dock.maximized || dock.maximized === group : dock.foreground === 'git'))} />
       </GitShortcutScope>
     </DockBody>

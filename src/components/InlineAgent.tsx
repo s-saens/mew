@@ -110,7 +110,7 @@ export default function InlineAgent({ anchor, account, onClose, onSend }: {
     </div>
     {error && <div role="alert" className="px-3 py-1 text-xs text-danger">{error}</div>}
     <div className="flex items-end gap-1 p-2 pt-1">
-      {choice ? <AgentComposerChoiceBar catalog={catalog} label={c.send} value={choice} onChange={setSelected} disabled={busy}>
+      {choice ? <AgentComposerChoiceBar catalog={catalog} label={c.send} account={account} value={choice} onChange={setSelected} disabled={busy}>
         <AgentQuotaBattery runtime={choice.runtime} account={account} enabled model={model} />
       </AgentComposerChoiceBar>
         : <span role="status" className="mr-auto self-center text-xs text-ink-muted">{statuses ? c.setup : !error && t('common.loading')}</span>}

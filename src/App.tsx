@@ -2228,7 +2228,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
           onClose={() => closeWorkspacePanel('agent')} onCloseTerminal={() => closeWorkspacePanel('terminal')}
           nextTabSignal={agentNextTabSignal} previousTabSignal={agentPreviousTabSignal}
         />}
-        {caps.git && workspaceUiLoaded && gitMounted.current && <GitPanel visible={gitOpen} initialState={workspaceUi.git} workspacePath={rootProjectPath ?? undefined} onChange={saveGitPanelState}
+        {caps.git && workspaceUiLoaded && gitMounted.current && <GitPanel visible={gitOpen} account={auth.email ?? 'guest'} initialState={workspaceUi.git} workspacePath={rootProjectPath ?? undefined} onChange={saveGitPanelState}
           onPrepareBranchChange={async targetBranch => {
             setWorkspaceChanging(true)
             setSwitchingBranch(targetBranch ?? '')

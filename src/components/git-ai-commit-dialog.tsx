@@ -155,8 +155,9 @@ function GitAiCommitHistoryItem({ job, expanded, onToggle, locale, workspace, re
   )
 }
 
-export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFinished, onClose }: {
+export function GitAiCommitDialog({ project, account = 'local', files, onStarted, onJobChange, onFinished, onClose }: {
   project: string
+  account?: string
   files: string[]
   onStarted?: (job: GitAiCommitJob, workspace: string) => void
   onJobChange?: (job: GitAiCommitJob | null) => void
@@ -586,6 +587,7 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
           <HoverTipLayer className="flex items-center gap-2">
             <AgentComposerChoiceBar
               label={uiText('AI 커밋')}
+              account={account}
               value={selected}
               catalog={catalog}
               disabled={loading || busy}
