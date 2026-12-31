@@ -1,8 +1,8 @@
 ---
 title: "Remove the square border from installable app icons"
-description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers rounded black direct-host launch icons, mark sizing, local verification, and deployment status."
+description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers rounded black direct-host launch icons, the Android status bar badge, mark sizing, local verification, and deployment status."
 created: "2026-10-28"
-updated: "2026-12-28"
+updated: "2026-12-31"
 ---
 
 ## Purpose and results
@@ -58,3 +58,7 @@ Removed the white frame and restored the favicon’s mark proportions on black. 
 ## 2026-12-31 smaller install logo
 
 Reduced the centered mark by 20% in both launch variants to give Android icons more padding. All 12 local manifest and Chromium pixel checks passed. Build, deployment and Android device verification were skipped.
+
+## 2026-12-31 status bar badge
+
+Web Push passed the colored tile as its badge, and Android showed a white square in the status bar. The icon generator now also writes a transparent white mark for the [notification badge](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance). Local worker and Chromium pixel checks cover the reference and the shape. Build, deployment and Android device verification were skipped.

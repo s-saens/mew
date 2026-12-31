@@ -2,7 +2,7 @@
 title: "UI installation, loading, and recovery feedback"
 description: "Workspace names, black launch screen and rounded borderless install icons, workspace and launch mark sizes, installation guidance, account-level fullscreen dismissal, loading indicators and the full-screen skeleton, the shared PercentIndicator, session restoration, quiet recovery, and hamburger badge placement, notification previews, full history and notification settings shortcuts. Defines retained content, acknowledgment, and retry/error feedback boundaries."
 created: "2026-11-03"
-updated: "2026-12-28"
+updated: "2026-12-31"
 상위파일: "ui-contracts.md"
 ---
 
@@ -13,6 +13,8 @@ The workspace browser title and Apple home screen name are `mew`. Both the direc
 For direct access, `index.html` links to `public/manifest.webmanifest`, PNG icons (192·512px), and an Apple touch icon (180px). In the manifest, `display` is `standalone`, and `display_override` is ordered `fullscreen` → `standalone`. Supported browsers preferentially request the `fullscreen` display mode; unsupported browsers fall back to `standalone`. Launching the installed app is separate from entering `requestFullscreen()` through the Fullscreen API, and installation alone does not guarantee keyboard lock permission or resolve interception of mobile back navigation. Installation requires a secure context over HTTPS or localhost.
 
 The favicon in `public/favicon.svg` defines the workspace icon. Its pale mark is centered on a Midnight navy tile with teal and purple highlights. Including its stroke, the mark spans 28.8 units horizontally and 36 units vertically. The tile has an 8-unit corner radius on a 64-unit canvas and no outline. The Apple touch icon, notification icon and Windows wizard retain this artwork.
+
+Web Push uses a separate status bar badge, `public/notification-badge-96.png`. Android draws only the alpha channel of a badge, so a tile appears as a plain square. The badge is therefore a white mark on transparency, 44.8 × 56 units on the 64-unit canvas. `icon` in the notification itself keeps the colored tile.
 
 The direct host manifest requests a black launch background (`#000000`) and a white Mew mark on a borderless black tile. The centered mark spans 23.04 × 28.8 units on the 64-unit canvas to leave room for Android launcher masks. Browsers can reuse these icons on the home screen and desktop. The browser controls the launch layout and may display the app name. The manifest has no separate switch to hide that label.
 

@@ -58,6 +58,13 @@ try {
       await writeFile(new URL(`launch-${purpose}-${size}.png`, assets), await render(size))
     }
   }
+
+  // Android paints only the alpha channel in the status bar, so the badge has no tile. 96px covers 24dp at 4x.
+  await page.locator('svg').evaluate(svg => {
+    svg.querySelector('rect').remove()
+    svg.querySelector('path').setAttribute('transform', 'translate(32 32) scale(1.4) translate(-32 -32)')
+  })
+  await writeFile(new URL('notification-badge-96.png', assets), await render(96))
 } finally {
   await browser.close()
 }

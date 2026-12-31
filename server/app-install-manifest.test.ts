@@ -74,6 +74,38 @@ test('workspace icons retain Midnight artwork and launch icons show a borderless
   }
 })
 
+test('the Android status bar badge is a white mark on transparency', { skip: !domBrowserExecutable(), timeout: 15_000 }, async t => {
+  const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<canvas width="96" height="96"></canvas>')
+  const bytes = await readFile(new URL('public/notification-badge-96.png', root))
+  const result = await page.$eval('canvas', async (canvas, src) => {
+    const image = new canvas.ownerDocument.defaultView!.Image()
+    image.src = src
+    await image.decode()
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(image, 0, 0)
+    const { data } = ctx.getImageData(0, 0, 96, 96)
+    const bounds = [96, 96, 0, 0]
+    let ink = 0, colored = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] <= 128) continue
+      ink++
+      if (Math.min(data[i], data[i + 1], data[i + 2]) < 250) colored++
+      const x = i / 4 % 96, y = Math.floor(i / 4 / 96)
+      bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], y)
+      bounds[2] = Math.max(bounds[2], x + 1); bounds[3] = Math.max(bounds[3], y + 1)
+    }
+    return { size: [image.naturalWidth, image.naturalHeight], bounds, colored, coverage: ink / (96 * 96) }
+  }, `data:image/png;base64,${bytes.toString('base64')}`)
+  assert.deepEqual(result.size, [96, 96])
+  assert.equal(result.colored, 0)
+  assert.ok(result.coverage > 0.1 && result.coverage < 0.5, `an opaque tile would show as a plain square: ${result.coverage}`)
+  const expected = [14.4, 6, 81.6, 90]
+  expected.forEach((edge, i) => assert.ok(Math.abs(result.bounds[i] - edge) <= 1, `expected ${expected}, got ${result.bounds}`))
+})
+
 test('install metadata references an installable app and real maskable mobile icons', async () => {
   const [html, manifestText] = await Promise.all(['index.html', 'public/manifest.webmanifest'].map(path => readFile(new URL(path, root), 'utf8')))
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/)

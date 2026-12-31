@@ -38,7 +38,7 @@ self.addEventListener('push', event => {
       ...(body ? { body } : {}),
       tag,
       icon: '/app-icon-192.png',
-      badge: '/app-icon-192.png',
+      badge: '/notification-badge-96.png',
       data: { protocol: 'mew-push-v1', id, url },
     })
   })())

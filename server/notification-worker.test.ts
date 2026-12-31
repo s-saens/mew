@@ -143,6 +143,8 @@ test('push events show sanitized notifications, reject external URLs, update app
   })
   assert.equal(f.shown.length, 1)
   assert.equal(f.shown[0].title, 'mew · Codex')
+  const { icon, badge } = f.shown[0].options as { icon: string; badge: string }
+  assert.deepEqual([icon, badge], ['/app-icon-192.png', '/notification-badge-96.png'])
   assert.deepEqual(f.badges, [3])
   assert.deepEqual(JSON.parse(JSON.stringify((f.shown[0].options as { data: unknown }).data)), { protocol: 'mew-push-v1', id: 'srv-1', url: '/?notice=srv-1' })
 
