@@ -107,6 +107,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     })
     const branchRequests: { action: string; ref: string; name?: string; workspace: string; path: string }[] = []
     let branchFailure = false
+    let pauseBranch = false
+    let branchStarted: (() => void) | null = null
+    let finishBranch = () => {}
     let worktreeTarget: string | undefined
     const branchRefs = [
       { name: 'main', ref: 'refs/heads/main', kind: 'local' },
@@ -136,6 +139,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (p === '/api/git/branches') {
           if (route.request().method() === 'GET') { reads.push(url.pathname + url.search); return route.fulfill({ json: { branches: branchRefs } }) }
           const body = route.request().postDataJSON(); branchRequests.push(body)
+          if (pauseBranch) {
+            pauseBranch = false
+            const pending = new Promise<void>(resolve => { finishBranch = resolve })
+            branchStarted?.()
+            branchStarted = null
+            await pending
+          }
           if (branchFailure) return route.fulfill({ status: 409, json: { error: 'Local changes would be overwritten' } })
           if (body.action === 'delete') {
             const index = branchRefs.findIndex(ref => ref.ref === body.ref)
@@ -872,6 +882,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await branchPopup.waitFor({ state: 'hidden' })
     await branchButton.getByText('feature/searchable', { exact: true }).waitFor()
     assert.equal(await page.getByLabel('커밋 제목', { exact: true }).inputValue(), 'MOBILE DRAFT', 'branch switch preserves commit draft')
+    pauseBranch = true
+    const createStarted = new Promise<void>(resolve => { branchStarted = resolve })
     await branchButton.click()
     await branchPopup.getByRole('button', { name: '새 브랜치', exact: true }).click()
     await branchPopup.getByLabel('새 브랜치 이름', { exact: true }).fill('feature/new')
@@ -879,7 +891,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await baseInput.fill('v1')
     await page.getByRole('option', { name: 'tag: v1', exact: true }).click()
     await branchPopup.getByRole('button', { name: '생성 후 전환', exact: true }).click()
+    await createStarted
+    const branchOverlay = page.locator('[data-git-branch-overlay]')
+    await branchOverlay.waitFor({ state: 'visible' })
+    assert.ok((await branchOverlay.textContent())?.includes('브랜치 전환 중'))
+    assert.ok((await branchOverlay.textContent())?.includes('feature/new'))
+    finishBranch()
     await branchPopup.waitFor({ state: 'hidden' })
+    await branchOverlay.waitFor({ state: 'hidden' })
     await branchButton.getByText('feature/new', { exact: true }).waitFor()
     assert.deepEqual(branchRequests.slice(0, 2), [
       { path: '', action: 'switch', ref: 'refs/heads/feature/searchable', workspace: '/fixture' },
@@ -1130,7 +1149,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.evaluate('window.fixture.screen.kind'), 'graph', 'graph clicks never open commit detail')
     branchFailure = false
     await featureGraph.focus()
+    pauseBranch = true
+    const graphSwitchStarted = new Promise<void>(resolve => { branchStarted = resolve })
     await featureGraph.press('Enter')
+    await graphSwitchStarted
+    await branchOverlay.waitFor({ state: 'visible' })
+    assert.ok((await branchOverlay.textContent())?.includes('feature/searchable'))
+    finishBranch()
+    await branchOverlay.waitFor({ state: 'hidden' })
     await branchButton.getByText('feature/searchable', { exact: true }).waitFor()
     assert.equal(branchRequests.length, graphRequestsBefore + 2)
     assert.equal(branchRequests.at(-1)?.ref, 'refs/heads/feature/searchable')

@@ -258,6 +258,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
   const [rootProjectPath, setRootProjectPath] = useState<string | null>(null)
   const [projectUiPath, setProjectUiPath] = useState<string | null>(null)
   const [workspaceChanging, setWorkspaceChanging] = useState(false)
+  const [switchingBranch, setSwitchingBranch] = useState<string | null>(null)
   const projectUiPathRef = useRef(projectUiPath)
   projectUiPathRef.current = projectUiPath
   const rootProjectPathRef = useRef(rootProjectPath)
@@ -2228,12 +2229,13 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
           nextTabSignal={agentNextTabSignal} previousTabSignal={agentPreviousTabSignal}
         />}
         {caps.git && workspaceUiLoaded && gitMounted.current && <GitPanel visible={gitOpen} initialState={workspaceUi.git} workspacePath={rootProjectPath ?? undefined} onChange={saveGitPanelState}
-          onPrepareBranchChange={async () => {
+          onPrepareBranchChange={async targetBranch => {
             setWorkspaceChanging(true)
+            setSwitchingBranch(targetBranch ?? '')
             try {
               const release = await prepareDocumentPageMutation('*', true, false)
-              return () => { release(); setWorkspaceChanging(false) }
-            } catch (error) { setWorkspaceChanging(false); throw error }
+              return () => { release(); setWorkspaceChanging(false); setSwitchingBranch(null) }
+            } catch (error) { setWorkspaceChanging(false); setSwitchingBranch(null); throw error }
           }}
           onOpenWorktree={async path => {
             if (!canOpenProjects || projectOpeningRef.current || !rootProjectPathRef.current) throw new Error(uiText('프로젝트를 열 수 없습니다'))
@@ -2375,6 +2377,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
         )
       })()}
       {(switchingRootProject || refreshing || refreshingWorkspace || refreshingTabs) && <ProjectLoadingOverlay />}
+      {switchingBranch !== null && <GitBranchSwitchOverlay branch={switchingBranch} fullScreen />}
     </div>
     </IconPackProvider>
   )

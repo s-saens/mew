@@ -19,6 +19,7 @@ import { GitPullRequests } from './git-pull-requests'
 import { GitWorkbenchTabs } from './git-workbench-tabs'
 import { GitChangesMenu } from './git-changes-menu'
 import { GitBranchPicker } from './git-branch-picker'
+import { GitBranchSwitchOverlay } from './git-branch-switch-overlay'
 import { GitAiCommitDialog } from './git-ai-commit-dialog'
 import { gitAiCommitActive, type GitAiCommitJob } from '../../shared/git-ai-commit'
 import { GitActiveAgentsError, type GitActiveAgentsChallenge, type GitBranchRef, type GitChangedFile, type GitCommitAction, type GitCommitDetail, type GitLogEntry, type GitRepositoryInfo, type GitWorkingTreeDetail } from '../api/client'
@@ -229,7 +230,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   onOpenDiff?: (target: GitDiffTarget) => void
   onRevealFile?: (project: string, path: string) => void
   onOpenWorktree?: (path: string) => Promise<void>
-  onPrepareBranchChange?: () => Promise<() => void>
+  onPrepareBranchChange?: (targetBranch?: string) => Promise<() => void>
   workspacePath?: string
   branchHost?: HTMLElement | null
   actionsHost?: HTMLElement | null
@@ -276,6 +277,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     return () => window.clearTimeout(timer)
   }, [remoteFeedback])
   const [actionRunning, setActionRunning] = useState(false)
+  const [switchingBranch, setSwitchingBranch] = useState<string | null>(null)
   const [aiJob, setAiJob] = useState<GitAiCommitJob | null>(null)
   const [aiWorkspace, setAiWorkspace] = useState<string | null>(null)
   const aiCommitActive = gitAiCommitActive(aiJob)
@@ -594,11 +596,15 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     remotePending.current = true
     refreshVersion.current++
     setActionRunning(true)
+    const target = action === 'delete'
+      ? undefined
+      : (action === 'create' ? name?.trim() : ref.replace(/^refs\/heads\//, '').replace(/^refs\/remotes\//, '')) || ref
+    if (target !== undefined) setSwitchingBranch(target)
     setError(null)
     let release: (() => void) | undefined
     let retryAgents: GitActiveAgentsChallenge | null = null
     try {
-      if (action !== 'delete') release = await onPrepareBranchChange?.()
+      if (action !== 'delete') release = await onPrepareBranchChange?.(target)
       const result = await runGitBranchAction(repositoryPath, action, ref, name, project, info.workspace, stopAgents)
       if (result.worktreePath) {
         if (!onOpenWorktree) throw new Error(uiText('프로젝트를 열 수 없습니다'))
@@ -617,6 +623,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       release?.()
       remotePending.current = false
       setActionRunning(false)
+      setSwitchingBranch(null)
     }
     if (retryAgents && await confirmStopAgents(retryAgents)) {
       return changeBranch(action, ref, name, true)
@@ -684,7 +691,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   }
 
   return (
-    <div className="mew-panel-surface @container flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-deep">
+    <div className="mew-panel-surface @container relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-deep">
       {dialogs.dialog}
       {branchHost && createPortal(
         <GitBranchPicker key={`${workspacePath ?? ''}:${project}:${repositoryPath}`} info={info} project={project} path={repositoryPath}
@@ -884,6 +891,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
         <ActionMenuItem icon={<GitCherryPickCommit />} onClick={() => void act('cherry-pick', menu.commit)}>Cherry-pick</ActionMenuItem>
         <ActionMenuItem icon={<Undo />} onClick={() => void act('revert', menu.commit)}>{uiText('Revert 커밋 생성')}</ActionMenuItem>
       </ActionMenu>}
+      {!onPrepareBranchChange && switchingBranch !== null && <GitBranchSwitchOverlay branch={switchingBranch} />}
     </div>
   )
 }

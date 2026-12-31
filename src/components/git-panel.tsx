@@ -19,7 +19,7 @@ export function GitPanel({ visible, initialState, workspacePath, onChange, onNot
   onOpenDiff?: (target: GitDiffTarget) => void
   onRevealFile?: (project: string, path: string) => void
   onOpenWorktree?: (path: string) => Promise<void>
-  onPrepareBranchChange?: () => Promise<() => void>
+  onPrepareBranchChange?: (targetBranch?: string) => Promise<() => void>
   onClose: () => void
   onPanelFocus: () => void
   nextTabSignal?: number
