@@ -686,3 +686,81 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     }
   } finally { await browser.close() }
 })
+
+test('returning to the agent panel replays no popup enter animation', { timeout: 60_000 }, async () => {
+  const source = `import React from '${root}/node_modules/react/index.js';
+import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
+import {I18nProvider} from '${root}/src/i18n.tsx';
+localStorage.setItem('mew:locale','ko');
+class Socket {
+ static OPEN=1;readyState=0;
+ constructor(url){this.tab=new URL(url).searchParams.get('tab');setTimeout(()=>this.open(),0)}
+ open(){this.readyState=1;this.onopen?.();this.onmessage?.({data:JSON.stringify({type:'meta',meta:{sessionId:this.tab+'-session',startedAt:new Date().toISOString(),turns:0,busy:false,queued:[],usage:null,canLoad:true,canList:true}})})}
+ send(){}
+ close(){this.readyState=3;this.onclose?.()}
+}
+window.WebSocket=Socket;
+function Fixture(){
+ const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
+ const [foreground,setForeground]=React.useState('agent');
+ window.setForeground=setForeground;
+ return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground={foreground} apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div>;
+}
+createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
+  const bundle = await build({ input: 'virtual:return.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+    name: 'fixture',
+    async resolveId(id, importer) {
+      if (id === 'virtual:return.tsx') return id
+      if (id === '@mew/tmux-term') return 'virtual:terminal'
+      if (id.endsWith('.css')) return 'virtual:style'
+      if (id.endsWith('?raw')) { const resolved = await this.resolve(id.slice(0, -4), importer, { skipSelf: true }); if (resolved) return `${resolved.id}?raw` }
+    },
+    async load(id) {
+      if (id === 'virtual:return.tsx') return source
+      if (id === 'virtual:terminal') return 'export const isHiddenTmuxSession=()=>false;export function TmuxTerminal(){return null}'
+      if (id === 'virtual:style') return ''
+      if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
+    },
+  }] })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
+  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/DockWorkspace.tsx']
+  const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
+  const browser = await connectTestBrowser()
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    page.setDefaultTimeout(5000)
+    await page.route('http://mew-grid-return.test/**', async route => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+      if (url.pathname === '/api/user-ui/agent-tabs') {
+        return route.fulfill({ json: { state: { activeId: 'one', tabs: [{ id: 'one', label: 'Claude', runtime: 'claude', cwd: '/workspace' }] }, claims: [] } })
+      }
+      if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'claude', installed: true }] } })
+      if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
+      if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
+      if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], count: 0 } })
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
+    })
+    await page.goto('http://mew-grid-return.test/')
+    const openCard = page.locator('[data-agent-session-card="one"] [data-agent-session-open]')
+    await openCard.waitFor()
+    await page.evaluate(`window.events=[];document.addEventListener('transitionrun',event=>{const target=event.target;if(target instanceof Element&&(target.matches('[data-agent-session-host]')||target.matches('[data-agent-popup-backdrop]')||target.matches('[data-agent-popup-tabs-bar]')))window.events.push(target.tagName+':'+event.propertyName)})`)
+    await openCard.click()
+    const chat = page.locator('[data-agent-session-host="chat"]')
+    await chat.waitFor()
+    await page.waitForFunction(`window.events.some(entry => entry.includes('scale'))`)
+    await chat.evaluate(element => Promise.all(element.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished)))
+    await page.evaluate(`window.events.length=0`)
+    await page.evaluate(`window.setForeground('editor')`)
+    await page.waitForFunction(`(() => { const panel = document.querySelector('[data-dock-panel="agent"]'); return panel && getComputedStyle(panel).display === 'none' })()`)
+    await page.evaluate(`window.setForeground('agent')`)
+    await page.waitForFunction(`(() => { const panel = document.querySelector('[data-dock-panel="agent"]'); return panel && getComputedStyle(panel).display === 'flex' })()`)
+    await page.waitForTimeout(100)
+    assert.deepEqual(await page.evaluate('window.events'), [], 'returning from another panel replays no popup enter animation')
+    await page.close()
+  } finally { await browser.close() }
+})

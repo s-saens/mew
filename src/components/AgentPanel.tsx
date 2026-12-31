@@ -1721,6 +1721,12 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const [closeScheduled, setCloseScheduled] = useState(0)
   const [closeLeftover, setCloseLeftover] = useState<WorktreeSlotStatus | null>(null)
   const gridVisible = !!dock && agentOpen && (dock.desktop || dock.foreground === 'agent') && workspaceView?.active !== false
+  // Suppress @starting-style popup enter transitions when the panel returns from display:none.
+  const prevGridVisibleRef = useRef(gridVisible)
+  const returningToPanel = gridVisible && !prevGridVisibleRef.current
+  useEffect(() => {
+    prevGridVisibleRef.current = gridVisible
+  }, [gridVisible])
   const connectedTabs = new Set([...opened].filter(id => liveInfos[id]?.connected && liveInfos[id]?.sessionId))
   const { previews: savedPreviews, cards } = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced, gridVisible, connectedTabs)
   const infos = { ...liveInfos }
@@ -3068,7 +3074,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 data-agent-popup-backdrop-exiting={chatBackdropClosing ? '' : undefined}
                 aria-hidden="true"
                 onClick={chatBackdropClosing ? undefined : closeSurface}
-                className={`mew-popup-backdrop absolute inset-0 ${chatBackdropClosing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
+                className={`mew-popup-backdrop absolute inset-0 ${chatBackdropClosing ? `pointer-events-none ${BACKDROP_EXIT}` : returningToPanel ? '' : BACKDROP_ENTER}`}
               />
             )}
             {showChatBackdrop && (() => {
@@ -3083,6 +3089,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   activeId={target?.id ?? null}
                   infos={popupInfos}
                   closing={chatBackdropClosing}
+                  skipEnter={returningToPanel}
                   onActivate={id => activate(id, 'chat', targetWs)}
                   onCloseTab={id => closeTab(id, targetWs, true)}
                   onRename={(id, title) => renameSession(id, title, targetWs)}
@@ -3095,7 +3102,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               const mode = shown?.id === tab.id && isMainWs(shown.workspacePath) ? shown.mode : null
               const closing = !mode && exiting?.id === tab.id && isMainWs(exiting.workspacePath) ? exiting.mode : null
               const slide = mode === 'chat' ? shown?.slide : closing === 'chat' ? exiting?.slide : undefined
-              const className = sessionHostClass(mode, closing, slide)
+              const className = sessionHostClass(mode, closing, slide, returningToPanel)
               const origin = mode === 'chat' ? shown?.origin : closing === 'chat' ? exiting?.origin : undefined
               return <div key={tab.id}
                 data-agent-session-host={mode ?? (closing ? 'closing' : 'hidden')}
@@ -3122,7 +3129,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 const mode = shown?.id === tab.id && shown.workspacePath === otherPath ? shown.mode : null
                 const closing = !mode && exiting?.id === tab.id && exiting.workspacePath === otherPath ? exiting.mode : null
                 const slide = mode === 'chat' ? shown?.slide : closing === 'chat' ? exiting?.slide : undefined
-                const className = sessionHostClass(mode, closing, slide)
+                const className = sessionHostClass(mode, closing, slide, returningToPanel)
                 const origin = mode === 'chat' ? shown?.origin : closing === 'chat' ? exiting?.origin : undefined
                 return <div key={`${otherPath}\0${tab.id}`}
                   data-agent-session-host={mode ?? (closing ? 'closing' : 'hidden')}
@@ -3146,7 +3153,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             })}
             {pickingAgent && <>
               <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop skipEnter={returningToPanel} />
-              <div data-agent-new-session data-agent-new-workspace={activePickerWs ?? undefined} role="region" aria-label={pickerIsMain ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: projectSectionLabel(activePickerWs) })} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-xl`}>
+              <div data-agent-new-session data-agent-new-workspace={activePickerWs ?? undefined} role="region" aria-label={pickerIsMain ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: projectSectionLabel(activePickerWs) })} className={`${returningToPanel ? '' : `${POPUP_ENTER} `}absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-xl`}>
                 {newToolbar(closePicker)}
                 {runtimeErrorNotice}
                 {openingRuntime || autoOpening ? <AgentRestoringView />
@@ -3261,17 +3268,17 @@ const BACKDROP_EXIT = 'transition-opacity duration-200 ease-in opacity-0 motion-
 const TOAST_ENTER = 'transition-[translate,opacity] duration-200 ease-out starting:translate-y-4 starting:opacity-0 motion-reduce:transition-none'
 const TOAST_EXIT = 'transition-[translate,opacity] duration-200 ease-in translate-y-4 opacity-0 motion-reduce:transition-none'
 
-function sessionHostClass(mode: AgentSurface['mode'] | null, closing: AgentSurface['mode'] | null, slide?: -1 | 1) {
+function sessionHostClass(mode: AgentSurface['mode'] | null, closing: AgentSurface['mode'] | null, slide?: -1 | 1, skipEnter = false) {
   const popupBox = 'absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12'
   if (mode === 'chat') {
-    const enter = slide === 1 ? TAB_SLIDE_ENTER_FROM_RIGHT : slide === -1 ? TAB_SLIDE_ENTER_FROM_LEFT : POPUP_ENTER
-    return `${enter} z-[1] ${popupBox}`
+    const enter = skipEnter ? '' : slide === 1 ? TAB_SLIDE_ENTER_FROM_RIGHT : slide === -1 ? TAB_SLIDE_ENTER_FROM_LEFT : POPUP_ENTER
+    return `${enter ? `${enter} ` : ''}z-[1] ${popupBox}`
   }
   if (closing === 'chat') {
     const exit = slide === 1 ? TAB_SLIDE_EXIT_TO_LEFT : slide === -1 ? TAB_SLIDE_EXIT_TO_RIGHT : POPUP_EXIT
     return `${exit} pointer-events-none ${popupBox}`
   }
-  if (mode === 'composer') return `${TOAST_ENTER} pointer-events-none absolute inset-0`
+  if (mode === 'composer') return `${skipEnter ? '' : `${TOAST_ENTER} `}pointer-events-none absolute inset-0`
   if (closing === 'composer') return `${TOAST_EXIT} pointer-events-none absolute inset-0`
   return 'hidden'
 }
@@ -3294,6 +3301,7 @@ function AgentPopupTab({
   index,
   isActive,
   info,
+  skipEnter = false,
   onActivate,
   onCloseTab,
   onRename,
@@ -3302,6 +3310,7 @@ function AgentPopupTab({
   index: number
   isActive: boolean
   info?: TabInfo
+  skipEnter?: boolean
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
   onRename: (id: string, title: string) => void
@@ -3405,7 +3414,7 @@ function AgentPopupTab({
             event.stopPropagation()
             onCloseTab(tab.id)
           }}
-          className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full text-ink-muted transition-[width,opacity,margin,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] starting:-ml-1.5 starting:w-0 starting:opacity-0 hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none"
+          className={`-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full text-ink-muted ${skipEnter ? '' : 'transition-[width,opacity,margin,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] starting:-ml-1.5 starting:w-0 starting:opacity-0 '}hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none`}
         >
           <XGlyph small />
         </button>
@@ -3420,6 +3429,7 @@ function AgentPopupTabs({
   activeId,
   infos,
   closing,
+  skipEnter = false,
   onActivate,
   onCloseTab,
   onRename,
@@ -3429,6 +3439,7 @@ function AgentPopupTabs({
   activeId: string | null
   infos: Record<string, TabInfo>
   closing: boolean
+  skipEnter?: boolean
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
   onRename: (id: string, title: string) => void
@@ -3440,7 +3451,7 @@ function AgentPopupTabs({
   return (
     <div
       data-agent-popup-tabs-bar
-      className={`absolute inset-x-1.5 top-1.5 z-10 md:inset-x-2 md:top-2 ${closing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
+      className={`absolute inset-x-1.5 top-1.5 z-10 md:inset-x-2 md:top-2 ${closing ? `pointer-events-none ${BACKDROP_EXIT}` : skipEnter ? '' : BACKDROP_ENTER}`}
     >
       <div
         ref={autoScroll}
@@ -3457,6 +3468,7 @@ function AgentPopupTabs({
             index={index}
             isActive={tab.id === activeId}
             info={infos[tab.id]}
+            skipEnter={skipEnter}
             onActivate={onActivate}
             onCloseTab={onCloseTab}
             onRename={onRename}
