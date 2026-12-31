@@ -81,7 +81,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
+import { Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Square, Undo } from 'iconoir-react'
 import { DEFAULT_AGENT_EXECUTION_OPTIONS, type AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
 import { AgentComposerToggles, worktreePendingLabel, type ComposerWorktreeToggle } from './agent-composer-toggles'
@@ -92,6 +92,7 @@ import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
 import { AgentPermissionPrompt } from './agent-permission-prompt'
 import { AgentLoadingBubbles, AgentReplyPending } from './agent-loading-bubbles'
 import { useAgentCommands } from '../hooks/use-agent-commands'
+import { useDictation } from '../hooks/use-dictation'
 import { useAgentBubbleMotion } from '../hooks/use-agent-bubble-motion'
 import { useAgentClearFeedback } from '../hooks/use-agent-clear-feedback'
 import { useAgentEventState } from '../hooks/use-agent-event-state'
@@ -135,6 +136,8 @@ import { AgentHarnessButtons } from './agent-harness-modal'
 import { AgentGuidanceButton } from './agent-guidance-settings'
 import { SUBSCRIPTION_URLS } from '../../shared/agent-access'
 import { AgentScheduleInput } from './agent-schedule-input'
+import { AgentDictationButton } from './agent-dictation-button'
+import { getAppRuntime } from '../runtime/app-runtime'
 import { cachedAgentRuntimes, refreshAgentRuntimes, subscribeAgentRuntimes } from '../utils/agentPickerCache'
 import { isPointInScrollbar } from '../utils/scrollbar-touch'
 import { useGridDrag } from '../hooks/useGridDrag'
@@ -4936,6 +4939,9 @@ function AgentSessionView({
     onMove: (from, to) => send({ type: 'move_queued', from, to }),
   })
   const [errorDetail, setErrorDetail] = useState<{ title: string; detail: string } | null>(null)
+  const dictation = useDictation({ openSocket, inputRef: agentInputRef, visible,
+    target: editingQueued ? `queue:${editingQueued.index}` : 'draft',
+    onFailure: detail => setErrorDetail({ title: uiText('음성 입력 실패'), detail }) })
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const { scheduled, refresh: refreshScheduled, upsert: upsertScheduled, remove: removeScheduled } = useScheduledPrompts(cacheAccount, runtime, tabId, cwd, connected)
   const [editingScheduled, setEditingScheduled] = useState<{ id: string; text: string; original: string } | null>(null)
@@ -5068,6 +5074,8 @@ function AgentSessionView({
   }
 
   const submit = () => {
+    // The send button is the stop button while dictating, and its shortcut follows it.
+    if (dictation.recording) { dictation.stop(); return }
     if (historyPreview) return
     if (editingQueued) {
       commitQueuedEdit(editingQueued)
@@ -6363,17 +6371,19 @@ function AgentSessionView({
                 disabled={rescheduling ? false : composerAttaching || !draft.trim()}
               />}
             </div>}
+            {getAppRuntime().kind !== 'demo' && <AgentDictationButton dictation={dictation} />}
             <HoverTipLayer className="flex items-stretch">
-            <div data-composer-tip-wrap data-tip={editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행 (Ctrl+Enter)") : uiText("전송 (Ctrl+Enter)")} className="flex min-h-8 items-center">
+            <div data-composer-tip-wrap data-tip={dictation.recording ? uiText('녹음 중지') : editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행 (Ctrl+Enter)") : uiText("전송 (Ctrl+Enter)")} className="flex min-h-8 items-center">
             <button
               type="button"
               data-composer-send
               onClick={submit}
-              disabled={(!connected && !(canQueueStartup && !composerCliMode && !editingQueued)) || !!loadingSession || !!historyPreview || composerAttaching || (composerCliMode && (cli.submitting || !meta?.sessionId || !allowTerminal)) || (!composerDraft.trim() && composerAttachments.length === 0)}
+              disabled={dictation.recording ? dictation.state === 'finishing' : (!connected && !(canQueueStartup && !composerCliMode && !editingQueued)) || !!loadingSession || !!historyPreview || composerAttaching || (composerCliMode && (cli.submitting || !meta?.sessionId || !allowTerminal)) || (!composerDraft.trim() && composerAttachments.length === 0)}
               className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-ink-on-accent disabled:opacity-40"
-              aria-label={editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행") : uiText("전송")}
+              aria-label={dictation.recording ? uiText('녹음 중지') : editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행") : uiText("전송")}
             >
-              {editingQueued ? <SaveGlyph /> : <SendIcon width={17} height={17} aria-hidden="true" />}
+              {dictation.recording ? <Square width={14} height={14} fill="currentColor" aria-hidden="true" />
+                : editingQueued ? <SaveGlyph /> : <SendIcon width={17} height={17} aria-hidden="true" />}
             </button>
             </div>
             </HoverTipLayer>

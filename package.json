@@ -124,7 +124,8 @@
     "yjs": "^13.6.31"
   },
   "optionalDependencies": {
-    "node-datachannel": "0.33.4"
+    "node-datachannel": "0.33.4",
+    "sherpa-onnx-node": "2.0.4"
   },
   "overrides": {
     "@tailwindcss/typography": {

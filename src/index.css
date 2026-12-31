@@ -1097,6 +1097,33 @@ strong {
   --context-strong: #fff;
 }
 
+/* Microphone level while dictating. The recorder sets --dictation-level (0-1) about 20 times a second. */
+.dictation-level {
+  display: flex;
+  height: 14px;
+  align-items: center;
+  gap: 1.5px;
+  animation: dictation-shake 90ms linear infinite alternate;
+}
+
+.dictation-level > span {
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  transform: scaleY(calc(0.2 + 0.8 * var(--dictation-level, 0) * var(--dictation-weight)));
+  transition: transform 80ms linear;
+}
+
+@keyframes dictation-shake {
+  from { transform: translateX(calc(var(--dictation-level, 0) * -1.2px)); }
+  to { transform: translateX(calc(var(--dictation-level, 0) * 1.2px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation-level { animation: none; }
+}
+
 /* Shrink composer controls, icons, text, and spacing when the agent panel is very narrow. */
 [data-agent-composer] {
   container: agent-composer / inline-size;
@@ -1202,11 +1229,13 @@ strong {
     width: var(--composer-send-size);
   }
 
+  [data-agent-composer-actions] [data-composer-dictation],
   [data-agent-composer-actions] [data-composer-schedule] {
     width: var(--composer-send-size);
     height: var(--composer-clock-h);
   }
 
+  [data-agent-composer-actions] [data-composer-dictation] svg,
   [data-agent-composer-actions] [data-composer-schedule] svg {
     width: var(--composer-clock-icon);
     height: var(--composer-clock-icon);

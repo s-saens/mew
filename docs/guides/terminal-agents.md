@@ -71,6 +71,15 @@ Click the terminal icon left of the model selector to enable **CLI Command Mode*
 - After the command ends, hc removes the terminal. **View Execution History** opens the saved read-only output. Long previews show the most recent 512 Ki characters. **Download Full Output** retrieves the compressed ANSI log (`.log.gz`).
 - History is associated with the account, runtime, working directory, and conversation ID and is restored after refresh or reconnection. When the conversation changes through `/clear` or history navigation, only commands from that conversation appear. Commands and output are not sent to AI.
 
+<a id="dictate-a-message"></a>
+## Dictate a message
+
+Click the microphone between the clock and Send, then speak. Text appears at the cursor as you talk, and you can edit it at any time. Send becomes Stop while recording; click it or press `Ctrl+Enter` to finish, then send the message yourself.
+
+Speech is recognized on the device running Mew and is never sent to an outside service or saved. The first use downloads a 683 MB speech model to that device; the button shows progress, and you click it again when the download finishes. Dictation then uses about 1 GB of memory and releases it after five idle minutes. Your browser must open Mew over HTTPS or localhost to use a microphone. Dictation is unavailable when Mew runs in Termux.
+
+Korean, English, Japanese, Chinese, and other supported languages are detected automatically. Check English technical terms spoken inside another language, because the model often mishears them.
+
 ## Conversations Continued in External CLIs
 
 After using `resume` to continue the same session in Codex CLI and returning to mew, close the session card with `×`, then click `+` and open the same conversation from **History** to load the latest history. Do this after finishing ongoing work in the external CLI and exiting it. There must also be no active turn or queued messages in mew. The session ID stays the same, elapsed times and work records for the same existing turns are preserved, and conversation content added externally is incorporated. A normal browser refresh may redisplay the in-memory history of a running mew supervisor.

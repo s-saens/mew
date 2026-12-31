@@ -25,6 +25,8 @@ import { attachCollabWebSocket } from './collab.ts'
 import { attachCollabAgents } from './collabAgent.ts'
 import { attachDbWebSocket } from './db/socket.ts'
 import { attachAgentWebSocket, AGENT_WS_PATH } from './agentWs.ts'
+import { attachDictationWebSocket } from './dictation.ts'
+import { DICTATION_WS_PATH } from '../shared/dictation.ts'
 import { disposeAllSessions, reapOrphanAgents } from './agentAcp.ts'
 import { startAgentScheduledPrompts } from './agentScheduledPrompts.ts'
 import { startNotificationIpc } from './notification-ipc.ts'
@@ -129,6 +131,7 @@ attachLiveWebSocket(server, createLiveSource)
 attachCollabWebSocket(server, { authorize: authorizeCollab })
 attachDbWebSocket(server, { authorize: authorizeFeature('database'), authorizeProject: authorizeDatabase })
 attachAgentWebSocket(server, { authorize: authorizeFeature('agent') })
+attachDictationWebSocket(server, { authorize: authorizeFeature('agent') })
 attachPortPreviewWebSocket(server)
 destroyUnknownUpgrades(server, [
   PORT_PREVIEW_WS_PREFIX + '/',
@@ -139,6 +142,7 @@ destroyUnknownUpgrades(server, [
   '/api/collab',
   '/api/db/ws',
   AGENT_WS_PATH,
+  DICTATION_WS_PATH,
 ])
 
 // 공개 경계 전환 전의 OAuth bearer token은 다음 spawn에 절대 넘기지 않고 파일에서도 지운다.

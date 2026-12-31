@@ -90,6 +90,8 @@ An entry point for reading each feature's requirements, detailed behavior, imple
 
 - [Scheduled Agent Messages](terminals-agents-automation/agent-scheduled-messages.md)
 
+- [Voice Dictation](terminals-agents-automation/voice-dictation.md)
+
 - [Agent Input·Mentions·Skills·Attachments](terminals-agents-automation/agent-input-mentions-skills-and-attachments.md)
 
 - [Agent Setup·Tab Creation](terminals-agents-automation/agent-sets-and-tab-creation.md)

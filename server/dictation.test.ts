@@ -1,0 +1,138 @@
+import './test-isolated-data.ts'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import fs from 'node:fs/promises'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import test, { type TestContext } from 'node:test'
+import { WebSocket } from 'ws'
+import { DICTATION_WS_PATH, tidyTranscript, type DictationMessage } from '../shared/dictation.ts'
+import { attachDictationWebSocket } from './dictation.ts'
+import type { DictationModel } from './dictation-model.ts'
+
+test('tidying removes hesitation sounds and spacing noise but keeps real words', () => {
+  assert.equal(tidyTranscript(' 음, 이 함수를  어 고쳐 주세요. '), '이 함수를 고쳐 주세요.')
+  assert.equal(tidyTranscript('Um, open the uh settings.  Then, hmm, close it.'), 'open the settings. Then, close it.')
+  assert.equal(tidyTranscript('make a U', true), 'make a U')
+  assert.equal(tidyTranscript('음악 어디 그 저 엄마 umbrella human'), '음악 어디 그 저 엄마 umbrella human')
+})
+
+test('tidying a growing transcript only ever appends', () => {
+  const full = ' 그래 음, 음악을 어 틀어 줘.  어디 있지? Um human error\uFFFD'
+  let previous = ''
+  for (let end = 0; end <= full.length; end++) {
+    const text = tidyTranscript(full.slice(0, end))
+    assert.ok(text.startsWith(previous) || previous.startsWith(text), `${previous} -> ${text}`)
+    if (text.length > previous.length) previous = text
+  }
+  assert.equal(previous, tidyTranscript(full, true))
+})
+
+async function fixture(t: TestContext, { corrupt = false, authorize }: { corrupt?: boolean; authorize?: () => boolean } = {}) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-dictation-'))
+  const files = { 'tokens.txt': Buffer.from('tokens'), 'encoder.onnx': Buffer.alloc(200_000, 7) }
+  let downloads = 0
+  const origin = http.createServer((req, res) => {
+    downloads++
+    res.end(corrupt ? 'corrupt' : files[req.url!.slice(1) as keyof typeof files])
+  }).listen(0, '127.0.0.1')
+  await once(origin, 'listening')
+  const model: DictationModel = {
+    name: 'fixture', url: `http://127.0.0.1:${(origin.address() as { port: number }).port}/`,
+    files: Object.entries(files).map(([name, data]) => ({ name, size: data.length, sha256: createHash('sha256').update(data).digest('hex') })),
+  }
+  const server = http.createServer()
+  attachDictationWebSocket(server, { directory, model, authorize, workerUrl: new URL('./fixtures/dictation-worker.mjs', import.meta.url) })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = `ws://127.0.0.1:${(server.address() as { port: number }).port}${DICTATION_WS_PATH}`
+  t.after(async () => {
+    server.close(); origin.close()
+    await fs.rm(directory, { recursive: true, force: true })
+  })
+  const open = async () => {
+    const ws = new WebSocket(address), frames: DictationMessage[] = []
+    ws.on('message', raw => frames.push(JSON.parse(raw.toString())))
+    const closed = once(ws, 'close')
+    await once(ws, 'open')
+    return { ws, frames, closed }
+  }
+  const install = async () => {
+    const client = await open()
+    client.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 }))
+    await client.closed
+    return client.frames
+  }
+  return { directory, address, open, install, downloads: () => downloads }
+}
+
+test('the first use downloads and verifies the model once, even for simultaneous clients', async t => {
+  const { directory, install, downloads } = await fixture(t)
+  const [first, second] = await Promise.all([install(), install()])
+  for (const frames of [first, second]) {
+    assert.deepEqual(frames[0], { type: 'download', percent: 0 })
+    assert.deepEqual(frames.at(-1), { type: 'installed' })
+  }
+  assert.equal(downloads(), 2, 'one request per file')
+  assert.deepEqual(await fs.readdir(directory), ['fixture'])
+  assert.equal((await fs.stat(path.join(directory, 'fixture', 'encoder.onnx'))).size, 200_000)
+})
+
+test('a corrupt download is reported and leaves nothing behind', async t => {
+  const { directory, install } = await fixture(t, { corrupt: true })
+  t.mock.method(console, 'error', () => {})
+  assert.deepEqual((await install()).at(-1), { type: 'error', code: 'download' })
+  assert.deepEqual(await fs.readdir(directory), [])
+})
+
+test('streams stay separate, stop flushes the last text, and a dead process is replaced', async t => {
+  const { open, install } = await fixture(t)
+  await install()
+  const one = await open(), two = await open()
+  one.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 }))
+  two.ws.send(JSON.stringify({ type: 'start', sampleRate: 48_000 }))
+  one.ws.send(Buffer.alloc(1600)); two.ws.send(Buffer.alloc(4800)); one.ws.send(Buffer.alloc(800))
+  one.ws.send(JSON.stringify({ type: 'stop' })); two.ws.send(JSON.stringify({ type: 'stop' }))
+  await Promise.all([one.closed, two.closed])
+  const text = (frames: DictationMessage[]) => frames.flatMap(frame => frame.type === 'text' ? [frame.text] : []).join('')
+  assert.equal(text(one.frames), '+1600+800 2400@16000')
+  assert.equal(text(two.frames), '+4800 4800@48000')
+  assert.deepEqual(one.frames.at(-1), { type: 'done' })
+
+  const crashed = await open()
+  crashed.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 })); crashed.ws.send(Buffer.alloc(2))
+  await crashed.closed
+  assert.deepEqual(crashed.frames, [{ type: 'error', code: 'failed' }])
+  const next = await open()
+  next.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 })); next.ws.send(JSON.stringify({ type: 'stop' }))
+  await next.closed
+  assert.equal(text(next.frames), ' 0@16000')
+})
+
+test('a fifth speaker is refused and invalid requests are closed', async t => {
+  const { open, install } = await fixture(t)
+  await install()
+  const speakers = await Promise.all(Array.from({ length: 4 }, open))
+  for (const speaker of speakers) {
+    speaker.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 })); speaker.ws.send(Buffer.alloc(10))
+    await once(speaker.ws, 'message')
+  }
+  const fifth = await open()
+  fifth.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000 }))
+  await fifth.closed
+  assert.deepEqual(fifth.frames, [{ type: 'error', code: 'busy' }])
+  for (const message of ['nonsense', '{"type":"start","sampleRate":1}', '{"type":"stop"}']) {
+    const client = await open()
+    client.ws.send(message)
+    assert.equal((await client.closed)[0], 1008, message)
+  }
+  for (const speaker of speakers) speaker.ws.close()
+})
+
+test('unauthorized sockets are rejected before the upgrade', async t => {
+  const { address } = await fixture(t, { authorize: () => false })
+  const [error] = await once(new WebSocket(address), 'error')
+  assert.match(error.message, /401/)
+})

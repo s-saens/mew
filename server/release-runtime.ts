@@ -204,6 +204,7 @@ for (const binary of [postgres.initdb, postgres.postgres]) {
 }
 const pty = require('node-pty'); if (typeof pty.spawn !== 'function') throw new Error('node-pty missing');
 const rtc = require('node-datachannel'); const peer = new rtc.PeerConnection('release-check', { iceServers: [] }); peer.close(); rtc.cleanup();
+if (typeof require('sherpa-onnx-node').OnlineRecognizer !== 'function' || !require('sherpa-onnx-node/addon.js')) throw new Error('Speech runtime missing');
 await import('./packages/tmux-term/src/server/pty-helper.js').then(module => module.preparePtyHelper());
 await import('@mew/editor/frontmatter'); await import('@mew/editor/server'); await import('@mew/ui/i18n-core');
 `

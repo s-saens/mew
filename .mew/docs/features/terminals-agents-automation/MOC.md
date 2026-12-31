@@ -17,6 +17,7 @@ description: "Domain introduction and on-screen link list connecting feature doc
 - [Agent Input·Mentions·Skills·Attachments](agent-input-mentions-skills-and-attachments.md)
 - [View Connected Accounts·Subscriptions·Usage](linked-accounts-subscriptions-and-usage.md)
 - [Scheduled Agent Messages](agent-scheduled-messages.md)
+- [Voice Dictation](voice-dictation.md)
 - [Run CLI Commands in Conversations](cli-commands-in-conversations.md)
 - [Skill·MCP Source Management](skill-and-mcp-source-management.md)
 - [Feature-Based Development·Markdown Documents](feature-driven-development-and-markdown-documents.md)

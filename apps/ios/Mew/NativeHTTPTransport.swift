@@ -60,7 +60,7 @@ final class NativeHTTPTransport: NSObject, URLSessionTaskDelegate, URLSessionWeb
               url.path == (pathname.removingPercentEncoding ?? pathname),
               pathname != "/api/port-preview", !pathname.hasPrefix("/api/port-preview/") else { return false }
         if socket {
-            return ["/api/tmux/ws", "/api/agent/ws", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws"].contains(pathname)
+            return ["/api/tmux/ws", "/api/agent/ws", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws", "/api/dictation/ws"].contains(pathname)
         }
         // Direct connections retain the host's ordinary authorization, including first-owner setup.
         return true

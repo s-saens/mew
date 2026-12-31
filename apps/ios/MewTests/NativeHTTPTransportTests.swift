@@ -18,7 +18,7 @@ final class NativeHTTPTransportTests: XCTestCase {
     }
 
     func testOnlyKnownWorkspaceSocketsAreAccepted() {
-        for path in ["/api/tmux/ws", "/api/agent/ws?session=one", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws"] {
+        for path in ["/api/tmux/ws", "/api/agent/ws?session=one", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws", "/api/dictation/ws"] {
             XCTAssertTrue(NativeHTTPTransport.validPath(path, socket: true), path)
         }
         XCTAssertFalse(NativeHTTPTransport.validPath("/api/files", socket: true))
