@@ -1,31 +1,38 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DEFAULT_NOTIFICATION_DELIVERY_SETTINGS as defaults, type ServerNotificationItem } from '../shared/notifications.ts'
+import { DEFAULT_NOTIFICATION_DELIVERY_SETTINGS as defaults, serverNotificationMessage, type ServerNotificationItem } from '../shared/notifications.ts'
 import { agentPushText } from './agent-push-text.ts'
 
 const notice: ServerNotificationItem = {
   id: '1', key: 'k', createdAt: 0, kind: 'complete', level: 'success',
-  source: 'Codex · mew', target: { tabId: 't', cwd: '/project' },
+  source: 'Codex · slot-1', target: { tabId: 't', cwd: '/work/mew/.worktrees/slot-1', workspacePath: '/work/mew' },
 }
-const tab = { id: 't', label: 'first prompt', title: '모바일 알림' }
-const enabled = { ...defaults, pushShowPreview: true }
+const body = (answer: string) => agentPushText(notice, defaults, answer).body
 
-test('push distinguishes questions and suppresses private content by default', () => {
-  assert.deepEqual(agentPushText(notice, defaults, tab, '계속할까요?'), {
-    title: '답변 대기 · 모바일 알림', body: notice.source,
+test('push shows only the project name and the first reply sentence', () => {
+  assert.deepEqual(agentPushText(notice, defaults, '알림을 고쳤습니다. 테스트도 통과했습니다.\n\n다음 문단'), {
+    title: 'mew', body: '알림을 고쳤습니다.',
   })
-  assert.deepEqual(agentPushText(notice, enabled, { ...tab, renamed: true, label: '직접 지정' }, '완료\n했습니다.\u{1f600}'), {
-    title: '작업 완료 · 직접 지정', body: 'Codex · mew\n완료 했습니다.',
-  })
-  assert.equal(agentPushText(notice, enabled, { ...tab, title: undefined }, '내용').title, '작업 완료 · Codex · mew')
-  assert.equal(agentPushText(notice, { ...enabled, pushShowSource: false }, tab, '계속할까요？').title, '답변 대기 · mew')
-  assert.equal(agentPushText(notice, enabled, tab, '가'.repeat(300)).body, notice.source + '\n' + '가'.repeat(159) + '…')
+  assert.equal(agentPushText({ ...notice, target: { tabId: 't', cwd: '/work/app' } }, defaults, '완료').title, 'app')
+  assert.equal(body('server/notifications.ts를 v3.5로 올림. 끝'), 'server/notifications.ts를 v3.5로 올림.')
+  assert.equal(body('가'.repeat(300)), '가'.repeat(159) + '…')
 })
 
-test('approval, stopped and error pushes never use previous reply text', () => {
-  for (const [kind, label] of [['permission', '승인 대기'], ['stopped', '작업 중단'], ['error', '작업 오류']] as const) {
-    assert.deepEqual(agentPushText({ ...notice, kind }, enabled, tab, 'private?'), {
-      title: label + ' · 모바일 알림', body: notice.source,
+test('push sentence drops Markdown structure', () => {
+  assert.equal(body('## 결과\n\n- **완료**했습니다.\u{1f600} 다음'), '완료했습니다.')
+  assert.equal(body('```ts\nconst a = 1\n```\n[문서](/a/b.md)와 `코드`를 *수정*함'), '문서와 코드를 수정함')
+  assert.equal(body('| a | b |\n|---|---|\n\n---\n1. 첫 항목'), '첫 항목')
+  assert.equal(body('# 제목만'), '제목만')
+  assert.equal(body('```\n끝나지 않은 코드'), serverNotificationMessage('ko', 'complete'))
+})
+
+test('privacy toggles and non-completion pushes never expose reply text', () => {
+  assert.deepEqual(agentPushText(notice, { ...defaults, pushShowSource: false, pushShowPreview: false }, 'private'), {
+    title: 'mew', body: serverNotificationMessage('ko', 'complete'),
+  })
+  for (const kind of ['permission', 'stopped', 'error'] as const) {
+    assert.deepEqual(agentPushText({ ...notice, kind }, defaults, 'private'), {
+      title: 'mew', body: serverNotificationMessage('ko', kind),
     })
   }
 })

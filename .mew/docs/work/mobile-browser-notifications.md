@@ -1,8 +1,8 @@
 ---
 title: "Mobile browser notification delivery"
-description: "Records the mobile Notification-constructor failure and the service-worker delivery and Mewlink top-level permission bridge added on 2026-11-03. Covers agent Web Push titles and reply previews. Separates local verification, physical-device limits, and pending central deployment."
+description: "Records the mobile Notification-constructor failure and the service-worker delivery and Mewlink top-level permission bridge added on 2026-11-03. Covers agent Web Push text: project name and first reply sentence. Separates local verification, physical-device limits, and pending central deployment."
 created: "2026-11-03"
-updated: "2026-12-30"
+updated: "2026-12-31"
 ---
 
 The existing notification hook relied on a constructor rejected by common mobile browsers. It now uses a shared service-worker delivery engine, with desktop fallback. Mewlink delegates permission and OS delivery to its top-level public device page through the trusted connection channel. The [feature contract](../features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#notification-settings-and-pc-desktop-notifications) and [ADR 0126](../decisions/0126-mobile-browser-notifications.md) own behavior and rationale.
@@ -14,6 +14,10 @@ The notification worker has a narrow scope and no fetch/cache behavior. It uses 
 To help users identify the conversation from a collapsed alert, [background Web Push](../features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#background-web-push-persistent-inbox-and-webhooks) now leads with status and tab title. Reply previews require opt-in. A question mark is a hint and cannot confirm that a runtime is blocked.
 
 Local verification passed 55 notification and card tests including the isolated Chromium settings test. A temporary test-process timer kept Node alive for the webhook retry test's unreferenced timers. No build, deployment, server restart or physical phone verification took place.
+
+## Project name and first sentence (2026-12-31)
+
+Status, runtime and tab title still made alerts hard to scan. Agent pushes now carry only the project name as the title and the first sentence of the final reply as the body. This replaces the status-first text above, including its question hint. The reply sentence is on by default; saved account settings keep their stored value.
 
 ## Verification and application
 

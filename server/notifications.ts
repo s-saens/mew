@@ -1,5 +1,4 @@
 import crypto from 'node:crypto'
-import { readAgentTabs } from './userUiState.ts'
 import { agentPushText } from './agent-push-text.ts'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -488,17 +487,13 @@ export class NotificationService {
   ): Promise<PushTestResult> {
     if (!subscriptions.length) return { sent: 0, failed: 0, removed: 0, results: [] }
     const vapid = this.vapidKeys()
-    const target = notice.target
-    const tab = settings.pushShowSource && target
-      ? readAgentTabs(email, target.workspacePath || target.cwd)?.tabs.find(item => item.id === target.tabId)
-      : undefined
     const payload = {
       id: notice.id,
       kind: notice.kind,
       tag: notice.id,
       badgeCount,
       url: notice.kind === 'test' ? '/' : `/?notice=${encodeURIComponent(notice.id)}`,
-      ...agentPushText(notice, settings, tab, answer),
+      ...agentPushText(notice, settings, answer),
     }
     const urgency = notice.level === 'danger' || notice.kind === 'permission' ? 'high' : 'normal'
     const outcomes = await Promise.all(subscriptions.map(async sub => {

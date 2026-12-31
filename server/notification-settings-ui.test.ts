@@ -117,7 +117,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture /></I1
       pushEnabled: true,
       pushOnlyWhenAway: true,
       pushShowSource: true,
-      pushShowPreview: false,
+      pushShowPreview: true,
       pushEvents: ['complete', 'permission', 'error', 'stopped'],
       webhookOnlyWhenAway: false,
       hostDesktopEnabled: false,
@@ -243,10 +243,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture /></I1
     assert.equal(await awayToggle.isChecked(), true)
     await awayToggle.uncheck()
     assert.equal(settingsState.pushOnlyWhenAway, false)
-    const preview = dialog.getByRole('checkbox', { name: /답변 미리보기/ })
-    assert.equal(await preview.isChecked(), false)
-    await preview.check()
-    assert.equal(settingsState.pushShowPreview, true)
+    const preview = dialog.getByRole('checkbox', { name: /답변 첫 문장 표시/ })
+    assert.equal(await preview.isChecked(), true)
+    await preview.uncheck()
+    assert.equal(settingsState.pushShowPreview, false)
 
     await dialog.getByRole('checkbox', { name: '브라우저가 닫혀도 이 컴퓨터 OS 알림 표시', exact: true }).check()
     assert.equal(settingsState.hostDesktopEnabled, true)

@@ -42,7 +42,7 @@ export const DEFAULT_NOTIFICATION_DELIVERY_SETTINGS: NotificationDeliverySetting
   pushEnabled: true,
   pushOnlyWhenAway: true,
   pushShowSource: true,
-  pushShowPreview: false,
+  pushShowPreview: true,
   pushEvents: [...BACKGROUND_NOTICE_KINDS],
   webhookOnlyWhenAway: false,
   hostDesktopEnabled: false,

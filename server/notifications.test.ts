@@ -64,11 +64,11 @@ test('NotificationService manages Web Push subscriptions, prunes 410 Gone, and e
     })
     assert.ok(first)
     assert.equal(JSON.stringify([first, service.listInbox('owner@example.test'), broadcasts]).includes('private reply'), false)
-    assert.equal(service.getConfig('owner@example.test', true).settings.pushShowPreview, false)
+    assert.equal(service.getConfig('owner@example.test', true).settings.pushShowPreview, true)
     assert.equal(service.listInbox('owner@example.test').length, 1)
     assert.equal(broadcasts.length, 1)
     assert.equal(requests.length, 0)
-    assert.equal(service.updateSettings('owner@example.test', { pushShowPreview: true }).pushShowPreview, true)
+    assert.equal(service.updateSettings('owner@example.test', { pushShowPreview: false }).pushShowPreview, false)
 
     // When away, both devices receive push; 410 Gone prunes ep2 automatically.
     active = false
