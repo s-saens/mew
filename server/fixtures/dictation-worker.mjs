@@ -1,7 +1,8 @@
 // Stands in for server/dictation-worker.ts: reports each stream's byte count, rate, and language instead of speech.
+// A question mark after the language means that any language may be spoken.
 const streams = new Map()
 process.on('message', message => {
-  if (message.type === 'start') streams.set(message.id, { bytes: 0, rate: message.sampleRate, language: message.language })
+  if (message.type === 'start') streams.set(message.id, { bytes: 0, rate: message.sampleRate, language: message.language + (message.detect ? '?' : '') })
   else if (message.type === 'cancel') streams.delete(message.id)
   else if (message.type === 'audio') {
     if (message.pcm.length === 2) process.exit(3)

@@ -78,7 +78,7 @@ function AgentLanguages({ portalContainer }: { portalContainer: HTMLElement | nu
 function DictationLanguageField({ portalContainer }: { portalContainer: HTMLElement | null }) {
   const [choice, setChoice] = useState(dictationLanguageChoice)
   return <LanguageRow label={uiText('음성 입력')} value={choice} portalContainer={portalContainer}
-    options={[{ value: 'display', label: uiText('화면 언어에 따름') }, ...DICTATION_LANGUAGES.map(value => ({ value, label: nativeName(value) }))]}
+    options={[{ value: 'auto', label: uiText('자동 인식') }, ...DICTATION_LANGUAGES.map(value => ({ value, label: nativeName(value) }))]}
     onChange={value => { saveDictationLanguageChoice(value as DictationLanguageChoice); setChoice(value as DictationLanguageChoice) }} />
 }
 

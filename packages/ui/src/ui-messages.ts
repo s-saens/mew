@@ -26,6 +26,7 @@ export const uiMessages = {
   "답변": ["Responses", "回复", "応答"],
   "문서·지침": ["Documents & instructions", "文档与指引", "ドキュメント・指針"],
   "화면 언어에 따름": ["Same as display", "跟随界面语言", "表示言語に従う"],
+  "자동 인식": ["Detect automatically", "自动识别", "自動認識"],
   "답변 언어에 따름": ["Same as responses", "跟随回复语言", "応答言語に従う"],
   "지정 안 함": ["Not specified", "不指定", "指定なし"],
   "직접 편집한 지침": ["Custom instructions", "自定义指引", "直接編集した指針"],

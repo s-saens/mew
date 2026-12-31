@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { uiText } from '@mew/ui/i18n-core'
 import { usesTouchKeyboard } from '@mew/ui/virtual-keyboard'
 import type { MentionInputHandle } from '../components/agent-composer-input.tsx'
-import { dictationLanguage } from '../utils/dictation-language.ts'
+import { spokenLanguage } from '../utils/dictation-language.ts'
 import { startDictation, type Dictation, type DictationFailure, type DictationState } from '../utils/dictation.ts'
 
 /** One microphone for the whole window: starting in another composer stops the previous one. */
@@ -46,7 +46,7 @@ export function useDictation({ openSocket, inputRef, target, visible, onFailure 
     // Speaking replaces the on-screen keyboard. The caret stays where it was, so text still lands there.
     if (usesTouchKeyboard()) (inputRef.current?.element?.ownerDocument.activeElement as HTMLElement | null)?.blur()
     let typed = false
-    const current = startDictation(openSocket, dictationLanguage(), {
+    const current = startDictation(openSocket, spokenLanguage(), {
       onState: setState,
       onLevel: level => levelRef.current?.style.setProperty('--dictation-level', level.toFixed(2)),
       onText: text => {

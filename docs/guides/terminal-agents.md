@@ -78,7 +78,7 @@ Click the microphone between the clock and Send, then speak. On phones and table
 
 Speech is recognized on the device running Mew and is never sent to an outside service or saved. The first use downloads a 683 MB speech model to that device; the button shows progress, and you click it again when the download finishes. Dictation then uses about 1 GB of memory and releases it after five idle minutes. Your browser must open Mew over HTTPS or localhost to use a microphone. Dictation is unavailable when Mew runs in Termux.
 
-Mew listens for one language at a time: your display language, unless you choose another under **Settings → Language → Voice input**. Speech in any other language may produce no text. Check English technical terms spoken inside another language, because the model often mishears them.
+Speak any language: Mew recognizes which one it is. If you switch languages, pause for about a second first. Text in a language other than your display language starts about half a second later. If words come out in the wrong language, for example in a noisy place, choose yours under **Settings → Language → Voice input**. Speech in any other language may then produce no text. Check English technical terms spoken inside another language, because the model often mishears them.
 
 ## Conversations Continued in External CLIs
 

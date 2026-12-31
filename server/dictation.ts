@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { DICTATION_WS_PATH, isDictationLanguage, type DictationErrorCode, type DictationLanguage, type DictationMessage, type DictationRequest } from '../shared/dictation.ts'
+import { DICTATION_WS_PATH, isDictationLanguage, type DictationErrorCode, type DictationMessage, type DictationRequest, type SpokenLanguage } from '../shared/dictation.ts'
 import { watchSocketAccess } from './access-socket.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { DICTATION_MODEL, dictationModelInstalled, downloadDictationModel } from './dictation-model.ts'
@@ -13,8 +13,8 @@ import type { DictationWorkerMessage, DictationWorkerRequest } from './dictation
 import { withWorkspaceUpgrade } from './reqAuth.ts'
 import { webSocketOriginAllowed } from './websocket-origin.ts'
 
-/** Streams take turns in one process. Four kept up on a desktop CPU; slower machines lag behind the speakers. */
-const MAX_STREAMS = 4
+/** Recordings take turns in one process. Three kept up on a desktop CPU, a fourth fell seconds behind. */
+const MAX_STREAMS = 3
 /** The loaded model holds over 1 GB; dictation comes in bursts. */
 const WORKER_IDLE_MS = 5 * 60_000
 /** A recording client sends audio every 50 ms, so silence this long means it is gone. */
@@ -105,7 +105,7 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
     const fail = (code: DictationErrorCode) => { send({ type: 'error', code }); ws.close() }
     const idle = setTimeout(() => ws.terminate(), CLIENT_IDLE_MS).unref()
 
-    async function start(sampleRate: number, language: DictationLanguage) {
+    async function start(sampleRate: number, { language, detect = false }: SpokenLanguage) {
       if (!runtimeInstalled()) { fail('unsupported'); return }
       if (!dictationModelInstalled(directory, model)) {
         clearTimeout(idle)
@@ -129,7 +129,7 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
         onDone: () => { id = 0; send({ type: 'done' }); ws.close() },
         onFail: () => { id = 0; fail('failed') },
       })
-      post({ type: 'start', id, sampleRate, language })
+      post({ type: 'start', id, sampleRate, language, detect })
     }
 
     ws.on('error', () => ws.close())
@@ -150,7 +150,7 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
       try { message = JSON.parse(raw.toString()) } catch { ws.close(1008, 'invalid message'); return }
       if (message?.type === 'start' && !started && Number.isInteger(message.sampleRate) && message.sampleRate >= 8000 && message.sampleRate <= 192_000 && isDictationLanguage(message.language)) {
         started = true
-        void start(message.sampleRate, message.language)
+        void start(message.sampleRate, { language: message.language, detect: message.detect === true })
       } else if (message?.type === 'stop' && id) post({ type: 'stop', id })
       else ws.close(1008, 'invalid message')
     })

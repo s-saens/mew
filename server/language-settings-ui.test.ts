@@ -78,7 +78,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><SettingsModal 
     await shows('답변', '지정 안 함')
     await shows('커밋 메시지', 'English')
     await shows('문서·지침', '답변 언어에 따름')
-    await shows('음성 입력', '화면 언어에 따름')
+    await shows('음성 입력', '자동 인식')
     for (const name of ['화면', '음성 입력', '답변', '커밋 메시지', '문서·지침']) {
       const box = (await field(name).boundingBox())!
       assert.ok(box.x >= 0 && box.x + box.width <= width, `${name} fits a ${width}px viewport`)
@@ -102,7 +102,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><SettingsModal 
 
     await field('음성 입력').click()
     const languages = await page.getByRole('listbox', { name: '음성 입력' }).getByRole('option').allTextContents()
-    assert.deepEqual(languages.slice(0, 6), ['화면 언어에 따름', '한국어', 'English', '日本語', '简体中文', 'español'])
+    assert.deepEqual(languages.slice(0, 6), ['자동 인식', '한국어', 'English', '日本語', '简体中文', 'español'])
     if (process.env.MEW_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_SCREENSHOTS}/language-menu-${width}.png` })
     await page.keyboard.press('Escape')
     await choose('음성 입력', 'English')

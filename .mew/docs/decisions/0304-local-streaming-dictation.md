@@ -15,7 +15,7 @@ The agent composer needs voice input that appears while the user speaks, runs lo
 
 ## Decision
 
-- Use one model: [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), int8 ONNX, 320 ms chunks. [ADR 0305](0305-language-settings-in-one-place.md) later replaced automatic language detection with a language setting.
+- Use one model: [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), int8 ONNX, 320 ms chunks. [ADR 0305](0305-language-settings-in-one-place.md) later replaced the model's automatic language detection with a language setting, and [ADR 0306](0306-automatic-speech-language.md) added a more reliable detection.
 - Run it on the server CPU with two threads through `sherpa-onnx-node` 2.0.4 in a separate process. Phones then need no model and no computing power.
 - Download the model on first use from a pinned revision with pinned SHA-256 hashes. The hashes match the files in the official sherpa-onnx release archive. The repository and release archives contain only the runtime, about 36 MB per platform.
 

@@ -16,11 +16,12 @@ test('tidying removes hesitation sounds and spacing noise but keeps real words',
   assert.equal(tidyTranscript(' 음, 이 함수를  어 고쳐 주세요. '), '이 함수를 고쳐 주세요.')
   assert.equal(tidyTranscript('Um, open the uh settings.  Then, hmm, close it.'), 'open the settings. Then, close it.')
   assert.equal(tidyTranscript('make a U', true), 'make a U')
+  assert.equal(tidyTranscript('在 另 一 种 情 况 下, 这 个 人 会 React'), '在另一种情况下, 这个人会 React')
   assert.equal(tidyTranscript('음악 어디 그 저 엄마 umbrella human'), '음악 어디 그 저 엄마 umbrella human')
 })
 
 test('tidying a growing transcript only ever appends', () => {
-  const full = ' 그래 음, 음악을 어 틀어 줘.  어디 있지? Um human error\uFFFD'
+  const full = ' 그래 음, 음악을 어 틀어 줘.  어디 있지? 在 另 一 种 Um human error\uFFFD'
   let previous = ''
   for (let end = 0; end <= full.length; end++) {
     const text = tidyTranscript(full.slice(0, end))
@@ -92,13 +93,13 @@ test('streams stay separate, stop flushes the last text, and a dead process is r
   await install()
   const one = await open(), two = await open()
   one.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' }))
-  two.ws.send(JSON.stringify({ type: 'start', sampleRate: 48_000, language: 'en-US' }))
+  two.ws.send(JSON.stringify({ type: 'start', sampleRate: 48_000, language: 'en-US', detect: true }))
   one.ws.send(Buffer.alloc(1600)); two.ws.send(Buffer.alloc(4800)); one.ws.send(Buffer.alloc(800))
   one.ws.send(JSON.stringify({ type: 'stop' })); two.ws.send(JSON.stringify({ type: 'stop' }))
   await Promise.all([one.closed, two.closed])
   const text = (frames: DictationMessage[]) => frames.flatMap(frame => frame.type === 'text' ? [frame.text] : []).join('')
   assert.equal(text(one.frames), '+1600+800 2400@16000 ko-KR')
-  assert.equal(text(two.frames), '+4800 4800@48000 en-US')
+  assert.equal(text(two.frames), '+4800 4800@48000 en-US?')
   assert.deepEqual(one.frames.at(-1), { type: 'done' })
 
   const crashed = await open()
@@ -111,18 +112,18 @@ test('streams stay separate, stop flushes the last text, and a dead process is r
   assert.equal(text(next.frames), ' 0@16000 ko-KR')
 })
 
-test('a fifth speaker is refused and invalid requests are closed', async t => {
+test('a fourth speaker is refused and invalid requests are closed', async t => {
   const { open, install } = await fixture(t)
   await install()
-  const speakers = await Promise.all(Array.from({ length: 4 }, open))
+  const speakers = await Promise.all(Array.from({ length: 3 }, open))
   for (const speaker of speakers) {
     speaker.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); speaker.ws.send(Buffer.alloc(10))
     await once(speaker.ws, 'message')
   }
-  const fifth = await open()
-  fifth.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' }))
-  await fifth.closed
-  assert.deepEqual(fifth.frames, [{ type: 'error', code: 'busy' }])
+  const fourth = await open()
+  fourth.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' }))
+  await fourth.closed
+  assert.deepEqual(fourth.frames, [{ type: 'error', code: 'busy' }])
   for (const message of ['nonsense', '{"type":"start","sampleRate":1,"language":"ko-KR"}', '{"type":"start","sampleRate":16000}', '{"type":"start","sampleRate":16000,"language":"xx"}', '{"type":"stop"}']) {
     const client = await open()
     client.ws.send(message)

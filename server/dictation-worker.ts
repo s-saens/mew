@@ -1,27 +1,27 @@
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { tidyTranscript, type DictationLanguage } from '../shared/dictation.ts'
+import { tidyTranscript, type DictationLanguage, type SpokenLanguage } from '../shared/dictation.ts'
+import { Transcriber } from './dictation-transcriber.ts'
 
 // Speech recognition runs in its own process: decoding blocks the event loop, and exiting is
 // the only way to return the model's memory. `server/dictation.ts` starts and stops it.
 
 export type DictationWorkerRequest =
-  | { type: 'start'; id: number; sampleRate: number; language: DictationLanguage }
+  | { type: 'start'; id: number; sampleRate: number } & SpokenLanguage
   | { type: 'audio'; id: number; pcm: Uint8Array }
   | { type: 'stop' | 'cancel'; id: number }
 export type DictationWorkerMessage = { type: 'text'; id: number; text: string } | { type: 'done'; id: number }
 
 interface Stream {
   acceptWaveform(input: { samples: Float32Array; sampleRate: number }): void
-  inputFinished(): void
-  setOption(key: 'language', value: DictationLanguage): void
+  setOption(key: 'language', value: DictationLanguage | 'auto'): void
 }
 interface Recognizer {
   createStream(): Stream
   isReady(stream: Stream): boolean
   decode(stream: Stream): void
-  getResult(stream: Stream): { text: string }
+  getResult(stream: Stream): { tokens: string[]; timestamps: number[]; ys_probs: number[] }
 }
 
 const model = process.argv[2]
@@ -42,13 +42,25 @@ const recognizer = new OnlineRecognizer({
   },
 })
 
-const sessions = new Map<number, { stream: Stream; sampleRate: number; sent: string }>()
+const transcribe = (spoken: SpokenLanguage, sampleRate: number) => new Transcriber(spoken, sampleRate, language => {
+  const stream = recognizer.createStream()
+  stream.setOption('language', language)
+  return {
+    hear: samples => stream.acceptWaveform({ samples, sampleRate }),
+    words() {
+      while (recognizer.isReady(stream)) recognizer.decode(stream)
+      const { tokens, timestamps, ys_probs } = recognizer.getResult(stream)
+      return { tokens, times: timestamps, scores: ys_probs }
+    },
+  }
+})
+
+const sessions = new Map<number, { transcriber: Transcriber; sent: string }>()
 const send = (message: DictationWorkerMessage) => process.send?.(message)
 
-function decode(id: number, final = false) {
+function report(id: number, transcript: string, final = false) {
   const session = sessions.get(id)!
-  while (recognizer.isReady(session.stream)) recognizer.decode(session.stream)
-  const text = tidyTranscript(recognizer.getResult(session.stream).text, final)
+  const text = tidyTranscript(transcript, final)
   if (text.length <= session.sent.length) return
   send({ type: 'text', id, text: text.slice(session.sent.length) })
   session.sent = text
@@ -56,9 +68,7 @@ function decode(id: number, final = false) {
 
 process.on('message', (message: DictationWorkerRequest) => {
   if (message.type === 'start') {
-    const stream = recognizer.createStream()
-    stream.setOption('language', message.language)
-    sessions.set(message.id, { stream, sampleRate: message.sampleRate, sent: '' })
+    sessions.set(message.id, { transcriber: transcribe(message, message.sampleRate), sent: '' })
     return
   }
   const session = sessions.get(message.id)
@@ -67,14 +77,10 @@ process.on('message', (message: DictationWorkerRequest) => {
   if (message.type === 'audio') {
     const view = new DataView(message.pcm.buffer, message.pcm.byteOffset, message.pcm.byteLength)
     const samples = Float32Array.from({ length: message.pcm.byteLength >> 1 }, (_, index) => view.getInt16(index * 2, true) / 32768)
-    session.stream.acceptWaveform({ samples, sampleRate: session.sampleRate })
-    decode(message.id)
+    report(message.id, session.transcriber.hear(samples))
     return
   }
-  // The model looks ahead, so silence is what pushes the last words out.
-  session.stream.acceptWaveform({ samples: new Float32Array(session.sampleRate), sampleRate: session.sampleRate })
-  session.stream.inputFinished()
-  decode(message.id, true)
+  report(message.id, session.transcriber.finish(), true)
   sessions.delete(message.id)
   send({ type: 'done', id: message.id })
 })

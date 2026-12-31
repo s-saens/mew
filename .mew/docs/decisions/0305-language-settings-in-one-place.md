@@ -7,6 +7,8 @@ status: "accepted"
 applicationStatus: "Implemented and verified locally; production build and server restart remain separate."
 partiallySupersedes:
   - "0304-local-streaming-dictation.md"
+partiallySupersededBy:
+  - "0306-automatic-speech-language.md"
 related:
   - "0064-commit-message-language.md"
 ---
@@ -20,7 +22,7 @@ The display language was under Settings → Appearance, and the response and com
 - Add **Settings → Language** as the only place to edit languages: display, voice input, responses, commit messages, and documents with instruction files. Remove the old controls instead of duplicating them.
 - Keep existing storage. Display and voice input stay in the browser; agent languages stay in the account's `agent-guidance.md`, through the same API and permissions.
 - Add `documentLanguage`. Its default stores nothing and follows the response language, so existing accounts behave as before.
-- Name one language for every recording. The default is the display language.
+- Name one language for every recording. The default is the display language. [ADR 0306](0306-automatic-speech-language.md) later added automatic detection as the default.
 
 ## Alternatives and rationale
 
@@ -30,6 +32,5 @@ The display language was under Settings → Appearance, and the response and com
 
 ## Consequences
 
-- Speech in a language other than the chosen one can produce no text. Users who switch languages must change the setting.
-- Recognizing any language without a setting remains a [future direction](../features/terminals-agents-automation/voice-dictation.md#speech-language).
+- With a fixed language, speech in any other can produce no text.
 - A browser page loaded before this change sends no language, and the updated server rejects its recordings until it is reloaded.
