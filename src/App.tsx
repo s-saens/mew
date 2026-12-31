@@ -2222,6 +2222,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
           requestedNoticeTab={noticeTarget === readyNoticeTarget && [projectUiPath, rootProjectPath].includes(readyNoticeTarget?.workspacePath ?? readyNoticeTarget?.cwd ?? null) ? readyNoticeTarget?.tabId : undefined}
           onNoticeHandled={() => { setNoticeTarget(undefined); setReadyNoticeTarget(undefined) }}
           key={projectUiPath ?? 'pending-workspace'} project={activeFile.project} workspacePath={projectUiPath} workingPath={rootProjectPath} tree={activeFileTree}
+          workspaceTree={activeFile.project === DEFAULT_PROJECT && !isGuest ? rootTree : undefined}
           otherProjectPaths={compact ? undefined : projectPaths.filter(path => path !== projectUiPath)}
           trackRestore={trackRefresh}
           focusedFilePath={activeTab && !isExternalTabPath(activeTab.path) && !gitDiffTarget(activeTab.path) ? activeFile.path : null}

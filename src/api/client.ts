@@ -60,14 +60,14 @@ import type { FileVersion } from '../../shared/file-version'
 export type { FileVersion } from '../../shared/file-version'
 import type { MissingDirectory } from '../../shared/external-path'
 import type { EditorApi, EditorDbApi, DbColumn, DbColumnType, DbEvent, DbRow, DbSummary, DbView, TableWidths } from '@mew/editor'
-import { flattenFiles, resolveRelativePath } from '@mew/editor/fuzzy'
+import { flattenFiles, prefixMatch, relativeLinkPath, resolveRelativePath } from '@mew/editor/fuzzy'
 import type { TmuxPanelApi, TmuxSession } from '@mew/tmux-term'
 import { isHiddenTmuxSession } from '@mew/tmux-term/command-session'
 import { createDbSubscriptions } from './dbSocket'
 import { compressImage } from '../utils/compressImage'
 import { isExternalTabPath } from '../utils/externalFiles'
 import { editorImageUrl } from '../utils/editor-image-url'
-import { detectInitialProject } from '../utils/active-project'
+import { detectInitialProject, WORKSPACE_PROJECT } from '../utils/active-project'
 import type { WorkspaceUiSnapshot, WorkspaceEditorTabsSnapshot } from '../../shared/workspace-ui-snapshot.ts'
 import type { CommandButtonRunResult } from '../../shared/command-button-result.ts'
 import {
@@ -1610,6 +1610,14 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch(`/api/search/files?${params.toString()}`, { signal }).then(json<FileNameSearchResponse>)
   }
 
+  async function searchWorkspaceMentionPaths(query: string, signal: AbortSignal): Promise<string[]> {
+    const { results } = await searchFileNames(query, { scopes: ['root'], caseSensitive: false }, signal)
+    const byPath = query.includes('/')
+    return results
+      .filter(({ project, path }) => project === WORKSPACE_PROJECT && prefixMatch(query, byPath ? path : path.slice(path.lastIndexOf('/') + 1)))
+      .map(file => file.path)
+  }
+
   /** 프로젝트 전체 파일 내용 검색(Ctrl+Shift+F) */
   function searchProject(query: string, opts: SearchOptions, project: string = currentProject): Promise<{ results: SearchFileResult[]; truncated: boolean }> {
     const params = new URLSearchParams({
@@ -2572,6 +2580,13 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }
     return {
       fetchFileCandidates: signal => fetchFullTree(project, signal).then(flattenFiles),
+      searchFileMentions: project === 'docs' && workspace?.docsPath ? async (query, signal) => {
+        const docsRoot = workspace.docsPath!.replaceAll('\\', '/').replace(/\/$/, '')
+        const root = workspace.path.replaceAll('\\', '/').replace(/\/$/, '')
+        const paths = await searchWorkspaceMentionPaths(query, signal)
+        // Paths inside Documents already come from its own permission-filtered tree.
+        return paths.map(path => relativeLinkPath(`${docsRoot}/_`, `${root}/${path}`)).filter(path => path.startsWith('../'))
+      } : undefined,
       fetchBacklinks,
       fetchPageParent,
       async fetchParent(path, rowOwner, signal) {
@@ -2782,6 +2797,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchFile,
     fetchFileAnchorPreview,
     searchFileNames,
+    searchWorkspaceMentionPaths,
     searchProject,
     searchProjectStream,
     replaceInProjectFile,

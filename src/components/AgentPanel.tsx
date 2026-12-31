@@ -124,7 +124,7 @@ import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, orderAgentRuntimes, ru
 import { TerminalLauncher } from './TerminalLauncher'
 import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type AgentScheduledPrompt, type RegisteredProject, type SkillSummary } from '../api/client'
 import type { MentionInputHandle } from './agent-composer-input'
-import { MentionTextarea, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
+import { MentionTextarea, type MentionFileSearch, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
 import { agentInputMentionOptions, agentInputProjectMentionOptions } from '../utils/agentInputMentions'
 import { cachedProjectCatalog, loadProjectCatalogProgressive } from './project-catalog-cache'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
@@ -275,6 +275,7 @@ function ResizableQueueTextarea({
   onOpenProject,
   options,
   triggers,
+  searchFiles,
   onTriggerChange,
 }: {
   value: string
@@ -285,6 +286,7 @@ function ResizableQueueTextarea({
   onOpenProject?: (workspacePath: string) => void
   options: MentionOption[]
   triggers: TriggerOptionSet[]
+  searchFiles?: MentionFileSearch
   onTriggerChange: (trigger: string | null) => void
 }) {
   useUiLocale()
@@ -373,6 +375,7 @@ function ResizableQueueTextarea({
         onOpenProject={onOpenProject}
         options={options}
         triggers={triggers}
+        searchFiles={searchFiles}
         onTriggerChange={onTriggerChange}
         maxResults={Infinity}
         style={{ height: '100%' }}
@@ -1487,7 +1490,7 @@ function RuntimePicker({ canViewSessions, orphanSlots = [], onOpenSlot, onSelect
   )
 }
 
-export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, allowCommands = allowTerminal, project, workspacePath, workingPath = workspacePath, otherProjectPaths, tree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onOpenProject, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; allowCommands?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; otherProjectPaths?: string[]; tree: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onOpenProject?: (workspacePath: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
+export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, allowCommands = allowTerminal, project, workspacePath, workingPath = workspacePath, otherProjectPaths, tree, workspaceTree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onOpenProject, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; allowCommands?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; otherProjectPaths?: string[]; tree: TreeNode[]; workspaceTree?: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onOpenProject?: (workspacePath: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
   const api = useWorkspaceApi()
   const { resolveAgentCwd, fetchAgentTabs, fetchAgentTabWorkspaces, saveAgentTabs, stopAgentTerminal, stopAgentTabCommands, countAgentTabScheduledPrompts, cancelAgentTabScheduledPrompts, fetchWorktreePool, acquireWorktreeSlot } = api
   const [worktreePool, setWorktreePool] = useState<WorktreePoolSummary | null>(null)
@@ -2838,6 +2841,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onResumeSession={(session, inPlace) => resumeSessionInTab(tab.id, session, targetWs, inPlace)}
               project={isMain ? project : projectSectionLabel(targetWs)}
               tree={isMain ? tree : NO_TREE}
+              mentionApi={owner?.api ?? api}
+              workspaceTree={isMain ? workspaceTree : undefined}
               focusedFilePath={isMain ? focusedFilePath : null}
               onLabel={(id, label) => setTabLabel(id, label, targetWs)}
               onInfo={(id, runtime, cwd, info) => setTabInfo(id, runtime, cwd, info, targetWs)}
@@ -3625,6 +3630,8 @@ function AgentSessionView({
   onResumeSession,
   project,
   tree,
+  mentionApi,
+  workspaceTree,
   focusedFilePath,
   onLabel,
   onInfo,
@@ -3678,6 +3685,8 @@ function AgentSessionView({
   onResumeSession?: (session: SessionInfo, inPlace?: boolean) => void
   project: string
   tree: TreeNode[]
+  mentionApi: Pick<WorkspaceClient, 'fetchFullTree' | 'searchWorkspaceMentionPaths'>
+  workspaceTree?: TreeNode[]
   focusedFilePath: string | null
   onLabel: (tabId: string, label: string) => void
   onInfo: (tabId: string, runtime: string, cwd: string, info: TabInfo) => void
@@ -3695,7 +3704,7 @@ function AgentSessionView({
   onToggleInfo: () => void
 }) {
   const api = useWorkspaceApi()
-  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadAgentAttachment, agentAttachmentUrl, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchFullTree, fetchProjectRegistry, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
+  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadAgentAttachment, agentAttachmentUrl, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchProjectRegistry, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
   const fileWorkspace = api.scope?.workspacePath ?? workingWorkspace
   const inputScope = useMemo(() => ({ account: cacheAccount,
     projectPath: api.scope?.projectPath ?? notificationWorkspace,
@@ -5557,6 +5566,7 @@ function AgentSessionView({
   }, [cwd, runtime, fetchSkills])
 
   const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
+  const { fetchFullTree, searchWorkspaceMentionPaths } = mentionApi
   const [documentsMentionTree, setDocumentsMentionTree] = useState<TreeNode[]>([])
   const [registeredProjects, setRegisteredProjects] = useState<RegisteredProject[]>(
     () => cachedProjectCatalog(fetchProjectRegistry) ?? [],
@@ -5591,9 +5601,16 @@ function AgentSessionView({
     return () => controller.abort()
   }, [mentionTrigger, cliMode, active, notificationWorkspace, fetchProjectRegistry])
 
+  const searchMentionFiles = useCallback<MentionFileSearch>(async (query, signal) => {
+    const paths = await searchWorkspaceMentionPaths(query, signal)
+    return agentInputMentionOptions(paths.map(path => ({
+      name: path.slice(path.lastIndexOf('/') + 1), path, type: 'file',
+    })), WORKSPACE_PROJECT)
+  }, [searchWorkspaceMentionPaths])
+  const fileSearch = active && !cliMode ? searchMentionFiles : undefined
   const fileMentionOptions = useMemo<MentionOption[]>(
-    () => agentInputMentionOptions(tree, project, focusedFilePath, documentsMentionTree, uiLocale),
-    [tree, project, focusedFilePath, documentsMentionTree, uiLocale],
+    () => agentInputMentionOptions(tree, project, focusedFilePath, documentsMentionTree, uiLocale, workspaceTree),
+    [tree, project, focusedFilePath, documentsMentionTree, uiLocale, workspaceTree],
   )
   const projectMentionOptions = useMemo<MentionOption[]>(
     () => agentInputProjectMentionOptions(registeredProjects, workingWorkspace, tree),
@@ -6041,6 +6058,7 @@ function AgentSessionView({
                         onOpenFile={onOpenFile}
                         onOpenProject={onOpenProject}
                         options={fileMentionOptions}
+                        searchFiles={fileSearch}
                         triggers={mentionTriggers}
                         onTriggerChange={setMentionTrigger}
                         value={editing.text}
@@ -6245,6 +6263,7 @@ function AgentSessionView({
               setDraft(next)
             }}
             options={composerCliMode ? [] : fileMentionOptions}
+            searchFiles={composerCliMode ? undefined : fileSearch}
             onTriggerChange={composerCliMode ? undefined : setMentionTrigger}
             maxResults={Infinity}
             triggers={composerCliMode ? [] : mentionTriggers}

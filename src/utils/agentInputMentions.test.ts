@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { documentReferenceTokens, uploadedAttachmentTokens } from './agent-attachments.ts'
 import { agentInputMentionOptions, agentInputProjectMentionOptions } from './agentInputMentions.ts'
 
 test('@ 멘션은 하위 프로젝트, 폴더, 파일 순으로 가나다 정렬한다', () => {
@@ -58,6 +59,19 @@ test('@ includes nested Documents and distinguishes identical project-relative p
   ])
   assert.ok(options.some(option => option.hint === 'Documents/guides/' && option.insert === '[[docs:guides]]'))
   assert.ok(options.some(option => option.insert === '[[docs:guides/setup.md]]'))
+})
+
+test('workspace files keep their scope, including routes and managed assets, with Documents focused', () => {
+  const paths = ['app/[id]/page.tsx', '.mew/files/photo.png', 'LICENSE', 'src/한글 이름.ts']
+  const files = paths.map(path => ({ type: 'file' as const, name: path.split('/').at(-1)!, path }))
+  const options = agentInputMentionOptions([], 'docs', 'LICENSE', [], undefined, files)
+  assert.equal(options[0].insert, '[[docs:LICENSE]]')
+  assert.equal(options[0].sortPriority, -1)
+  assert.equal(options.length, paths.length + 1)
+  const tokens = options.slice(1).map(option => option.insert).join(' ')
+  assert.deepEqual(documentReferenceTokens(tokens).map(({ project, path }) => [project, path]),
+    paths.map(path => ['.workspace', path]))
+  assert.deepEqual(uploadedAttachmentTokens(tokens), [])
 })
 
 test('editing Documents deduplicates loaded files and preserves the focused document priority', () => {

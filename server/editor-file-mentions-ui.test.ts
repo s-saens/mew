@@ -16,6 +16,7 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
     import {useTabs} from '${repo}/src/hooks/useTabs.ts';
     import {I18nProvider} from '${repo}/src/i18n.tsx';
     import {editorTabPath} from '${repo}/src/utils/editor-files.ts';
+    const workspace={path:'/repo',docsPath:'/repo/.mew/docs'};
     const noop=()=>{},tree=[{name:'root-visible.md',path:'root-visible.md',type:'file'},{name:'closed',path:'closed',type:'dir'}];
     function Fixture(){
       const tabs=useTabs('.workspace',noop,noop,'fixture');
@@ -25,7 +26,7 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
         <button onClick={()=>tabs.openFile(editorTabPath('docs','current/start.md'),{preview:false})}>Docs</button>
         <button onClick={()=>tabs.openFile('notes.md',{preview:false})}>Workspace</button></nav>
         {tabs.panes.map(pane=><EditorPane key={pane.id} {...callbacks} pane={pane} role="owner" authEmail={null} project=".workspace"
-          tree={tree} presence={{}} focused isGuest={false} canCollaborate={false} showSidebarButton={false} tocOpen={false} dropZone={null}
+          workspace={workspace} tree={tree} presence={{}} focused isGuest={false} canCollaborate={false} showSidebarButton={false} tocOpen={false} dropZone={null}
           onFocus={()=>tabs.focusPane(pane.id)} onActivate={path=>tabs.setActivePath(path,pane.id)} onSetViewMode={tabs.setTabViewMode}
           onChangeContent={tabs.updateTabContent} onOpenLink={noop}/>)}
       </div>
@@ -43,6 +44,7 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
       if (id === '@mew/editor/frontmatter') return path.join(repo, 'packages/editor/src/utils/frontmatter.ts')
     }, load(id) {
       if (id === 'virtual:file-mentions.tsx') return source
+      if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(fs.readFileSync(id.slice(0, -4), 'utf8'))
       if (id.endsWith('.tsx')) candidates.push(fs.readFileSync(id, 'utf8'))
       if (id.endsWith('.css')) { styles.push(fs.readFileSync(id, 'utf8')); return { code: '', moduleType: 'js' } }
     } }],
@@ -58,6 +60,8 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
     page.setDefaultTimeout(5000)
     const errors: string[] = [], requests: string[] = [], writes = new Map<string, string>()
     const target = 'closed/deep/needle (#1)?.md'
+    const workspaceFile = 'src/deep/widget (#2).tsx'
+    const searches: string[] = []
     let releaseTree: (() => void) | undefined, holdTree = true, denyTree = false
     const files: Record<string, string> = {
       'docs:current/start.md': 'Start body\n',
@@ -72,6 +76,13 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
     await page.route('http://mew-file-mentions.test/**', async route => {
       const url = new URL(route.request().url()), method = route.request().method()
       const json = (value: unknown) => route.fulfill({ json: value })
+      if (url.pathname === '/api/search/files') {
+        assert.equal(url.searchParams.get('scopes'), 'root')
+        const query = url.searchParams.get('q')!
+        searches.push(query)
+        const paths = [workspaceFile, '.mew/docs/' + target]
+        return json({ results: paths.map(path => ({ project: '.workspace', path })) })
+      }
       if (url.pathname === '/api/tree') {
         const project = url.searchParams.get('project')!
         requests.push(project)
@@ -86,6 +97,7 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
         const body = method === 'PUT' ? route.request().postDataJSON() : null
         const project = body?.project ?? url.searchParams.get('project') ?? 'docs'
         const rel = body?.path ?? url.searchParams.get('path')!
+        assert.notEqual(rel, workspaceFile, 'source references do not download the file body')
         const key = `${project}:${rel}`
         if (body) { files[key] = body.content; writes.set(key, body.content); return json({ ok: true, commit: null }) }
         return json({ path: rel, content: files[key] ?? '', editable: true })
@@ -121,6 +133,18 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
     assert.equal(await link.getAttribute('href'), '../closed/deep/needle%20%28%231%29%3F.md')
     await page.waitForTimeout(600)
     assert.ok(writes.get('docs:current/start.md')?.includes('../closed/deep/needle%20%28%231%29%3F.md'))
+    await mention('src/deep/wid')
+    const source = page.getByRole('button', { name: /widget.*src\/deep\/widget/ })
+    await source.waitFor()
+    assert.equal(searches.at(-1), 'src/deep/wid')
+    if (width > 768) await page.keyboard.press('Enter')
+    else await source.tap()
+    const fileLink = editor.getByRole('link', { name: 'widget (#2).tsx', exact: true })
+    await fileLink.waitFor()
+    const relative = '../../../src/deep/widget%20%28%232%29.tsx'
+    assert.equal(await fileLink.getAttribute('href'), relative)
+    await page.waitForTimeout(600)
+    assert.ok(writes.get('docs:current/start.md')?.includes(relative))
     // A late response from the previous document must not populate another scope.
     holdTree = true
     await mention('needle')
@@ -132,7 +156,7 @@ test('Hotview file mentions find unopened folders and keep requests scoped to th
     const workspaceCandidate = page.getByRole('button', { name: 'workspace-target other/deep/workspace-target.md', exact: true })
     await workspaceCandidate.waitFor()
     assert.equal(await candidate.count(), 0)
-    assert.deepEqual(requests, ['docs', 'docs', '.workspace'])
+    assert.deepEqual(requests, ['docs', 'docs', 'docs', '.workspace'])
     await workspaceCandidate.click()
     await editor.getByRole('link', { name: 'Workspace target', exact: true }).waitFor()
     // Failed refreshes retain the host's already loaded candidates.

@@ -7,6 +7,7 @@ import type { ComposerAttachment } from './agent-composer-attachments'
 import type { OpenAgentDocument, OpenAgentProject } from './agent-document-tag'
 import { clipboardFiles } from '../utils/clipboard-files'
 import { prefixMatch } from '@mew/editor/fuzzy'
+import { useFileMentionSearch } from '@mew/editor/file-mention-search'
 import { useOverlayDismiss } from '@mew/ui'
 
 const AgentComposerInput = deferredComponent(async () => ({ default: (await import('./agent-composer-input')).AgentComposerInput }), undefined, { suspend: false })
@@ -18,6 +19,7 @@ const AgentComposerInput = deferredComponent(async () => ({ default: (await impo
 export interface MentionOption {
   id: string
   label: string
+  path?: string
   /** 목록에서 이름 옆에 흐리게 붙는 부가 정보(경로 등) */
   hint?: string
   /** 긴 경로 힌트는 앞을 생략하고 끝부분을 보여 준다. */
@@ -40,12 +42,14 @@ export function memberMentionOptions(members: string[]): MentionOption[] {
   return members.map((email) => ({ id: email, label: email.split('@')[0] || email, hint: email, insert: `@${email}` }))
 }
 
+export type MentionFileSearch = (query: string, signal: AbortSignal) => Promise<MentionOption[]>
+
 /** 커서 앞의 트리거+검색어 — 트리거가 줄 처음이나 공백 뒤에 있을 때만 멘션으로 본다 */
 function mentionQueryAt(value: string, caret: number, triggers: string[]): { trigger: string; from: number; query: string } | null {
   for (let i = caret - 1; i >= 0; i--) {
     const ch = value[i]
     if (triggers.includes(ch)) {
-      if (i > 0 && !/\s/.test(value[i - 1])) return null
+      if (i > 0 && !/\s/.test(value[i - 1])) continue // @src/components/…
       return { trigger: ch, from: i, query: value.slice(i + 1, caret) }
     }
     if (/\s/.test(ch)) return null
@@ -72,6 +76,7 @@ export function MentionTextarea({
   inputRef,
   onHistoryNavigate,
   maxResults = 8,
+  searchFiles,
   onTriggerChange,
   imageCapable = false,
   attachmentForToken,
@@ -84,6 +89,7 @@ export function MentionTextarea({
   options: MentionOption[]
   /** 스크롤로 모든 후보를 고를 수 있게 하려면 Infinity를 전달한다. */
   maxResults?: number
+  searchFiles?: MentionFileSearch
   /** Let callers load additional candidates only while a trigger is open. */
   onTriggerChange?: (trigger: string | null) => void
   /** 메뉴가 닫혀 있을 때 Enter(Shift 없이) — 메시지 전송·댓글 등록 */
@@ -120,7 +126,7 @@ export function MentionTextarea({
   const optionSets = useMemo<TriggerOptionSet[]>(() => [{ trigger: '@', options }, ...(triggers ?? [])], [options, triggers])
   const triggerChars = useMemo(() => optionSets.map((set) => set.trigger), [optionSets])
   const [mention, setMention] = useState<{ trigger: string; from: number; query: string } | null>(null)
-  const [selected, setSelected] = useState(0)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -130,28 +136,37 @@ export function MentionTextarea({
 
   const closeMention = () => {
     setMention(null)
-    setSelected(0)
+    setSelectedId(null)
   }
 
-  const shown = useMemo(() => {
+  const { items } = useFileMentionSearch(mention?.trigger === '@' ? mention.query : '', searchFiles)
+  const files = items?.length ? items : undefined
+  const localMatches = useMemo(() => {
     if (!mention) return []
     const activeOptions = optionSets.find((set) => set.trigger === mention.trigger)?.options ?? []
-    return activeOptions
-      .filter((option) => mention.trigger === '/'
-        ? option.label.toLowerCase().includes(mention.query.toLowerCase())
-        : prefixMatch(mention.query, option.label))
-      .sort((a, b) => {
-        // 유형 우선순위가 있는 @ 목록은
-        // 프로젝트 → 폴더 → 파일을 유지하고, 같은 종류 및 일반 멘션은 가나다순으로 정렬한다.
-        if (a.sortPriority !== undefined || b.sortPriority !== undefined) {
-          const aPriority = a.sortPriority ?? Number.MAX_SAFE_INTEGER
-          const bPriority = b.sortPriority ?? Number.MAX_SAFE_INTEGER
-          if (aPriority !== bPriority) return aPriority - bPriority
-        }
-        return a.label.localeCompare(b.label, 'ko-KR') || a.id.localeCompare(b.id, 'ko-KR')
-      })
-      .slice(0, maxResults)
-  }, [mention, optionSets, maxResults])
+    const byPath = mention.trigger === '@' && mention.query.includes('/')
+    return activeOptions.filter(option => mention.trigger === '/'
+      ? option.label.toLowerCase().includes(mention.query.toLowerCase())
+      : prefixMatch(mention.query, byPath ? option.path ?? '' : option.label))
+  }, [mention, optionSets])
+  const shown = useMemo(() => {
+    const loaded = files && new Set(localMatches.map(option => option.id))
+    const matches = loaded ? localMatches.concat(files.filter(file => !loaded.has(file.id))) : [...localMatches]
+    const sorted = matches.sort((a, b) => {
+      // 유형 우선순위가 있는 @ 목록은
+      // 프로젝트 → 폴더 → 파일을 유지하고, 같은 종류 및 일반 멘션은 가나다순으로 정렬한다.
+      if (a.sortPriority !== undefined || b.sortPriority !== undefined) {
+        const aPriority = a.sortPriority ?? Number.MAX_SAFE_INTEGER
+        const bPriority = b.sortPriority ?? Number.MAX_SAFE_INTEGER
+        if (aPriority !== bPriority) return aPriority - bPriority
+      }
+      return a.label.localeCompare(b.label, 'ko-KR') || a.id.localeCompare(b.id, 'ko-KR')
+    })
+    return sorted.length > maxResults ? sorted.slice(0, maxResults) : sorted
+  }, [localMatches, maxResults, files])
+
+  // Keep the keyboard selection on the same file when a later page sorts ahead of it.
+  const selected = selectedId === null ? 0 : Math.max(0, shown.findIndex(option => option.id === selectedId))
 
   const menuOpen = !!mention && shown.length > 0
   const ownerDocument = containerRef.current?.ownerDocument
@@ -220,7 +235,7 @@ export function MentionTextarea({
   const syncMention = (next: string, caret: number) => {
     const found = mentionQueryAt(next, caret, triggerChars)
     setMention(found)
-    if (!found || found.trigger !== mention?.trigger || found.query !== mention?.query) setSelected(0)
+    if (!found || found.trigger !== mention?.trigger || found.query !== mention?.query) setSelectedId(null)
   }
 
   // 인라인 검색 메뉴도 모달·패널과 같은 Esc 스택에 올라간다. 기본 capture 단계가 툴팁을
@@ -247,7 +262,8 @@ export function MentionTextarea({
     if (mention && shown.length > 0) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
-        setSelected((s) => (s + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length)
+        const next = (selected + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length
+        setSelectedId(shown[next].id)
         return
       }
       if ((e.key === 'Enter' || e.key === 'Tab') && !('nativeEvent' in e ? e.nativeEvent.isComposing : e.isComposing)) {

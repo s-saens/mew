@@ -22,6 +22,75 @@ async function composerValue(input: Locator): Promise<string> {
 
 test('CLI composer, code block execution, live-to-saved popup, keyboard focus and reload on desktop/mobile', { timeout: 45_000 }, () => runComposerFixture())
 
+test('@ finds workspace files from Documents without loading the workspace tree', async () =>
+  runComposerFixture(async (page, composer) => {
+    const draft = composer.locator('.cm-content')
+    const queries: string[] = []
+    const trees: string[] = []
+    let canReadWidget = true
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === '/api/tree') trees.push(url.searchParams.get('project')!)
+    })
+    let release: () => void
+    const delayed = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/search/files?*', async route => {
+      const params = new URL(route.request().url()).searchParams
+      assert.equal(params.get('scopes'), 'root')
+      assert.equal(params.get('case'), '0')
+      const query = params.get('q')!
+      queries.push(query)
+      if (query === 'read') await delayed
+      if (query === 'setup') return route.fulfill({ status: 503, json: {} })
+      const paths = query === 'read' ? ['read-late.ts'] : canReadWidget ? ['src/deep/Widget.tsx', 'src/myWidget.tsx', 'Widget.json'] : []
+      return route.fulfill({ json: { results: paths.map(path => ({ project: '.workspace', path })) } })
+    })
+    await page.evaluate("window.setEditorProject('docs')")
+    await draft.fill('@')
+    const rootFile = page.getByRole('button', { name: 'Widget.json Widget.json', exact: true })
+    await rootFile.waitFor()
+    await page.getByRole('button', { name: 'setup.md Documents/guides/setup.md', exact: true }).waitFor()
+    assert.deepEqual(queries, [])
+    const pending = page.waitForRequest(request => request.url().includes('/search/files?q=read&'))
+    await draft.fill('@read')
+    await pending
+    await page.getByRole('button', { name: 'README.md Documents/README.md', exact: true }).waitFor()
+    await draft.fill('@wid')
+    const widget = page.getByRole('button', { name: 'Widget.tsx src/deep/Widget.tsx', exact: true })
+    await widget.waitFor()
+    release!()
+    assert.equal(await rootFile.count(), 1)
+    assert.equal(await page.getByRole('button', { name: /myWidget/ }).count(), 0)
+    assert.deepEqual(trees, ['docs'])
+    await widget.click()
+    assert.equal(await composerValue(draft), '[[.workspace:src/deep/Widget.tsx]] ')
+    await draft.press('Control+Enter')
+    assert.equal(await page.evaluate("window.agentMessages.find(message => message.type === 'prompt')?.text"), '[[.workspace:src/deep/Widget.tsx]]')
+    await draft.fill('@src/deep/Wid')
+    await widget.waitFor()
+    await draft.press('Enter')
+    assert.equal(await composerValue(draft), '[[.workspace:src/deep/Widget.tsx]] ')
+    const failed = page.waitForResponse(response => response.url().includes('/search/files?q=setup&'))
+    await draft.fill('@setup')
+    await failed
+    await page.getByRole('button', { name: 'setup.md Documents/guides/setup.md', exact: true }).click()
+    assert.equal(await composerValue(draft), '[[docs:guides/setup.md]] ')
+    await draft.fill('@wid')
+    await widget.waitFor()
+    canReadWidget = false
+    const refreshed = page.waitForResponse(response => response.url().includes('/search/files?q=wid&'))
+    await page.evaluate("window.dispatchEvent(new Event('mew:permissions-changed'))")
+    await refreshed
+    await widget.waitFor({ state: 'detached' })
+    await draft.press('Escape')
+    await draft.fill('@cancel')
+    await draft.press('Escape')
+    await draft.fill('/skills')
+    await page.waitForTimeout(120)
+    assert.deepEqual(queries, ['read', 'wid', 'src/deep/Wid', 'setup', 'wid', 'wid'])
+    assert.ok(trees.every(project => project === 'docs'))
+  }, [1100, 390]))
+
 test('queue rows keep photos in place and append only unreferenced attachments', async () =>
   runComposerFixture(async page => {
     await page.evaluate(() => {
@@ -205,7 +274,7 @@ function Fixture(){
   const [project,setProject]=React.useState('test'); window.setEditorProject=setProject;
   const [allowTerminal,setAllowTerminal]=React.useState(true); window.setTerminalAllowed=setAllowTerminal;
   return <div className="mew-workspace flex h-full flex-col" data-mobile-keyboard={keyboard?'':undefined}>
-    <div className="mew-workspace-content min-h-0 flex-1"><AgentPanel allowTerminal={allowTerminal} preparedTabs={preparedTabs} project={project} workspacePath='/workspace' tree={[{name:'README.md',path:'README.md',type:'file'}]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div>
+    <div className="mew-workspace-content min-h-0 flex-1"><AgentPanel allowTerminal={allowTerminal} preparedTabs={preparedTabs} project={project} workspacePath='/workspace' workspaceTree={[{name:'Widget.json',path:'Widget.json',type:'file'}]} tree={[{name:'README.md',path:'README.md',type:'file'}]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div>
   </div>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`

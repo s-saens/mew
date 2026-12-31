@@ -52,6 +52,7 @@ import { TableTooltip } from './editor/TableTooltip'
 import { TableCopyMenu } from './editor/TableCopyMenu'
 import { LinkTooltip } from './editor/LinkTooltip'
 import { MentionTooltip, type MentionResult } from './editor/MentionTooltip'
+import { useFileMentionSearch } from './editor/useFileMentionSearch'
 import { inlineAgentTrigger, isInlineAgentSpace, type OpenInlineAgent } from './editor/inlineAgent'
 import { SlashMenu, type SlashCommand } from './editor/SlashMenu'
 import { ListConversion } from './editor/listConversion'
@@ -1446,19 +1447,28 @@ const MountedEditor = forwardRef<EditorHandle, EditorProps>(function MountedEdit
     })
     return () => controller.abort()
   }, [api, mentionOpen])
-  const mentionLoading = !!api.fetchFileCandidates && (mentionFiles?.api !== api || mentionFiles.paths === null)
-
-  const mentionResults = useMemo<MentionResult[]>(() => {
-    if (!mention) return []
+  const query = mention?.query
+  const extra = useFileMentionSearch(query ?? '', api.searchFileMentions)
+  const mentionLoading = extra.loading || (!!api.fetchFileCandidates && (mentionFiles?.api !== api || mentionFiles.paths === null))
+  const mentionPaths = useMemo(() => {
+    if (!mentionOpen) return []
     const complete = mentionFiles?.api === api ? mentionFiles.paths ?? [] : []
     return [...new Set([...flattenFiles(tree), ...complete])]
-      // 목록에 보이는 파일명 기준의 접두어 자동완성이다. 프로젝트 전체를 찾는 파일 트리 검색은
-      // 별도로 fuzzyScore를 써서 부분 일치를 계속 지원한다.
-      .filter((p) => prefixMatch(mention.query, p.split('/').pop() ?? p))
+  }, [tree, mentionOpen, mentionFiles, api])
+  const localMatches = useMemo<MentionResult[]>(() => {
+    if (query === undefined) return []
+    const byPath = query.includes('/')
+    return mentionPaths
+      .filter(p => prefixMatch(query, byPath ? p : p.slice(p.lastIndexOf('/') + 1)))
       .sort((a, b) => a.localeCompare(b, 'ko-KR'))
       .slice(0, 8)
-      .map((p) => ({ path: p, label: p.split('/').pop()?.replace(/\.[^.]+$/, '') ?? p }))
-  }, [tree, mention, mentionFiles, api])
+      .map(p => ({ path: p, label: p.slice(p.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') }))
+  }, [mentionPaths, query])
+  const mentionResults = useMemo(() => {
+    if (!extra.items?.length) return localMatches
+    const files = extra.items.slice(0, 8 - localMatches.length)
+    return localMatches.concat(files.map(path => ({ path, label: path.slice(path.lastIndexOf('/') + 1) })))
+  }, [localMatches, extra.items])
 
   const selectMention = useCallback(
     (result: MentionResult) => {
@@ -1468,16 +1478,18 @@ const MountedEditor = forwardRef<EditorHandle, EditorProps>(function MountedEdit
       const href = encodeURI(relativeLinkPath(path, result.path)).replace(/[#?()]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase())
       setMention(null)
       // 내부 링크의 표시 텍스트는 대상 문서의 title — 파일명은 title을 못 읽을 때의 폴백
-      api.fetchFile(result.path)
-        .then(({ content }) => splitFrontmatter(content).frontmatter?.title || result.label)
-        .catch(() => result.label)
-        .then((label) => {
-          if (editor.isDestroyed || editorRef.current !== editor || pathRef.current !== path || readOnlyRef.current) return
-          editor.chain().focus().deleteRange({ from, to }).insertContent([
-            { type: 'text', text: label, marks: [{ type: 'link', attrs: { href } }] },
-            { type: 'text', text: ' ' },
-          ]).run()
-        })
+      const title = result.path.startsWith('../') && !/\.md$/i.test(result.path)
+        ? Promise.resolve(result.label)
+        : api.fetchFile(result.path)
+          .then(({ content }) => splitFrontmatter(content).frontmatter?.title || result.label)
+          .catch(() => result.label)
+      void title.then((label) => {
+        if (editor.isDestroyed || editorRef.current !== editor || pathRef.current !== path || readOnlyRef.current) return
+        editor.chain().focus().deleteRange({ from, to }).insertContent([
+          { type: 'text', text: label, marks: [{ type: 'link', attrs: { href } }] },
+          { type: 'text', text: ' ' },
+        ]).run()
+      })
     },
     [mention, editor, path, api],
   )

@@ -11,6 +11,7 @@
     "./inline-agent": "./src/editor/inlineAgent.ts",
     "./context-target": "./src/editor/contextTarget.ts",
     "./fuzzy": "./src/utils/fuzzy.ts",
+    "./file-mention-search": "./src/editor/useFileMentionSearch.ts",
     "./frontmatter": "./src/utils/frontmatter.ts",
     "./document-backlinks": "./src/editor/DocumentBacklinks.tsx",
     "./annotation-source": "./src/editor/annotationSource.ts",

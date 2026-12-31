@@ -152,6 +152,8 @@ export interface DocumentBacklinksData {
 export interface EditorApi {
   resolveImageUrl?: (src: string, documentPath: string) => string
   fetchFileCandidates?: (signal?: AbortSignal) => Promise<string[]>
+  /** Extra matches outside the document tree, relative to the same root as fetchFileCandidates. */
+  searchFileMentions?: (query: string, signal: AbortSignal) => Promise<string[]>
   fetchParent?: (path: string, rowOwner: string | undefined, signal: AbortSignal) => Promise<string | undefined>
   fetchBacklinks?: (path: string, signal?: AbortSignal) => Promise<DocumentBacklinksData>
   /** Representative of the page folder containing `path`, found from the disk hierarchy. */

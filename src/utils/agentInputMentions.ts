@@ -1,7 +1,9 @@
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 import type { TreeNode } from '@mew/editor'
 import type { MentionOption } from '../components/MentionTextarea'
-import { projectReference } from './agent-attachments.ts'
+import { UPLOADED_ATTACHMENT_PATH } from '../../shared/agent-attachment.ts'
+import { WORKSPACE_PROJECT } from './active-project.ts'
+import { documentReference, projectReference } from './agent-attachments.ts'
 
 const FOCUSED_FILE = -1
 const SUBPROJECT = 0
@@ -12,22 +14,38 @@ const CURRENT_PROJECT = 0
 const REGISTERED_PROJECT = 1
 const DISCOVERED_SUBPROJECT = 2
 
+function fileToken(project: string, path: string, name: string): string {
+  // Brackets in route filenames such as [id].tsx would end a plain reference.
+  return /[[\]\r\n]/.test(path) || UPLOADED_ATTACHMENT_PATH.test(path)
+    ? documentReference(project, path, name)
+    : `[[${project}:${path}]]`
+}
+
 /**
  * 에이전트 입력의 @ 목록. 하위 프로젝트로 지정된 트리 노드는 대괄호 토큰을 한 줄로 넣고,
  * 나머지 폴더·파일과 Documents는 각 스코프의 파일 참조 토큰을 쓴다.
  */
-export function agentInputMentionOptions(tree: TreeNode[], project: string, focusedFilePath: string | null = null, documentsTree: TreeNode[] = [], locale = getUiLocale()): MentionOption[] {
+export function agentInputMentionOptions(
+  tree: TreeNode[],
+  project: string,
+  focusedFilePath: string | null = null,
+  documentsTree: TreeNode[] = [],
+  locale = getUiLocale(),
+  workspaceTree: TreeNode[] = [],
+): MentionOption[] {
   const options = new Map<string, MentionOption>()
 
   // 에디터가 마지막으로 가리킨 파일은 트리가 아직 지연 로드된 폴더 안에 있어도 바로 멘션할 수 있다.
   // AgentPanel은 워크스페이스 밖 preview 탭을 넘기지 않으므로 이 토큰은 항상 현재 프로젝트를 가리킨다.
   if (focusedFilePath) {
+    const name = focusedFilePath.split('/').pop() ?? focusedFilePath
     options.set(`file:${project}:${focusedFilePath}`, {
       id: `file:${project}:${focusedFilePath}`,
-      label: focusedFilePath.split('/').pop() ?? focusedFilePath,
+      label: name,
+      path: focusedFilePath,
       hint: project === 'docs' ? `Documents/${focusedFilePath}` : focusedFilePath,
       hintTruncateStart: true,
-      insert: `[[${project}:${focusedFilePath}]]`,
+      insert: fileToken(project, focusedFilePath, name),
       sortPriority: FOCUSED_FILE,
     })
   }
@@ -55,7 +73,8 @@ export function agentInputMentionOptions(tree: TreeNode[], project: string, focu
             label: node.name,
             hint: `${scope === 'docs' ? 'Documents/' : ''}${node.path}${node.type === 'dir' ? '/' : ''}`,
             hintTruncateStart: true,
-            insert: `[[${scope}:${node.path}]]`,
+            path: node.path,
+            insert: fileToken(scope, node.path, node.name),
             sortPriority: node.type === 'dir' ? FOLDER : FILE,
           })
         }
@@ -66,6 +85,7 @@ export function agentInputMentionOptions(tree: TreeNode[], project: string, focu
 
   visit(tree, project)
   visit(documentsTree, 'docs')
+  visit(workspaceTree, WORKSPACE_PROJECT)
   return [...options.values()]
 }
 
