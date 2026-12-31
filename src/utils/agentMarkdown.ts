@@ -76,8 +76,13 @@ function runButton(command: string, locale: ReturnType<typeof getUiLocale>, acti
 // 외부 링크는 새 탭으로 연다. 워크스페이스 파일 링크는 말풍선 클릭 핸들러가 기본 동작을 막고
 // App의 프로젝트 전환·문서 탭 열기로 보낸다.
 md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
+  const href = tokens[idx].attrGet('href') ?? ''
   tokens[idx].attrSet('target', '_blank')
   tokens[idx].attrSet('rel', 'noreferrer noopener')
+  if (isAgentWorkspaceHref(href)) {
+    tokens[idx].attrSet('data-agent-document-link', '')
+    tokens[idx].attrJoin('class', 'mew-agent-document-tag')
+  }
   return self.renderToken(tokens, idx, options)
 }
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {

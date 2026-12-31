@@ -6717,7 +6717,10 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
               <span className="min-w-0 flex-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-ink">
                 <span className={`mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
                 <span data-agent-summary className="select-text">{waitingForReply
-                  ? <AgentReplyPending label={t('common.loading')} active={loadingActive} /> : summary}</span>
+                  ? <AgentReplyPending label={t('common.loading')} active={loadingActive} />
+                  : lastAgentText
+                    ? <AgentMessageTags text={lastAgentText.slice(0, 1000)} />
+                    : summary}</span>
               </span>
               {state === 'running' && !deferred && <AgentWorkProgress details={details} plan={item.plan} />}
           </button>

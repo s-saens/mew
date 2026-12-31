@@ -57,9 +57,12 @@ test('agent Markdown renders local file URLs and rejects remote file hosts', () 
 })
 
 test('에이전트 마크다운은 링크를 클릭 가능한 앵커로 그린다', () => {
-  const html = renderMarkdown('[파일](/home/me/work/app.ts:12)')
+  const html = renderMarkdown('[파일](/home/me/work/app.ts:12) [웹](https://example.com) [앵커](#sec)')
   assert.match(html, /href="\/home\/me\/work\/app\.ts:12"/)
   assert.match(html, /target="_blank"/)
+  assert.match(html, /data-agent-document-link=""[^>]*class="mew-agent-document-tag"/)
+  assert.doesNotMatch(html, /href="https:\/\/example\.com"[^>]*mew-agent-document-tag/)
+  assert.doesNotMatch(html, /href="#sec"[^>]*mew-agent-document-tag/)
 })
 
 test('streaming cache churn retains hot answers and skips oversized cache entries', t => {

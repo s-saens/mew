@@ -22,7 +22,7 @@ export function agentCard(events: readonly AgentEvent[], sessionId: string, busy
       } else if (update.sessionUpdate === 'agent_message_chunk') {
         const id = 'messageId' in update && typeof update.messageId === 'string' ? update.messageId : undefined
         if (!continuing || id && id !== messageId) { answer = ''; messageId = id }
-        if (update.content.type === 'text') answer = (answer + update.content.text).slice(0, 200)
+        if (update.content.type === 'text') answer = (answer + update.content.text).slice(0, 1000)
         continuing = true
         outcome ??= 'done'
         continue

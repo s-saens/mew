@@ -34,7 +34,7 @@ test('card excerpts keep the latest answer, attachment tags and outcome without 
   const card = agentCard(events, 's', false, 0)
   assert.equal(card.awaitingApproval, false)
   assert.equal(card.outcome, 'failed')
-  assert.equal(agentCard([text('agent', 'a'.repeat(10000))], 's', false, 0).answer.length, 200)
+  assert.equal(agentCard([text('agent', 'a'.repeat(10000))], 's', false, 0).answer.length, 1000)
 })
 
 test('one batch queries only saved account targets, skips absent or stale hosts and closes every connection', async t => {
