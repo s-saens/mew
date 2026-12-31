@@ -12,7 +12,7 @@ Mew는 파일, 문서, 코드, AI 에이전트, Git을 하나의 브라우저 �
 
 [Mew 설치하기](getting-started.md) · [첫 프로젝트 열기](first-steps.md) · [사용자 가이드](MOC.md)
 
-<a id="start-with-one-project"></a>
+<br/>
 
 ## 단일 프로젝트로 시작하기
 
@@ -22,7 +22,7 @@ Mew는 파일, 문서, 코드, AI 에이전트, Git을 하나의 브라우저 �
 
 Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코드 블록을 렌더링된 상태 그대로 편집할 수 있습니다. 원본 소스를 수정하려면 **Plain**으로 전환하세요. 파일은 자동으로 저장되며, Git 커밋 기록은 별도 동작으로 분리되어 있습니다. [문서 편집](editor.md) · [프로젝트와 파일](projects.md).
 
-<a id="follow-multiple-projects-at-once"></a>
+<br/>
 
 ## 여러 프로젝트를 한눈에 다루기
 
@@ -32,7 +32,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 각 프로젝트 패널은 독립된 독과 도구를 가집니다. **프로젝트 패널 추가**로 패널을 늘리고, 점 6개 핸들을 끌어 위치를 옮기며, 경계선을 드래그해 크기를 조절할 수 있습니다. 한 가지 작업에 더 넓은 화면이 필요할 때는 단일 프로젝트 모드로 돌아가세요. [데스크톱 워크스페이스 모드](projects.md#desktop-workspace-modes) · [에이전트 대화](terminal-agents.md).
 
-<a id="multi-agent-orchestration"></a>
+<br/>
 
 ## 멀티 에이전트 오케스트레이션
 
@@ -40,7 +40,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 **에이전트** 패널에서 프로젝트별 **+** 버튼을 눌러 작업마다 세션을 만드세요. 예시에서는 한 에이전트가 모바일 화면을 테스트하는 동안 다른 에이전트가 문서 링크를 확인합니다. **Index migration** 세션을 열면 스테이징 데이터베이스를 변경하기 전에 승인 요청을 검토할 수 있습니다.
 
-<a id="keep-documents-beside-code"></a>
+<br/>
 
 ## 문서와 코드를 나란히 두고 작업하기
 
@@ -48,7 +48,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 문서 탭을 편집기 창 가장자리로 끌면 화면이 분할됩니다. 요구 사항, 체크리스트, 설명 문서를 해당 코드 바로 옆에 띄워 두고 작업에 맞게 창 너비를 조절하세요. 문서와 소스 파일은 같은 프로젝트 폴더를 공유합니다. [편집기 창, 문서 탭, 분할 보기](editor.md#editor-panes-document-tabs--split-view).
 
-<a id="review-changes-before-committing"></a>
+<br/>
 
 ## 커밋 전에 변경 사항 검토하기
 
@@ -56,11 +56,9 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 독에서 **Git**을 열어 변경된 파일과 커밋 이력을 확인합니다. 변경 파일을 선택해 diff를 열고, 에이전트가 수정한 내용을 점검한 뒤 커밋에 포함할 파일만 골라 선택할 수 있습니다. 이전 커밋을 살펴보려면 **커밋 이력**으로 전환하세요. [Git 검토와 선택 커밋](projects.md#git-operations-panel).
 
-<a id="continue-from-your-phone"></a>
+<br/>
 
 ## 휴대폰에서 작업 이어 가기
-
-<br/>
 
 <img src="../../assets/screenshots/mobile.png" alt="하단 독이 표시된 Mew 모바일 레이아웃의 Atlas Web 출시 계획 문서" width="360">
 
@@ -74,7 +72,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 **에이전트**로 전환하면 휴대폰에서도 대화를 확인하고 후속 지시를 보낼 수 있습니다. 다른 기기에서 호스트에 접속하려면 **메뉴 → Mewlink → 기기 등록**으로 기기를 등록한 뒤 생성된 기기 주소를 여세요. 호스트는 깨어 있고 온라인 상태에서 Mew를 실행 중이어야 합니다. [원격 접속](getting-started.md#remote-access) · [모바일 조작](editor.md#mobile-and-fullscreen).
 
-<a id="make-the-workspace-yours"></a>
+<br/>
 
 ## 내 방식대로 워크스페이스 꾸미기
 
@@ -82,7 +80,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 위 화면들은 기본 테마인 **Aurora**에 **Mewpet**을 끈 상태로 촬영했습니다. 글꼴, 테마, Dock 설정을 바꾸거나 Mewpet을 켜려면 **설정**을 여세요. [화면 설정](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
 
-<a id="explore-other-workflows"></a>
+<br/>
 
 ## 다른 워크플로 살펴보기
 
@@ -94,7 +92,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 | 문서에 데이터베이스 테이블 추가하기 | [Postgres 테이블](database.md)(별도 데이터베이스 연결 필요) |
 | 프로젝트 명령 실행 및 반복 작업 예약하기 | [명령어와 예약 작업](commands.md) |
 
-<a id="get-started"></a>
+<br/>
 
 ## 시작하기
 

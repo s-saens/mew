@@ -80,10 +80,9 @@ Installs dependencies, prompts for configuration, builds, starts Mew, and prints
 
 *Multi-project mode: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, and Meadow Notes, each with a separate agent conversation.*
 
-<p>
-  <img src="docs/assets/screenshots/mobile.png" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock" width="280">
-  <img src="docs/assets/screenshots/mobile-agent.png" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist" width="280">
-</p>
+<img src="docs/assets/screenshots/mobile.png" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock" width="280">
+
+<img src="docs/assets/screenshots/mobile-agent.png" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist" width="280">
 
 *Mobile viewport captures: switch between the launch plan and agent conversation from the bottom dock.*
 
