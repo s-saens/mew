@@ -110,11 +110,14 @@ The host translates and passes the bottom input hint through the `inputPlacehold
 
 ## Mobile auxiliary keys
 
-`@mew/mobile-keys` provides `MobileKeyBar` for editors and terminals.
+`@mew/mobile-keys` separates shared and editor-only mobile auxiliary keys:
 
-**Geometry.** Fit content rather than fixing height: 24px buttons, 4px top/bottom padding, and the top border, with horizontal scrolling when needed. The editor bar stays at the actually visible screen bottom, even in short documents, and moves above the keyboard as viewport size/offset changes. See [Mobile editor and keyboard](ui-editor-input.md#mobile-editor-and-keyboard). The terminal bar occupies layout space between the command toolbar and input, immediately above the input without covering it.
+- `MobileKeyBar` owns the common keys (**Esc · Tab · Ctrl · Shift · arrows**) and exposes `KeyButton`, `KeyIcon`, `aboveEsc`, `extraKeys`, and `children` slots.
+- `EditorMobileKeyBar` wraps `MobileKeyBar` in `fixed` placement and owns editor-only actions (`onAttach`, `onComment`, `onCodeBlock`, `onTable`, `onUndo`, `onRedo`).
 
-**Terminal keys.** `stretch` and `extraKeys` distribute 11 keys evenly in one row: **Esc · Tab · Ctrl · Shift · ← · ↑ · ↓ · → · Home · End · ^C**. `Home`/`End` send line-start/end and clear toggles after Ctrl/Shift combinations. `^C` sends Ctrl+C to request interruption without sending/deleting the draft or changing focus, keyboard lock, or history arrows. Editors retain their configuration without extra keys or even distribution.
+**Geometry.** Both `fixed` (editor) and `flow` (terminal) placements use the same transparent wrapper and independent translucent floating keys (32px height, 10px radius, soft shadow, backdrop blur) with a right-side inverted-T arrow cluster. The editor bar stays at the actually visible screen bottom, even in short documents, and moves above the keyboard as viewport size/offset changes. See [Mobile editor and keyboard](ui-editor-input.md#mobile-editor-and-keyboard). The terminal bar occupies layout space between the command toolbar and input, immediately above the input without covering it.
+
+**Terminal keys.** `TmuxTerminal` renders `MobileKeyBar` with `placement="flow"` and `extraKeys` for **Home · End · ^C** alongside **Esc · Tab · Ctrl · Shift** and the inverted-T arrow cluster. `Home`/`End` send line-start/end and clear toggles after Ctrl/Shift combinations. `^C` sends Ctrl+C to request interruption without sending/deleting the draft or changing focus, keyboard lock, or history arrows.
 
 The in-flow key bar marks its buttons as preserving keyboard focus so the enclosing agent or terminal panel does not blur the active input after a press. Keys do not request focus when it is already present or absent; this preserves the current software keyboard state, including when the keyboard was dismissed while input focus remained.
 

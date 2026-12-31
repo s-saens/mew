@@ -19,7 +19,7 @@ function Fixture(){const [visible,setVisible]=React.useState(true);window.hideKe
  return <div ref={swipe} data-workspace-panel="editor" data-mobile-tab-swipe="key-bar" style={{height:'100dvh',display:'flex',flexDirection:'column'}}>
  <textarea data-editor defaultValue="Preserve this selected text" style={{height:100}}/>
  <div data-neutral onPointerDown={event=>event.preventDefault()} style={{flex:1}}>Neutral space</div>
- {visible&&<MobileKeyBar placement={new URLSearchParams(location.search).get('placement')} stretch ctrlActive={false} shiftActive={false}
+ {visible&&<MobileKeyBar placement={new URLSearchParams(location.search).get('placement')} ctrlActive={false} shiftActive={false}
  onToggleCtrl={other} onToggleShift={other} onEsc={other} onTab={other} onArrow={direction=>window.arrows.push(direction)}/>}</div>}
 createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/></React.StrictMode>);`
   const candidates = [source]

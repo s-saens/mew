@@ -17,6 +17,7 @@ function colorAlpha(color: string) {
 test('floating editor keys keep an inverted-T arrow cluster, touch targets, selection, actions and modifiers', { timeout: 30_000 }, async () => {
   const root = path.resolve(import.meta.dirname, '..')
   const source = `import React from 'react';import {createRoot} from 'react-dom/client';
+import {EditorMobileKeyBar} from '${root}/packages/mobile-keys/src/EditorMobileKeyBar.tsx';
 import {MobileKeyBar} from '${root}/packages/mobile-keys/src/MobileKeyBar.tsx';
 import {setUiLocale} from '@mew/ui/i18n-core';
 setUiLocale('ko');window.keyActions=[];
@@ -25,9 +26,12 @@ function Fixture(){
  window.configureKeys=setOptions;window.setLocale=setUiLocale;
  const action=name=>()=>window.keyActions.push(name);
  return <><main className="p-4 text-ink"><h1>Editor</h1><textarea aria-label="Document" defaultValue="Selected document text" className="mt-4 h-48 w-full resize-none bg-transparent text-ink outline-none"/></main>
- <MobileKeyBar ctrlActive={ctrl} shiftActive={shift} onToggleCtrl={()=>setCtrl(v=>!v)} onToggleShift={()=>setShift(v=>!v)}
+ {options.placement==='flow'
+  ? <MobileKeyBar ctrlActive={ctrl} shiftActive={shift} onToggleCtrl={()=>setCtrl(v=>!v)} onToggleShift={()=>setShift(v=>!v)}
+ onEsc={action('esc')} onTab={action('tab')} onArrow={d=>window.keyActions.push(d)} {...options}/>
+  : <EditorMobileKeyBar ctrlActive={ctrl} shiftActive={shift} onToggleCtrl={()=>setCtrl(v=>!v)} onToggleShift={()=>setShift(v=>!v)}
  onEsc={action('esc')} onTab={action('tab')} onArrow={d=>window.keyActions.push(d)}
- onComment={action('comment')} onCodeBlock={action('code')} onTable={action('table')} onUndo={action('undo')} onRedo={action('redo')} {...options}/></>
+ onComment={action('comment')} onCodeBlock={action('code')} onTable={action('table')} onUndo={action('undo')} onRedo={action('redo')} {...options}/>}</>
 }createRoot(document.getElementById('root')).render(<Fixture/>);`
   const candidates = [source]
   const bundle = await build({ input: 'virtual:keys.tsx', write: false, platform: 'browser', logLevel: 'silent', output: { format: 'iife' },
@@ -157,14 +161,21 @@ function Fixture(){
       await page.evaluate('window.configureKeys({onComment:undefined,onCodeBlock:undefined,onTable:undefined,onUndo:undefined,onRedo:undefined})')
       await page.waitForFunction('document.querySelectorAll("[data-mobile-key-bar] button").length===8')
       await page.setViewportSize({ width: 320, height: 700 })
-      await page.evaluate('window.configureKeys({placement:"flow",stretch:true,onComment:undefined,onCodeBlock:undefined,onTable:undefined,onUndo:undefined,onRedo:undefined,extraKeys:[{label:"Home",onClick:()=>window.keyActions.push("home")},{label:"End",onClick:()=>{}},{label:"^C",onClick:()=>{}}]})')
+      await page.evaluate('window.configureKeys({placement:"flow",extraKeys:[{label:"Home",onClick:()=>window.keyActions.push("home")},{label:"End",onClick:()=>{}},{label:"^C",onClick:()=>{}}]})')
       await bar.getByRole('button', { name: 'Home', exact: true }).tap()
       assert.equal(await bar.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).position), 'relative')
       assert.equal(await page.evaluate('window.keyActions.at(-1)'), 'home')
       assert.equal(await buttons.count(), 11)
-      assert.ok(await buttons.evaluateAll(els => Math.max(...els.map(el => el.getBoundingClientRect().width)) - Math.min(...els.map(el => el.getBoundingClientRect().width)) < 1), 'terminal stretch keys retain equal widths')
-      assert.deepEqual(await buttons.evaluateAll(els => els.map(el => el.getAttribute('aria-label'))), ['Esc', 'Tab', 'Ctrl', 'Shift', '←', '↑', '↓', '→', 'Home', 'End', '^C'], 'terminal flow layout preserves its key order')
-      assert.ok(await buttons.evaluateAll(els => Math.max(...els.map(el => el.getBoundingClientRect().top)) - Math.min(...els.map(el => el.getBoundingClientRect().top)) < 0.5), 'terminal keys remain in one row')
+      assert.deepEqual(await buttons.evaluateAll(els => els.map(el => el.getAttribute('aria-label'))), ['Esc', 'Tab', 'Ctrl', 'Shift', 'Home', 'End', '^C', '←', '↑', '↓', '→'], 'terminal flow layout matches editor key order')
+      const flowKeys = await buttons.evaluateAll(els => els.map(el => {
+        const box = el.getBoundingClientRect()
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+        return { label: el.getAttribute('aria-label'), left: box.left, top: box.top, right: box.right, bottom: box.bottom, radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius], shadow: style.boxShadow }
+      }))
+      assert.ok(flowKeys.every(key => key.radii.every(radius => parseFloat(radius) >= 8) && key.shadow !== 'none'), 'terminal flow keys share the floating key style')
+      const flowByLabel = (label: string) => flowKeys.find(key => key.label === label)!
+      assert.ok(flowByLabel('↑').bottom <= flowByLabel('↓').top, 'terminal flow arrows form an inverted T')
+      assert.ok(['Esc', 'Tab', 'Ctrl', 'Shift', 'Home', 'End', '^C'].every(label => Math.abs(flowByLabel(label).bottom - flowByLabel('↓').bottom) < 0.5), 'terminal flow actions align with the lower arrow row')
       assert.deepEqual(errors, [])
       await page.close()
     }

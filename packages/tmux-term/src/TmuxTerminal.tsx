@@ -84,9 +84,9 @@ function resizeCommandInput(input: HTMLTextAreaElement) {
 
 // 버튼 줄 오른쪽 도구 버튼(아이콘 하나) — 켜고 끄는 버튼은 켜졌을 때 강조색으로 바뀐다
 const TOOL_BUTTON_CLASS =
-  'flex h-6 w-6 shrink-0 items-center justify-center rounded border border-edge text-ink-secondary hover:bg-surface-raised hover:text-ink'
+  'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-raised hover:text-ink'
 const TOOL_BUTTON_ON_CLASS =
-  'flex h-6 w-6 shrink-0 items-center justify-center rounded border border-accent bg-surface-raised text-accent'
+  'flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface-raised text-accent ring-1 ring-inset ring-accent/50'
 
 const defaultSocketFactory = (url: string) => new WebSocket(url)
 
@@ -772,7 +772,6 @@ export function TmuxTerminal({
       {mobileLayout && (
         <MobileKeyBar
           placement="flow"
-          stretch
           extraKeys={[
             ...(['home', 'end'] as const).map(key => ({ label: key === 'home' ? 'Home' : 'End', onClick: () => {
               send(arrowSequence(key, ctrlActive, shiftActive))

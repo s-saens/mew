@@ -3,7 +3,7 @@ import { inlineAgentTrigger, isInlineAgentSpace, type OpenInlineAgent } from '@m
 import { insertSourceAnnotation, updateSourceAnnotation, deleteSourceAnnotation, findSourceAnnotation, sourceAnnotationIdentity } from '@mew/editor/annotation-source'
 import { subscribeUiLocale } from '@mew/ui/i18n-core'
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { MobileKeyBar, useMobileLayout } from '@mew/mobile-keys'
+import { EditorMobileKeyBar, useMobileLayout } from '@mew/mobile-keys'
 import { Annotation, EditorState, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state'
 import {
   Decoration,
@@ -623,7 +623,7 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
           className="h-full w-full overflow-hidden bg-surface-deep"
         />
       </HoverTipLayer>
-      {mobileLayout && showMobileKeyBar && <MobileKeyBar
+      {mobileLayout && showMobileKeyBar && <EditorMobileKeyBar
         ctrlActive={keyBarCtrl} shiftActive={keyBarShift}
         onToggleCtrl={() => setKeyBarCtrl(value => !value)} onToggleShift={() => setKeyBarShift(value => !value)}
         onEsc={() => {

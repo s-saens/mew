@@ -75,11 +75,23 @@ createRoot(document.getElementById('root')).render(<TmuxTerminal sessionName="ke
       const box = (await bar.boundingBox())!, composer = (await draft.boundingBox())!
       assert.ok(box.y + box.height <= composer.y, 'bar is above the text input')
       assert.equal(await bar.getByRole('button').count(), 11)
-      const buttons = await bar.getByRole('button').all()
-      const positions = await Promise.all(buttons.map(button => button.boundingBox()))
-      assert.ok(positions.every(position => position && position.y === positions[0]!.y))
-      assert.ok(positions.at(-1)!.x + positions.at(-1)!.width <= box.x + box.width)
-      assert.ok(positions.at(-1)!.x + positions.at(-1)!.width >= box.x + box.width - 8, 'keys fill the available row')
+      const keys = await bar.getByRole('button').evaluateAll(els => els.map(el => {
+        const box = el.getBoundingClientRect()
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+        return {
+          label: el.getAttribute('aria-label'),
+          left: box.left, top: box.top, right: box.right, bottom: box.bottom,
+          width: box.width, height: box.height,
+          shadow: style.boxShadow,
+          radius: parseFloat(style.borderTopLeftRadius),
+        }
+      }))
+      const byLabel = (label: string) => keys.find(key => key.label === label)!
+      assert.ok(keys.every(key => key.height >= 32 && key.width >= 24 && key.radius >= 8 && key.shadow !== 'none'), 'terminal keys share the editor floating key style')
+      assert.ok(byLabel('↑').bottom <= byLabel('↓').top, 'Up sits above Down in an inverted T')
+      assert.ok(Math.abs(byLabel('←').top - byLabel('↓').top) < 0.5 && Math.abs(byLabel('→').top - byLabel('↓').top) < 0.5, 'Left, Down and Right share the lower row')
+      assert.ok(['Esc', 'Tab', 'Ctrl', 'Shift', 'Home', 'End', 'Ctrl+C'].every(label => Math.abs(byLabel(label).bottom - byLabel('↓').bottom) < 0.5), 'action keys align with the lower arrow row')
+      assert.ok(keys.every(key => key.right <= box.x + box.width + 0.5), 'keys stay inside the bar width')
       assert.equal(await bar.evaluate(el => el.scrollWidth <= el.clientWidth), true)
       assert.equal(await bar.evaluate(el => el.scrollHeight <= el.clientHeight), true, 'key bar has no vertical overflow')
       assert.equal(await bar.evaluate(el => {

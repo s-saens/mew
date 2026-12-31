@@ -45,7 +45,7 @@ import { sourceLineOfPos } from './utils/sourceLine'
 import { clipboardTextSerializer } from './utils/clipboardText'
 import { isSvgMarkup, svgFileName } from './utils/svgPaste'
 import { insertUploadedFiles } from './editor/uploadInsertion'
-import { MobileKeyBar, useMobileLayout } from '@mew/mobile-keys'
+import { EditorMobileKeyBar, useMobileLayout } from '@mew/mobile-keys'
 import { pathFromDrag } from '@mew/ui'
 import { FrontmatterPanel } from './editor/FrontmatterPanel'
 import { TableTooltip } from './editor/TableTooltip'
@@ -2257,7 +2257,7 @@ const MountedEditor = forwardRef<EditorHandle, EditorProps>(function MountedEdit
       <div className="sticky bottom-0 z-20 shrink-0">
         {/* 모바일에서는 항상 표시하며, 팝업 등 호스트가 표시 상태를 제한할 수 있다. */}
         {mobileKeyBarVisible && (
-          <MobileKeyBar
+          <EditorMobileKeyBar
             ctrlActive={keyBarCtrl}
             shiftActive={keyBarShift}
             onToggleCtrl={() => setKeyBarCtrl((v) => !v)}
