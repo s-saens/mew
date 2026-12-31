@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { EditorDrawingOptions } from '@mew/editor'
 import { DialogFrame, LoadingIndicator } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
+import { isDeviceAttachmentPath } from '../../shared/agent-attachment'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { prepMediaKind, type ImageOutputType } from '../utils/agent-media-compress'
 import { preparedMedia } from '../utils/compressImage'
@@ -25,8 +26,10 @@ function ExistingMedia({ src, name, projectRoot, onSave, onClose }: Props & { sr
   const path = url.searchParams.get('path') ?? ''
   const project = url.searchParams.get('project')
   const filename = path.split('/').pop() || name
-  const managed = project && url.origin === location.origin && /\/api\/(raw|asset)$/.test(url.pathname)
-    && /^(assets|\.mew\/(temp\/)?assets)\/[^/\\]+\.(png|jpe?g|webp)$/i.test(path)
+  const deviceManaged = url.origin === location.origin && url.pathname.endsWith('/api/agent/attachments/file')
+    && isDeviceAttachmentPath(path) && /\.(png|jpe?g|webp)$/i.test(path)
+  const managed = deviceManaged || (project && url.origin === location.origin && /\/api\/(raw|asset)$/.test(url.pathname)
+    && /^(assets|\.mew\/(temp\/)?assets)\/[^/\\]+\.(png|jpe?g|webp)$/i.test(path))
   const preserveType: ImageOutputType | undefined = !managed ? undefined
     : /\.png$/i.test(path) ? 'image/png' : /\.webp$/i.test(path) ? 'image/webp' : 'image/jpeg'
 
@@ -57,7 +60,9 @@ function ExistingMedia({ src, name, projectRoot, onSave, onClose }: Props & { sr
     if (output !== file) {
       preparedMedia.add(output)
       await onSave(output, managed ? async () => {
-        const saved = await api.uploadInto(output, path.slice(0, path.lastIndexOf('/')), project, projectRoot, undefined, path)
+        const saved = deviceManaged
+          ? await api.uploadAgentAttachment(output, undefined, path)
+          : await api.uploadInto(output, path.slice(0, path.lastIndexOf('/')), project!, projectRoot, undefined, path)
         if (saved.relPath !== path) throw new Error(uiText('업로드 실패'))
       } : undefined)
     }

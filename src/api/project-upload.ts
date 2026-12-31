@@ -8,7 +8,7 @@ type Progress = (percent: number) => void
 
 export async function uploadProjectFile<T>(
   transport: UploadTransport,
-  endpoint: '/api/upload' | '/api/upload-into',
+  endpoint: '/api/upload' | '/api/upload-into' | '/api/agent/attachments',
   file: File,
   fields: Record<string, string>,
   onProgress?: Progress,

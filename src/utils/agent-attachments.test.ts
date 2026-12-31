@@ -79,8 +79,18 @@ test('document references preserve scope, exact paths, repetition and text offse
 })
 
 test('document tags exclude uploads, pending identifiers and incomplete or multiline references', () => {
-  const text = '[[mew-upload:pending]] [[docs:.mew/assets/photo.png]] [[docs:.mew/files/old.pdf]] [[docs:.mew/temp/assets/new.pdf]] [[docs:]] [[docs:broken\nname.md]] [[docs:broken\rname.md]] [[docs:unfinished'
+  const device = '[[mew-attachment:123e4567-e89b-42d3-a456-426614174000/photo.png]]'
+  const text = `[[mew-upload:pending]] ${device} [[docs:.mew/assets/photo.png]] [[docs:.mew/files/old.pdf]] [[docs:.mew/temp/assets/new.pdf]] [[docs:]] [[docs:broken\nname.md]] [[docs:broken\rname.md]] [[docs:unfinished`
   assert.deepEqual(documentReferenceTokens(text), [])
+  assert.deepEqual(uploadedAttachmentTokens(device), [{
+    from: 0,
+    to: device.length,
+    token: device,
+    project: 'mew-attachment',
+    path: '123e4567-e89b-42d3-a456-426614174000/photo.png',
+  }])
+  assert.deepEqual([...device.matchAll(COMPOSER_ATTACHMENT_TOKEN)].map(match => match[0]), [device])
+  assert.equal(withoutAttachmentTokens(`앞 ${device} 뒤`), '앞  뒤')
   assert.deepEqual(documentReferenceTokens('[[docs:README]] [[docs:folder/name/]]').map(token => token.path), ['README', 'folder/name/'])
 })
 

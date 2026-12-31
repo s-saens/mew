@@ -9,8 +9,14 @@ export type AgentAttachmentInput = AgentAttachmentRef & {
   image?: { data: string; mimeType: string }
 }
 
+const UUID_V4 = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'
+export const AGENT_ATTACHMENT_PROJECT = 'mew-attachment'
+export const AGENT_ATTACHMENT_PATH = new RegExp(`^${UUID_V4}/[^/\\\\\\]\\r\\n\\0]+$`)
 export const UPLOADED_ATTACHMENT_PATH = /^\.mew\/(?:temp\/assets|assets|files)\//
-export const UPLOADED_ATTACHMENT_TOKEN = /\[\[([^:\]\n]+):(\.mew\/(?:temp\/assets|assets|files)\/[^\]\n]+)\]\]/g
+export const UPLOADED_ATTACHMENT_TOKEN = new RegExp(
+  `\\[\\[(?:(${AGENT_ATTACHMENT_PROJECT}):(${UUID_V4}/[^/\\\\\\]\\r\\n\\0]+)|([^:\\]\\n]+):(\\.mew/(?:temp/assets|assets|files)/[^\\]\\n]+))\\]\\]`,
+  'g',
+)
 
 export const AGENT_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 export const AGENT_AUDIO_MIME_TYPES = new Set([
@@ -52,11 +58,38 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   pdf: 'application/pdf',
 }
 
+export function isDeviceAttachmentPath(value: string): boolean {
+  if (!AGENT_ATTACHMENT_PATH.test(value) || value.includes('..') || value.includes('\\') || /[\r\n\0]/.test(value)) {
+    return false
+  }
+  const slash = value.indexOf('/')
+  const name = value.slice(slash + 1)
+  return name !== '' && name !== '.' && name !== '..'
+}
+
 export function isUploadedAttachmentPath(value: string): boolean {
   return UPLOADED_ATTACHMENT_PATH.test(value)
     && !value.includes('..')
     && !value.includes('\\')
     && !/[\r\n\0]/.test(value)
+}
+
+export function isUploadedAttachmentRef(project: string, filePath: string): boolean {
+  return project === AGENT_ATTACHMENT_PROJECT
+    ? isDeviceAttachmentPath(filePath)
+    : isUploadedAttachmentPath(filePath)
+}
+
+export function matchUploadedAttachmentTokens(text: string): { from: number; to: number; token: string; project: string; path: string }[] {
+  const matches: { from: number; to: number; token: string; project: string; path: string }[] = []
+  for (const match of text.matchAll(UPLOADED_ATTACHMENT_TOKEN)) {
+    const project = match[1] ?? match[3]
+    const filePath = match[2] ?? match[4]
+    if (project && filePath) {
+      matches.push({ from: match.index, to: match.index + match[0].length, token: match[0], project, path: filePath })
+    }
+  }
+  return matches
 }
 
 export function normalizeAttachmentMimeType(mimeType = ''): string {

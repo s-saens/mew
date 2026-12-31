@@ -254,11 +254,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.route('http://mew-cli.test/**', async route => {
         const url = new URL(route.request().url()), pathname = url.pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-        if (pathname === '/api/upload-into') {
+        if (pathname === '/api/agent/attachments') {
           uploads++
           uploadBodies.push(route.request().postData() ?? '')
           if (holdUpload) await new Promise<void>(resolve => { releaseUpload = resolve })
-          return route.fulfill({ json: { relPath: `.mew/assets/clipboard-${uploads}.png` } })
+          return route.fulfill({ json: { ok: true, project: 'mew-attachment', relPath: `123e4567-e89b-42d3-a456-42661417400${uploads}/clipboard-${uploads}.png` } })
         }
         if (pathname === '/api/agent/commands') {
           if (route.request().method() === 'POST') {
@@ -560,7 +560,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       for (const eventType of ['paste', 'beforeinput']) {
         await page.evaluate(`window.setEditorProject(${JSON.stringify(eventType === 'paste' ? 'docs' : '.workspace')})`)
         await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-        const uploaded = page.waitForResponse(response => response.url().endsWith('/api/upload-into'))
+        const uploaded = page.waitForResponse(response => response.url().endsWith('/api/agent/attachments'))
         const prevented = await page.evaluate<boolean>(`(() => {
           const element = document.querySelector('[contenteditable="true"][aria-placeholder="텍스트 입력"]')
           const eventType = ${JSON.stringify(eventType)}
@@ -581,15 +581,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       assert.equal(uploads, 2)
       for (const body of uploadBodies) {
-        assert.match(body, /name="project"\r\n\r\n\.workspace\r\n/, 'attachments belong to the root even when editing Documents')
-        assert.match(body, /name="destDir"\r\n\r\n\.mew\/temp\/assets\r\n/)
+        assert.ok(!body.includes('name="destDir"'), 'agent attachments store under the device-local Mew path')
+        assert.ok(!body.includes('name="projectRoot"'), 'agent attachments do not require a matching project root')
       }
       assert.equal(await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).count(), 2)
       assert.equal(await draft.locator('img:not(.cm-widgetBuffer)').count(), 0, 'photos stay in attachment tags, never the text document')
       await draft.press('Control+Enter')
       const photoPrompt = await page.evaluate<{ text: string; images: unknown[] }>("window.agentMessages.find(message => message.type === 'prompt')")
-      assert.match(photoPrompt.text, /\[\[\.workspace:\.mew\/assets\/clipboard-1.png\]\]/)
-      assert.equal(photoPrompt.text, '사진 [[.workspace:.mew/assets/clipboard-1.png]][[.workspace:.mew/assets/clipboard-2.png]]두 장', 'paste and beforeinput preserve inline positions in the sent prompt')
+      assert.match(photoPrompt.text, /\[\[mew-attachment:123e4567-e89b-42d3-a456-426614174001\/clipboard-1\.png\]\]/)
+      assert.equal(photoPrompt.text, '사진 [[mew-attachment:123e4567-e89b-42d3-a456-426614174001/clipboard-1.png]][[mew-attachment:123e4567-e89b-42d3-a456-426614174002/clipboard-2.png]]두 장', 'paste and beforeinput preserve inline positions in the sent prompt')
       assert.equal(photoPrompt.images.length, 2)
       await page.evaluate('window.agentMessages=[]')
       await page.evaluate("window.setEditorProject('docs')")
@@ -817,7 +817,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       for (let attempt = 0; !releaseUpload && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 10))
       await page.getByRole('button', { name: '취소', exact: true }).click()
       await page.locator('[data-agent-queue]').getByRole('button', { name: '편집', exact: true }).click()
-      const lateResponse = page.waitForResponse(response => response.url().includes('/api/upload-into'))
+      const lateResponse = page.waitForResponse(response => response.url().includes('/api/agent/attachments'))
       holdUpload = false
       releaseUpload!()
       await lateResponse

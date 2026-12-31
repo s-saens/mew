@@ -8,6 +8,7 @@ import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION } from '@agentclie
 import { spawn } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
 import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
+import { AGENT_ATTACHMENT_PROJECT } from '../shared/agent-attachment.ts'
 
 test('buildAgentPromptContentBlocks selects image, audio, and resource_link blocks from ACP promptCapabilities', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-prompt-media-'))
@@ -137,6 +138,39 @@ test('buildAgentPromptContentBlocks selects image, audio, and resource_link bloc
   assert.deepEqual(standalone, [
     { type: 'text', text: 'standalone' },
     { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' },
+  ])
+})
+
+test('buildAgentPromptContentBlocks resolves device-local mew-attachment files regardless of workspaceRoot', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-prompt-device-'))
+  const dataDir = path.join(root, 'mew-data')
+  const otherWorkspace = path.join(root, 'mew-link')
+  fs.mkdirSync(dataDir, { recursive: true })
+  fs.mkdirSync(otherWorkspace, { recursive: true })
+  const prevDataDir = process.env.MEW_DATA_DIR
+  process.env.MEW_DATA_DIR = dataDir
+  t.after(() => {
+    if (prevDataDir === undefined) delete process.env.MEW_DATA_DIR
+    else process.env.MEW_DATA_DIR = prevDataDir
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  const { saveAgentAttachment } = await import(`./agent-attachments.ts?t=${Date.now()}`)
+  const temp = path.join(root, 'photo.tmp')
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x77])
+  fs.writeFileSync(temp, pngBytes)
+  const saved = saveAgentAttachment(temp, 'photo.png', 'image/png')
+  assert.equal(saved.project, AGENT_ATTACHMENT_PROJECT)
+
+  const blocks = await buildAgentPromptContentBlocks({
+    promptText: `look [[${saved.project}:${saved.path}]]`,
+    promptCapabilities: { image: true },
+    workspaceRoot: otherWorkspace,
+    account: null,
+  })
+  assert.deepEqual(blocks, [
+    { type: 'text', text: `look [[${saved.project}:${saved.path}]]` },
+    { type: 'image', data: pngBytes.toString('base64'), mimeType: 'image/png' },
   ])
 })
 

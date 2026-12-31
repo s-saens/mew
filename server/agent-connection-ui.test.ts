@@ -214,7 +214,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.route('http://mew-connection.test/**', async route => {
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-        if (pathname === '/api/upload-into') return route.fulfill({ json: { relPath: '.mew/assets/startup.png' } })
+        if (pathname === '/api/agent/attachments') return route.fulfill({ json: { ok: true, project: 'mew-attachment', relPath: '123e4567-e89b-42d3-a456-426614174000/startup.png' } })
         if (pathname === '/api/user-ui/antigravity-instructions') {
           if (route.request().method() === 'PUT') {
             const payload = route.request().postDataJSON() as { state: { disableMewInstructions: boolean }; initialize?: boolean }

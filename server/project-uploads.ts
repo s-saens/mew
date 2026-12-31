@@ -56,10 +56,13 @@ async function reap(directory: string, pending: Map<string, Pending>) {
 
 type UploadTarget = (req: express.Request, res: express.Response) => string | undefined
 
-export function createProjectUploads(directory: string, targetFor: UploadTarget) {
+export function createProjectUploads(directory: string, targetFor: UploadTarget, options?: { projectScoped?: boolean }) {
+  const projectScoped = options?.projectScoped !== false
   const pending = new Map<string, Pending>()
   const attempts = new Map<string, number[]>()
-  const scope = (req: express.Request) => JSON.stringify([authOf(req).email, workspacePaths.root, workspacePaths.docsRoot, projectUploadPath(req)])
+  const scope = (req: express.Request) => projectScoped
+    ? JSON.stringify([authOf(req).email, workspacePaths.root, workspacePaths.docsRoot, projectUploadPath(req)])
+    : JSON.stringify([authOf(req).email, projectUploadPath(req)])
   const partPath = (id: string) => path.join(directory, id + '.part')
   const storage = multer.diskStorage({
     destination: (_req, _file, done) => fs.mkdir(directory, { recursive: true, mode: 0o700 }, err => done(err, directory)),

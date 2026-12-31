@@ -88,17 +88,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           return route.fulfill({ json: { drawings, projectRoot: workspace } })
         }
         if (pathname.startsWith('/api/agent/drawings/')) return route.fulfill({ json: drawings.find(record => record.id === pathname.split('/').at(-1)) })
-        if (pathname === '/api/upload-into') {
+        if (pathname === '/api/agent/attachments') {
           if (failUpload) { failUpload = false; return route.fulfill({ status: 503, json: { error: '다시 시도할 수 있는 첨부 오류' } }) }
           const body = request.postDataBuffer()!
           uploads.push(body.toString('latin1'))
-          const relPath = `.mew/temp/assets/drawing-${uploads.length}.png`
+          const uuid = `123e4567-e89b-42d3-a456-42661417400${uploads.length}`
+          const relPath = `${uuid}/drawing-${uploads.length}.png`
           const pngStart = body.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
           const pngEnd = pngStart >= 0 ? body.indexOf(Buffer.from('IEND'), pngStart) : -1
           if (pngStart >= 0 && pngEnd >= 0) uploadedFiles.set(relPath, body.subarray(pngStart, pngEnd + 8))
-          return route.fulfill({ json: { relPath } })
+          return route.fulfill({ json: { ok: true, project: 'mew-attachment', relPath } })
         }
-        if (pathname === '/api/raw') {
+        if (pathname === '/api/agent/attachments/file') {
           const file = uploadedFiles.get(url.searchParams.get('path') ?? '')
           return file ? route.fulfill({ contentType: 'image/png', body: file }) : route.fulfill({ status: 404, body: 'not found' })
         }
@@ -287,8 +288,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(drawings.length, 1, 'attachment retries reuse the same SVG history entry')
       await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).waitFor()
       assert.ok(uploads[0].includes('image/png'))
-      assert.ok(uploads[0].includes('.mew/temp/assets'))
-      assert.ok(uploads[0].includes('/workspace'))
+      assert.ok(!uploads[0].includes('projectRoot'), 'device-local agent attachments do not bind to a project root')
       assert.ok(drawings[0].svg.includes('<metadata id="mew-drawing">'))
       assert.ok(drawings[0].svg.includes('data:image/png;base64,'))
       assert.ok(drawings[0].svg.includes('<rect'))
@@ -325,8 +325,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await save.click()
       await dialog.waitFor({ state: 'detached' })
       assert.equal(uploads.length, 2)
-      assert.equal(uploadedFiles.has('.mew/temp/assets/drawing-1.png'), true, 'original photo remains preserved on disk')
-      assert.equal(uploadedFiles.has('.mew/temp/assets/drawing-2.png'), true, 'edited photo is uploaded separately')
+      assert.equal(uploadedFiles.has('123e4567-e89b-42d3-a456-426614174001/drawing-1.png'), true, 'original photo remains preserved on disk')
+      assert.equal(uploadedFiles.has('123e4567-e89b-42d3-a456-426614174002/drawing-2.png'), true, 'edited photo is uploaded separately')
       assert.equal(await composer.locator('[data-attachment-token]').count(), 1, 'editing a photo replaces the original tag in place instead of appending')
       await page.getByRole('button', { name: 'drawing-2.png 사진 미리보기', exact: true }).click()
       const secondPreview = page.getByRole('dialog', { name: 'drawing-2.png 사진 미리보기', exact: true })
@@ -350,8 +350,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '전송', exact: true }).click()
       const sentPrompt = await page.evaluate<{ type: string; text?: string; attachments?: { path: string }[] } | undefined>('window.sentMessages.find(message => message.type === "prompt")')
       assert.ok(sentPrompt, 'edited message is submitted')
-      assert.equal(sentPrompt.text, '앞 [[.workspace:.mew/temp/assets/drawing-3.png]] 뒤')
-      assert.deepEqual(sentPrompt.attachments?.map(file => file.path), ['.mew/temp/assets/drawing-3.png'])
+      assert.equal(sentPrompt.text, '앞 [[mew-attachment:123e4567-e89b-42d3-a456-426614174003/drawing-3.png]] 뒤')
+      assert.deepEqual(sentPrompt.attachments?.map(file => file.path), ['123e4567-e89b-42d3-a456-426614174003/drawing-3.png'])
 
       await composer.press('Control+Alt+d')
       await dialog.waitFor()

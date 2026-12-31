@@ -7,7 +7,7 @@ import { isAgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { isFastMode } from '../shared/agent-fast-mode.ts'
 import { agentDisplayMessage } from '../shared/agent-display.ts'
 import { validAgentConnectionProbeId, type AgentConnectionPing, type AgentConnectionPong, type AgentConnectionReady } from '../shared/agent-connection.ts'
-import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, attachmentPrompt, isUploadedAttachmentPath, type AgentAttachmentInput } from '../shared/agent-attachment.ts'
+import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, attachmentPrompt, isUploadedAttachmentPath, isUploadedAttachmentRef, type AgentAttachmentInput } from '../shared/agent-attachment.ts'
 import { validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { watchSocketAccess } from './access-socket.ts'
 import { webSocketOriginAllowed } from './websocket-origin.ts'
@@ -100,7 +100,7 @@ function validAttachments(value: unknown): AgentAttachmentInput[] | undefined {
   if (!Array.isArray(value)) return undefined
   const files: AgentAttachmentInput[] = value.filter(file =>
     typeof file?.project === 'string' && typeof file?.path === 'string'
-    && isUploadedAttachmentPath(file.path) && typeof file?.mimeType === 'string',
+    && isUploadedAttachmentRef(file.project, file.path) && typeof file?.mimeType === 'string',
   ).map(file => ({
     project: file.project, path: file.path, mimeType: file.mimeType,
     image: validImages([file.image])[0],

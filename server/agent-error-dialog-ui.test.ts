@@ -76,11 +76,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.route('https://mew-attachment-error.test/**', async route => {
       const pathname = new URL(route.request().url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-      if (pathname === '/api/upload-into/chunk') {
+      if (pathname === '/api/agent/attachments/chunk') {
         chunkRequests.push(new URL(route.request().url()).searchParams.get('total')!)
         return route.fulfill({ status: 503, json: { error: '첨부 서버 오류 상세' } })
       }
-      if (pathname === '/api/upload-into') {
+      if (pathname === '/api/agent/attachments') {
         if (holdUpload) await new Promise<void>(resolve => { releaseUpload = resolve; markHeld?.() })
         return route.fulfill({ status: 503, json: { error: '첨부 서버 오류 상세' } })
       }
@@ -106,7 +106,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await show('first')
     await input.waitFor()
     const upload = async () => {
-      const request = page.waitForRequest(request => new URL(request.url()).pathname === '/api/upload-into')
+      const request = page.waitForRequest(request => new URL(request.url()).pathname === '/api/agent/attachments')
       await input.evaluate(element => {
         const view = element.ownerDocument.defaultView!
         const transfer = new view.DataTransfer()
@@ -182,7 +182,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await held
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'attached' })
     await page.evaluate("window.setForeground('editor')")
-    let response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into')
+    let response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/agent/attachments')
     releaseUpload!()
     await response
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'detached' })
@@ -198,7 +198,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await held
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'attached' })
     await page.evaluate('window.setWorkspaceActive(false)')
-    response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into')
+    response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/agent/attachments')
     releaseUpload!()
     await response
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'detached' })
@@ -214,7 +214,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await held
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'attached' })
     await show('second')
-    response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into')
+    response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/agent/attachments')
     releaseUpload!()
     await response
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'detached' })

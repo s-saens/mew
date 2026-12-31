@@ -1,5 +1,5 @@
-import { UPLOADED_ATTACHMENT_TOKEN, attachmentPrompt, type AgentAttachmentRef } from '../../shared/agent-attachment.ts'
-export { attachmentPrompt, withoutAttachmentTokens } from '../../shared/agent-attachment.ts'
+import { AGENT_ATTACHMENT_PROJECT, attachmentPrompt, matchUploadedAttachmentTokens, type AgentAttachmentRef } from '../../shared/agent-attachment.ts'
+export { AGENT_ATTACHMENT_PROJECT, attachmentPrompt, withoutAttachmentTokens } from '../../shared/agent-attachment.ts'
 
 type FileReference = { from: number; to: number; token: string; project: string; path: string; title?: string }
 export type ProjectReference = { from: number; to: number; token: string; path: string; name: string }
@@ -26,7 +26,7 @@ export function projectReferenceTokens(text: string): ProjectReference[] {
 
 export function documentReferenceTokens(text: string): FileReference[] {
   const legacy: FileReference[] = [...text.matchAll(/\[\[([^:[\]\r\n]+):([^\r\n[\]]+)\]\]/g)]
-    .filter(match => match[1] !== 'mew-upload' && match[1] !== 'mew-document' && match[1] !== 'mew-project' && !/^\.mew\/(?:temp\/assets|assets|files)\//.test(match[2]))
+    .filter(match => match[1] !== 'mew-upload' && match[1] !== 'mew-document' && match[1] !== 'mew-project' && match[1] !== AGENT_ATTACHMENT_PROJECT && !/^\.mew\/(?:temp\/assets|assets|files)\//.test(match[2]))
     .map(match => ({ from: match.index, to: match.index + match[0].length, token: match[0], project: match[1], path: match[2] }))
   const titled: FileReference[] = [...text.matchAll(/\[\[mew-document:([^:[\]\r\n]+):((?:\\[^\r\n]|[^\r\n[\]\\])+)\]\]/g)].flatMap(match => {
     const body = match[2]
@@ -45,12 +45,13 @@ export function documentReferenceTokens(text: string): FileReference[] {
   return [...legacy, ...titled].sort((a, b) => a.from - b.from)
 }
 
-export const COMPOSER_ATTACHMENT_TOKEN = /\[\[(?:[^:\]\n]+:\.mew\/(?:temp\/assets|assets|files)\/[^\]\n]+|mew-upload:[^\]\n]+)\]\]/g
+export const COMPOSER_ATTACHMENT_TOKEN = new RegExp(
+  `\\[\\[(?:${AGENT_ATTACHMENT_PROJECT}:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}/[^/\\\\\\]\\r\\n\\0]+|[^:\\]\\n]+:\\.mew/(?:temp/assets|assets|files)/[^\\]\\n]+|mew-upload:[^\\]\\n]+)\\]\\]`,
+  'g',
+)
 
 export function uploadedAttachmentTokens(text: string): FileReference[] {
-  return [...text.matchAll(UPLOADED_ATTACHMENT_TOKEN)].map(match => ({
-    from: match.index, to: match.index + match[0].length, token: match[0], project: match[1], path: match[2],
-  }))
+  return matchUploadedAttachmentTokens(text)
 }
 
 export function composerAttachmentOccurrence(

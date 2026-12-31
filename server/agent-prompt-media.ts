@@ -4,14 +4,16 @@ import { pathToFileURL } from 'node:url'
 import type { ContentBlock, PromptCapabilities } from '@agentclientprotocol/sdk'
 import {
   AGENT_AUDIO_MIME_TYPES,
+  AGENT_ATTACHMENT_PROJECT,
   AGENT_IMAGE_MIME_TYPES,
   MAX_AGENT_AUDIO_BYTES,
   MAX_AGENT_IMAGE_BYTES,
-  UPLOADED_ATTACHMENT_TOKEN,
   guessAttachmentMimeType,
-  isUploadedAttachmentPath,
+  isUploadedAttachmentRef,
+  matchUploadedAttachmentTokens,
   type AgentAttachmentInput,
 } from '../shared/agent-attachment.ts'
+import { resolveAgentAttachmentPath } from './agent-attachments.ts'
 import { WORKSPACE_PROJECT, pathsForWorkspace, resolveProjectPath, workspaceContext } from './paths.ts'
 
 export type PromptImage = { data: string; mimeType: string }
@@ -27,13 +29,18 @@ async function resolveAttachmentFile(
   project: string,
   relPath: string,
 ): Promise<ResolvedAttachmentFile | null> {
-  if (!isUploadedAttachmentPath(relPath)) return null
-  let absPath: string
-  try {
-    absPath = workspaceContext.run(pathsForWorkspace(workspaceRoot, account), () => resolveProjectPath(project, relPath))
-  } catch {
-    return null
+  if (!isUploadedAttachmentRef(project, relPath)) return null
+  let absPath: string | null
+  if (project === AGENT_ATTACHMENT_PROJECT) {
+    absPath = resolveAgentAttachmentPath(relPath)
+  } else {
+    try {
+      absPath = workspaceContext.run(pathsForWorkspace(workspaceRoot, account), () => resolveProjectPath(project, relPath))
+    } catch {
+      return null
+    }
   }
+  if (!absPath) return null
   try {
     const stat = await fs.stat(absPath)
     return stat.isFile() ? { absPath, size: stat.size } : null
@@ -73,7 +80,7 @@ function collectAttachments(
   }
 
   const pushEntry = (project: string, relPath: string, mimeType: string, image?: PromptImage) => {
-    if (!isUploadedAttachmentPath(relPath)) return
+    if (!isUploadedAttachmentRef(project, relPath)) return
     const key = `${project}\0${relPath}`
     if (seen.has(key)) return
     seen.add(key)
@@ -93,10 +100,8 @@ function collectAttachments(
     }
   }
 
-  for (const match of promptText.matchAll(UPLOADED_ATTACHMENT_TOKEN)) {
-    const project = match[1]
-    const relPath = match[2]
-    if (project && relPath) pushEntry(project, relPath, '')
+  for (const match of matchUploadedAttachmentTokens(promptText)) {
+    pushEntry(match.project, match.path, '')
   }
 
   return { entries, usedImages }
