@@ -286,8 +286,24 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await chat.waitFor()
       await page.waitForFunction("Object.keys(window.sockets).some(key => key.startsWith('/ws/empty::'))")
       assert.ok(putRequests.some(req => req.workspacePath === '/ws/empty' && req.tabs.length === 1 && req.tabs[0].cwd === '/ws/empty'))
+
+      // The top bar names the open session's project in its center, between the usage summary and the tools.
+      const barProject = page.locator('[data-agent-bar-project]')
+      const bar = (await page.locator('[data-agent-tab-bar="agent"]').boundingBox())!
+      const nameBox = (await barProject.boundingBox())!
+      const leadingBox = (await page.locator('[data-agent-bar-leading]').boundingBox())!
+      const toolsBox = (await page.locator('[data-agent-bar-tools]').boundingBox())!
+      assert.equal(await barProject.textContent(), 'empty')
+      assert.ok(Math.abs(nameBox.x + nameBox.width / 2 - bar.x - bar.width / 2) <= 1, 'the project name is centered in the bar')
+      assert.ok(leadingBox.x + leadingBox.width <= nameBox.x && nameBox.x + nameBox.width <= toolsBox.x, 'the project name overlaps nothing')
+      if (process.env.MEW_TEST_SHOT) await page.screenshot({ path: `${process.env.MEW_TEST_SHOT}-bar-${width}.png` })
       await page.keyboard.press('Escape')
       await chat.waitFor({ state: 'hidden' })
+      assert.equal(await barProject.count(), 0, 'the grid names projects in its dividers instead')
+      await page.locator('[data-agent-session-card="a1"]').click()
+      await page.locator('[data-agent-bar-project="/ws/alpha"]').waitFor()
+      await page.keyboard.press('Escape')
+      await barProject.waitFor({ state: 'detached' })
 
       // The lifted card previews the number of the slot it will take.
       if (!phone) {

@@ -3046,6 +3046,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
       <AgentSessionBar
         leading={<AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} canViewSessions={allowTerminal} />}
+        projectPath={shown?.mode === 'chat' ? shown.workspacePath ?? workspacePath : null}
         onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
         onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
         {(() => {
@@ -3497,8 +3498,8 @@ function AgentPopupTabs({
   )
 }
 
-/** Top bar of the agent panel: desktop drag grip, optional leading status, runtime-independent tools, and close. */
-function AgentSessionBar({ leading, onAdd, onCloseSession, onReopen, onClosePanel, children }: { leading?: ReactNode; children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
+/** Top bar of the agent panel: desktop drag grip, optional leading status, the open session's project, runtime-independent tools, and close. */
+function AgentSessionBar({ leading, projectPath, onAdd, onCloseSession, onReopen, onClosePanel, children }: { leading?: ReactNode; projectPath: string | null; children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
   useUiLocale()
   const dock = useDock()
   const ref = useRef<HTMLDivElement>(null)
@@ -3508,11 +3509,16 @@ function AgentSessionBar({ leading, onAdd, onCloseSession, onReopen, onClosePane
     reopenTab: onReopen,
   })
   return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} onBlur={event => { if (event.target === event.currentTarget) delete event.currentTarget.dataset.quietFocus }} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
-    <DockGrip group="agent" />
-    {leading && <div data-agent-bar-leading className="ml-1 flex min-w-0 items-center gap-1">{leading}</div>}
-    <span className="flex-1" />
-    <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
-    {(!dock || dock.desktop) && <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />}
+    {/* Equal sides center the project name in the bar; it shifts and truncates before the tools shrink. */}
+    <div className="flex min-w-0 flex-1 items-center">
+      <DockGrip group="agent" />
+      {leading && <div data-agent-bar-leading className="ml-1 flex min-w-0 items-center gap-1">{leading}</div>}
+    </div>
+    {projectPath && <span data-agent-bar-project={projectPath} data-tip={projectPath} className="min-w-0 max-w-1/3 truncate px-2 text-xs font-medium text-ink">{projectSectionLabel(projectPath)}</span>}
+    <div className={`flex items-center justify-end ${projectPath ? 'flex-1' : ''}`}>
+      <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
+      {(!dock || dock.desktop) && <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />}
+    </div>
   </div>
 }
 
