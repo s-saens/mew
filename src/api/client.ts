@@ -143,6 +143,11 @@ export type AgentModelOption = { modelId: string; name: string }
 
 export type AgentThinkingOption = { configId: string; options: { id: string; name: string }[] }
 
+/** 연결 전에 보여 줄, 새 세션이 실제로 시작할 값 */
+export type AgentSessionDefaults = AgentRuntimeDefault & { modeName?: string }
+
+export type AgentModelCatalog = { models: AgentModelOption[]; thinking?: AgentThinkingOption | null; defaults?: AgentSessionDefaults }
+
 export type WorkspaceFileLink = { path: string; line: number | null } & ({ project: string } | { external: true })
 
 export interface AgentCwdSuggestions {
@@ -724,9 +729,9 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch('/api/agent-task-bindings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bindings }) }).then(json<{ bindings: AgentTaskBindings }>)
   }
 
-  function fetchAgentModels(runtime: string, signal?: AbortSignal): Promise<{ models: AgentModelOption[]; thinking?: AgentThinkingOption | null }> {
+  function fetchAgentModels(runtime: string, signal?: AbortSignal): Promise<AgentModelCatalog> {
     return mewFetch(`/api/agent-runtimes/${encodeURIComponent(runtime)}/models`, { signal })
-      .then(json<{ models: AgentModelOption[]; thinking?: AgentThinkingOption | null }>)
+      .then(json<AgentModelCatalog>)
   }
 
   /** 에이전트 마크다운의 로컬 경로를 현재 워크스페이스 안의 파일로 검증·해석한다. */

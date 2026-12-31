@@ -14,7 +14,7 @@ import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../
 import { agentReplySource } from './agent-reply-context.ts'
 import { agentExecutionOptionsLine, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { isFastMode, supportedSpeed, type FastConfig, type FastMode } from '../shared/agent-fast-mode.ts'
-import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID, claudeModelName } from '../shared/codex-models.ts'
+import { splitCodexModelId, splitModelVariant, modelVariantId, usesCompositeEffort, MODEL_EFFORT_CONFIG_ID, claudeModelName } from '../shared/codex-models.ts'
 // ACP(Agent Client Protocol) 클라이언트 — 에이전트를 child process로 띄우고 **워크스페이스**에 묶는다.
 // 벤더 전환은 spawn 대상 교체다(런타임 등록표 RUNTIMES). 자체 어댑터 인터페이스는 두지 않는다 — ACP가 인터페이스다.
 // 결정 기준본: docs/decisions/0034-mew-agent-panel-acp-reintroduction.md,
@@ -361,6 +361,42 @@ const knownThinking = new Map<string, ThinkingState | null>()
 export const thinkingByRuntime = (runtime: string) => knownThinking.get(`${agentSettingsAccount() ?? ''} ${runtime}`) ?? null
 
 const knownModels = new Map<string, ModelInfo[]>()
+
+/** 새 세션이 저장된 기본값까지 적용한 뒤 실제로 선 상태 — 저장값이 비었을 때 화면에 보일 기본값이다 */
+const knownDefaults = new Map<string, { modelId?: string; thinkingId?: string; modes: SessionModeState | null }>()
+
+/** 저장된 권한 모드를 광고받은 목록에서 고른다. 환경변수는 운영자가 강제한 값이라 저장값보다 앞선다. */
+function defaultMode(modes: SessionModeState, saved: AgentRuntimeDefault | null) {
+  // 저장값이 없거나 런타임이 더는 그 id를 광고하지 않으면 ADR 0037의 전체 허용 후보 순서로 폴백한다.
+  const wanted = MODE_OVERRIDE ? [MODE_OVERRIDE] : saved?.modeId ? [saved.modeId, ...FULL_ACCESS_MODES] : FULL_ACCESS_MODES
+  return wanted.find((id) => modes.availableModes.some((mode) => mode.id === id))
+}
+
+/** 지금 새 세션을 열면 걸릴 모델·노력도·권한. #applyDefaults와 같은 규칙이라 연결 전에도 실제 값을 보여 줄 수 있다. */
+export function newSessionDefaults(runtime: string): AgentRuntimeDefault & { modeName?: string } {
+  const key = `${agentSettingsAccount() ?? ''} ${runtime}`
+  const known = knownDefaults.get(key)
+  const models = knownModels.get(key) ?? []
+  const thinking = knownThinking.get(key)
+  let saved: AgentRuntimeDefault | null = null
+  try { saved = readAgentDefault(runtime) } catch { /* 깨진 기본값 파일은 #applyDefaults처럼 건너뛴다 */ }
+
+  let modelId = models.some((model) => model.modelId === saved?.modelId) ? saved?.modelId : known?.modelId
+  let thinkingId: string | undefined
+  if (usesCompositeEffort(runtime, thinking)) {
+    // 노력도가 모델 id에 들어 있다. 노력도는 모델 다음에 적용되므로 저장된 노력도가 이긴다.
+    if (modelId && saved?.thinkingId) {
+      modelId = modelVariantId(runtime, models, splitModelVariant(runtime, modelId, models).model, saved.thinkingId) ?? modelId
+    }
+  } else if (thinking?.configId) {
+    // 후보 목록은 마지막으로 본 모델의 것이다. 다른 모델이 저장돼 있으면 목록에 없어도 저장값을 믿는다.
+    const savedApplies = saved?.thinkingId && (modelId !== known?.modelId || thinking.options.some((option) => option.id === saved.thinkingId))
+    thinkingId = savedApplies ? saved?.thinkingId : known?.thinkingId
+  }
+  const modes = known?.modes
+  const modeId = modes ? defaultMode(modes, saved) ?? modes.currentModeId : undefined
+  return { modelId, thinkingId, modeId, modeName: modes?.availableModes.find((mode) => mode.id === modeId)?.name }
+}
 
 export const modelsByRuntime = (): Record<string, ModelInfo[]> => {
   const prefix = `${agentSettingsAccount() ?? ''} `
@@ -923,10 +959,7 @@ export class AgentSession {
 
     const modes = this.#modes
     if (modes) {
-      // 환경변수는 운영자가 서버 전체에 강제한 값이라 UI 저장값보다 우선한다. 저장값이 없거나 런타임이
-      // 더는 그 id를 광고하지 않으면 ADR 0037의 전체 허용 후보 순서로 안전하게 폴백한다.
-      const wanted = MODE_OVERRIDE ? [MODE_OVERRIDE] : saved?.modeId ? [saved.modeId, ...FULL_ACCESS_MODES] : FULL_ACCESS_MODES
-      const pick = wanted.find((id) => modes.availableModes.some((mode) => mode.id === id))
+      const pick = defaultMode(modes, saved)
       if (pick && pick !== modes.currentModeId) {
         await this.setMode(pick).catch((err: unknown) => {
           console.error(`[mew:agent:${this.runtime}] 권한 모드 ${pick} 적용 실패:`, err)
@@ -941,6 +974,10 @@ export class AgentSession {
         console.error(`[mew:agent:${this.runtime}] 추론 정도 ${thinkingId} 적용 실패:`, err)
       })
     }
+
+    knownDefaults.set(`${this.#account ?? ''} ${this.runtime}`, {
+      modelId: this.#models?.currentModelId, thinkingId: this.#thinking?.currentValue, modes: this.#modes,
+    })
   }
 
   #client(): Client {

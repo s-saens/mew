@@ -129,7 +129,7 @@ import { searchLocalSessionHistory } from './agent-session-search-service.ts'
 import { deleteAgentHistorySession } from './agentTranscript.ts'
 import { isAcpRuntime } from './agentRuntimes.ts'
 import { MAX_HISTORY_QUERY_LENGTH } from '../shared/agent-session-search.ts'
-import { DEFAULT_RUNTIME, acpRuntimeList, acpSurfaceRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
+import { DEFAULT_RUNTIME, acpRuntimeList, acpSurfaceRuntimeList, newSessionDefaults, probeModels, thinkingByRuntime } from './agentAcp.ts'
 import { createAgentAuthRouter } from './agent-auth-routes.ts'
 import { resolveWorkspaceLink } from './workspaceLinks.ts'
 import { installRuntime, logoutRuntime, previewRuntimeRemoval, runtimeInstallResult, runtimeStatusesAsync, RuntimeInstallError, uninstallRuntime } from './agentRuntimeInstall.ts'
@@ -2429,7 +2429,7 @@ export function createApiApp() {
       res.status(400).json({ error: 'Unsupported agent runtime' })
       return
     }
-    try { res.json({ models: await probeModels(runtime), thinking: thinkingByRuntime(runtime) }) }
+    try { res.json({ models: await probeModels(runtime), thinking: thinkingByRuntime(runtime), defaults: newSessionDefaults(runtime) }) }
     catch { res.status(502).json({ error: 'Could not load agent models' }) }
   })
 

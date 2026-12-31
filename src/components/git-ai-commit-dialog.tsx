@@ -190,7 +190,7 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
   onStartedRef.current = onStarted
 
   const active = gitAiCommitActive(job)
-  const catalog = useAgentChoiceCatalog(selected)
+  const catalog = useAgentChoiceCatalog(selected, { resolveDefaults: true })
 
   useEffect(() => {
     if (!loading) onJobChangeRef.current?.(job)

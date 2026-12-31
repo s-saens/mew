@@ -8,7 +8,7 @@ import { cachedAgentRuntimes, refreshAgentRuntimes, subscribeAgentRuntimes } fro
 import { loadRuntimeOrder } from '../utils/agent-runtime-options'
 import { orderAgentRuntimes, runtimeOf } from './agentRuntimes'
 import { HeaderSelect } from './agent-header-select'
-import type { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
+import { unresolvedOption, type useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
 
 /** 입력칸의 런타임 아이콘 — 모델·노력도·권한처럼 위로 펼치는 드롭다운. 설치된 런타임만 고른다. */
 export function ComposerRuntimeButton({
@@ -92,19 +92,17 @@ export function AgentComposerChoiceBar({
 }) {
   useUiLocale()
   const runtime = value?.runtime ?? ''
-  const { catalog: currentCatalog, composite, selected, displayModels, efforts, withModel, withEffort } = catalog
+  const { catalog: currentCatalog, resolved, composite, selected, displayModels, efforts, withModel, withEffort } = catalog
   const loadingModels = !!runtime && !currentCatalog
   const modelOptions = [
-    { id: '', label: loadingModels ? uiText('불러오는 중…') : uiText('기본') },
+    ...unresolvedOption(selected.model, loadingModels),
     ...displayModels.map(model => ({ id: model.modelId, label: model.name })),
   ]
-  const showEffort = !!value && (efforts.length > 0 || (!composite && !!value.thinkingId))
-  const effortValue = composite ? selected.effort ?? '' : value?.thinkingId ?? ''
+  const showEffort = efforts.length > 0
+  const effortValue = (composite ? selected.effort : resolved?.thinkingId) ?? ''
   const effortOptions = [
-    ...(!composite ? [{ id: '', label: uiText('기본') }] : []),
+    ...unresolvedOption(effortValue, loadingModels),
     ...efforts.map(option => ({ id: option.id, label: option.name })),
-    ...(!composite && value?.thinkingId && !efforts.some(option => option.id === value.thinkingId)
-      ? [{ id: value.thinkingId, label: value.thinkingId }] : []),
   ]
 
   return (

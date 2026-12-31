@@ -179,7 +179,7 @@ import { CommandButtonMenu } from './CommandButtonMenu'
 import { OtherProjectAgentSync, type OtherProjectSnapshot } from './other-project-agent-sync'
 import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
 import type { AgentChoice } from '../../shared/agent-choice'
-import { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
+import { unresolvedOption, useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
 
 /** ACP가 주는 이름은 영어다 — 아는 모드만 우리 말로 바꾸고 나머지는 그대로 쓴다 */
 const MODE_LABEL: Record<string, string> = {
@@ -4821,14 +4821,20 @@ function AgentSessionView({
   // 입력창에서 고른 다음 런타임 — 쉬고 있으면 바로, 작업 중이면 그 턴과 대기 메시지가 끝난 뒤 갈아탄다.
   // 기다리는 동안 보낸 메시지는 시작 대기열에 남았다가 새 런타임 세션으로 간다.
   const [pendingChoice, setPendingChoice] = useState<AgentChoice | null>(null)
-  const pendingCatalog = useAgentChoiceCatalog(pendingChoice)
+  const pendingCatalog = useAgentChoiceCatalog(pendingChoice, { resolveDefaults: true })
+  const pendingLoading = !pendingCatalog.catalog
+  const pendingEffort = (pendingCatalog.composite ? pendingCatalog.selected.effort : pendingCatalog.resolved?.thinkingId) ?? ''
+  const pendingModeId = pendingCatalog.defaults?.modeId ?? ''
+  const pendingMode = { id: pendingModeId, label: MODE_LABEL[pendingModeId] ?? pendingCatalog.defaults?.modeName ?? '—' }
   const chooseRuntime = (next: string) => {
     setPendingChoice(next === runtime ? null : { runtime: next, modelId: '' })
   }
   const pickPending = (choice: AgentChoice | null) => {
     if (!choice) return
     setPendingChoice(choice)
-    if (choice.modelId || choice.thinkingId) void api.saveAgentDefault(choice.runtime, { modelId: choice.modelId || undefined, thinkingId: choice.thinkingId })
+    // 저장은 런타임 기본값 전체를 갈아끼우므로 고르지 않은 값도 화면에 보이는 그대로 싣는다
+    const { modelId, thinkingId } = pendingCatalog.resolve(choice)
+    if (modelId || thinkingId) void api.saveAgentDefault(choice.runtime, { modelId: modelId || undefined, thinkingId, modeId: pendingCatalog.defaults?.modeId })
       .catch((error: unknown) => setErrorDetail({ title: uiText("에이전트 기본값 저장 실패"), detail: String(error) }))
   }
   useEffect(() => {
@@ -5081,9 +5087,9 @@ function AgentSessionView({
         attachments: draftAttachments.map(({ image: _image, ...file }) => queuedAttachmentInput(file)),
         skills: selectedSkillNames(text, skills),
         settings: { runtime: pendingChoice.runtime, execution, modelId: pendingChoice.modelId || undefined, thinkingId: pendingChoice.thinkingId, thinkingConfigId: pendingChoice.thinkingConfigId,
-          model: pendingChoice.modelId && pendingCatalog.displayModels.find(model => model.modelId === pendingCatalog.selected.model)?.name || '—',
-          thinking: pendingCatalog.efforts.find(option => option.id === (pendingCatalog.composite ? pendingCatalog.selected.effort : pendingChoice.thinkingId))?.name ?? '—',
-          permission: '—' } })
+          model: pendingCatalog.displayModels.find(model => model.modelId === pendingCatalog.selected.model)?.name ?? '—',
+          thinking: pendingCatalog.efforts.find(option => option.id === pendingEffort)?.name ?? '—',
+          permission: pendingMode.label } })
       setStartupPrompts(startupQueue.snapshot())
       recordAgentInputHistory(tabId, written, inputScope)
       historyIndexRef.current = null
@@ -5412,7 +5418,7 @@ function AgentSessionView({
     : selectableModels?.currentModelId ?? ''
   const displayedModelId = pendingChoice ? pendingCatalog.selected.model : composerModelId
   const displayedModels = pendingChoice
-    ? [{ id: '', label: uiText("기본") }, ...pendingCatalog.displayModels.map(model => ({ id: model.modelId, label: model.name }))]
+    ? [...unresolvedOption(pendingCatalog.selected.model, pendingLoading), ...pendingCatalog.displayModels.map(model => ({ id: model.modelId, label: model.name }))]
     : modelOptions
   const composerThinkingId = editingSettings && legacyAntigravityComposer ? editingSettings.thinkingId ?? '' : editingSettings?.thinkingId ?? thinking?.currentValue ?? ''
   const composerModeId = editingSettings?.modeId ?? modes?.currentModeId ?? ''
@@ -6197,10 +6203,10 @@ function AgentSessionView({
               enabled={visible && connected && !auth} />}
             {pendingChoice ? <>
               <HeaderSelect condensed className="min-w-[22px] shrink-0" title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
-                value={pendingCatalog.composite ? pendingCatalog.selected.effort ?? '' : pendingChoice.thinkingId ?? ''}
-                options={[...(!pendingCatalog.composite ? [{ id: '', label: uiText("기본") }] : []), ...pendingCatalog.efforts.map(option => ({ id: option.id, label: option.name }))]}
+                value={pendingEffort}
+                options={[...unresolvedOption(pendingEffort, pendingLoading), ...pendingCatalog.efforts.map(option => ({ id: option.id, label: option.name }))]}
                 onPick={(value) => pickPending(pendingCatalog.withEffort(value))} onReturnToInput={focusComposerInput} onSubmit={submit} />
-              <HeaderSelect title={uiText("권한")} disabled value="" options={[{ id: '', label: uiText("기본") }]} onPick={() => undefined} />
+              <HeaderSelect title={uiText("권한")} disabled value={pendingMode.id} options={[pendingMode]} onPick={() => undefined} />
             </> : <>
             <HeaderSelect condensed className="min-w-[22px] shrink-0" value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, ...(runtime === 'antigravity' && !compositeEffort ? { thinkingConfigId: thinking?.configId } : {}), thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(compositeEffort ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)

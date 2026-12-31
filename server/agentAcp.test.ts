@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process'
 const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-ws-'))
 process.env.MEW_WORKSPACE = workspace
 process.env.MEW_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-data-'))
-const { AgentSession, MEW_FULL_ACCESS_MODE, disposeSession, modelsByRuntime, probeModels, reapOrphanAgents, runtimeLoginAuthEvent, sessionFor } = await import(
+const { AgentSession, MEW_FULL_ACCESS_MODE, disposeSession, modelsByRuntime, newSessionDefaults, probeModels, reapOrphanAgents, runtimeLoginAuthEvent, sessionFor } = await import(
   './agentAcp.ts'
 )
 const { writeAgentDefault } = await import('./agentDefaults.ts')
@@ -1624,4 +1624,50 @@ test('모델 후보를 물어보면 세션을 잠깐 띄웠다 접는다 — 두
 
   // 이미 아는 런타임이면 뜨지 않는다 — 없는 실행 파일을 줘도 캐시가 그대로 돌아온다
   assert.deepEqual(await probeModels(probeRuntime, { cmd: '/nonexistent/agent', args: [] }), models)
+})
+
+test('연결 전 기본값은 새 세션이 실제로 시작할 모델·노력도·권한이다', async (t) => {
+  fs.mkdirSync(workspace, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-defaults-'))
+  const defaultsFile = path.join(process.env.MEW_DATA_DIR!, 'agent-defaults.json')
+  const before = fs.existsSync(defaultsFile) ? fs.readFileSync(defaultsFile) : null
+  fs.rmSync(defaultsFile, { force: true })
+  t.after(() => {
+    if (before) fs.writeFileSync(defaultsFile, before)
+    else fs.rmSync(defaultsFile, { force: true })
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const open = async (runtime: string, created: object) => {
+    const stub = path.join(dir, `${runtime}.mjs`)
+    fs.writeFileSync(stub, `
+import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION} from ${JSON.stringify(sdkUrl)};
+import {Readable,Writable} from 'node:stream';
+const created = ${JSON.stringify(created)};
+new AgentSideConnection(() => ({
+  initialize: async () => ({protocolVersion: PROTOCOL_VERSION, agentCapabilities: {}}),
+  newSession: async () => ({sessionId: 'defaults', ...created}),
+  setSessionConfigOption: async () => ({configOptions: created.configOptions ?? []}),
+  unstable_setSessionModel: async () => ({}), setSessionMode: async () => ({}),
+}), ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)));
+`)
+    const session = await AgentSession.start(runtime, { cmd: process.execPath, args: [stub] }, workspace)
+    await session.disposeAndWait()
+  }
+
+  await open('kimi', {
+    models: { currentModelId: 'alpha', availableModels: [{ modelId: 'alpha', name: 'Alpha' }, { modelId: 'beta', name: 'Beta' }] },
+    modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'edit', name: 'Edit' }, { id: 'bypassPermissions', name: 'Bypass' }] },
+    configOptions: [{ id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }],
+  })
+  assert.deepEqual(newSessionDefaults('kimi'), { modelId: 'alpha', thinkingId: 'low', modeId: 'bypassPermissions', modeName: 'Bypass' }, '저장값이 없으면 런타임이 연 값')
+  writeAgentDefault('kimi', { modelId: 'beta', thinkingId: 'high', modeId: 'edit' })
+  assert.deepEqual(newSessionDefaults('kimi'), { modelId: 'beta', thinkingId: 'high', modeId: 'edit', modeName: 'Edit' }, '나중에 바뀐 저장값도 다시 띄우지 않고 따라간다')
+  writeAgentDefault('kimi', { modelId: 'gone', thinkingId: 'gone', modeId: 'gone' })
+  assert.deepEqual(newSessionDefaults('kimi'), { modelId: 'alpha', thinkingId: 'low', modeId: 'bypassPermissions', modeName: 'Bypass' }, '사라진 저장값은 세션처럼 무시한다')
+
+  await open('codex', { models: { currentModelId: 'astra[medium]', availableModels: ['astra[low]', 'astra[medium]', 'astra[max]'].map(modelId => ({ modelId, name: modelId })) } })
+  assert.equal(newSessionDefaults('codex').modelId, 'astra[medium]')
+  writeAgentDefault('codex', { modelId: 'astra[max]', thinkingId: 'low' })
+  assert.equal(newSessionDefaults('codex').modelId, 'astra[low]', '노력도는 모델 다음에 적용된다')
+  assert.equal(newSessionDefaults('codex').thinkingId, undefined)
 })

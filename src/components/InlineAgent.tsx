@@ -36,7 +36,7 @@ export default function InlineAgent({ anchor, account, onClose, onSend }: {
   const installed = new Set(statuses?.filter(item => item.installed && !item.installing && !item.removing && item.surface === 'acp').map(item => item.id))
   const runtime = statuses && preferredRuntime(statuses.filter(item => installed.has(item.id)))
   const choice = selected && installed.has(selected.runtime) ? selected : runtime ? { runtime, modelId: '' } : null
-  const catalog = useAgentChoiceCatalog(choice)
+  const catalog = useAgentChoiceCatalog(choice, { resolveDefaults: true })
   const model = catalog.displayModels.find(item => item.modelId === catalog.selected.model)?.name
   const ready = !!choice && !!text.trim() && !busy
 

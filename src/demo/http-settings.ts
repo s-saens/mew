@@ -206,7 +206,7 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
     }
     if (!runtimes.some(item => item.id === id)) throw new DemoError('이 런타임은 데모에서 제공하지 않습니다.', 404)
     const resource = runtimeRoute[2]
-    if (resource === 'models') { requireMethod(request, 'GET'); return demoJson({ models: [{ modelId: 'demo-model', name: 'Demo model' }], thinking: null }) }
+    if (resource === 'models') { requireMethod(request, 'GET'); return demoJson({ models: [{ modelId: 'demo-model', name: 'Demo model' }], thinking: null, defaults: { modelId: 'demo-model' } }) }
     if (resource === 'account') { requireMethod(request, 'GET'); return demoJson({ account: { runtime: id, account: 'Demo visitor', plan: 'Demo', authentication: store.getState(`runtime-logged-out:${id}`, false) ? 'signed_out' : 'connected', subscription: 'paid', issue: null, subscriptionUrl: null, note: 'Demo · 실제 계정에 연결하지 않습니다.', checkedAt: new Date().toISOString() } }) }
     if (resource === 'settings') {
       requireMethod(request, 'GET', 'PUT', 'DELETE')

@@ -67,6 +67,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(() => localStorage.setItem('mew:locale', 'ko'))
       let savedTabs: unknown = null
+      const defaultWrites: unknown[] = []
       await page.route('http://mew-switch.test/**', route => {
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
@@ -77,6 +78,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           return route.fulfill({ json: { state: savedTabs ?? initial, claims: [] } })
         }
         if (pathname === '/api/agent/runtimes' || pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'claude', installed: true }] } })
+        if (pathname === '/api/agent-runtimes/claude/models') return route.fulfill({ json: {
+          models: [{ modelId: 'opus', name: 'Opus 5.6' }, { modelId: 'sonnet', name: 'Sonnet 5.6' }],
+          thinking: { configId: 'effort', options: [{ id: 'high', name: 'High' }, { id: 'xhigh', name: 'Extra High' }] },
+          defaults: { modelId: 'opus', thinkingId: 'high', modeId: 'claude-auto', modeName: 'Auto' },
+        } })
+        if (pathname === '/api/agent-defaults/claude' && route.request().method() === 'PUT') defaultWrites.push(route.request().postDataJSON())
         if (pathname === '/api/agent-runtimes/claude/account') return route.fulfill({ json: { account: { runtime: 'claude', quota: [{ remainingPercent: 42, windowMinutes: 300, resetsAt: null }] } } })
         if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
@@ -98,6 +105,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('option', { name: 'Claude Agent', exact: true }).click()
       await page.getByRole('combobox', { name: '에이전트: Claude Agent', exact: true }).waitFor()
       await page.locator('[data-agent-composer]').getByRole('meter', { name: '구독 한도 5시간 · 42% 남음' }).waitFor()
+      const settings = page.locator('[data-composer-settings]:visible')
+      const picker = (name: string) => settings.getByRole('combobox', { name, exact: true })
+      await picker('모델').getByText('Opus 5.6', { exact: true }).waitFor()
+      assert.equal((await picker('사고').textContent())?.trim(), 'High', 'the pending runtime names its real default effort')
+      assert.equal((await picker('권한').textContent())?.trim(), 'Auto', 'the pending runtime names its real default permission')
+      await picker('모델').click()
+      assert.deepEqual(await page.getByRole('option').allTextContents(), ['Opus 5.6', 'Sonnet 5.6'], 'no vague default entry is offered')
+      await page.getByRole('option', { name: 'Sonnet 5.6', exact: true }).click()
+      await picker('모델').getByText('Sonnet 5.6', { exact: true }).waitFor()
+      assert.deepEqual(defaultWrites.at(-1), { modelId: 'sonnet', thinkingId: 'high', modeId: 'claude-auto' }, 'picking a model keeps the other saved defaults')
       const switched = "window.urls.some(url => new URL(url).searchParams.get('runtime') === 'claude')"
       assert.equal(await page.evaluate(switched), false, 'choosing a runtime does not reconnect yet')
       assert.equal(await page.locator('[data-agent-session-card="first"] [data-agent-session-runtime]').getAttribute('data-agent-session-runtime'), 'claude', 'the card icon follows the chosen runtime before sending')
