@@ -36,7 +36,7 @@ export type AutoLandResult =
   | { status: 'landed'; commit: string; files: string[] }
   | { status: 'blocked'; block: WorktreeSlotBlock; repairPrompt?: string }
 
-class LandingBlocked extends Error {
+export class LandingBlocked extends Error {
   block: WorktreeSlotBlock
   constructor(reason: WorktreeSlotBlock['reason'], files: string[] = []) {
     super(`Landing blocked: ${reason}`)
@@ -45,7 +45,7 @@ class LandingBlocked extends Error {
 }
 
 /** Run Git against a throwaway index, so neither checkout's real index nor its files change. */
-async function withScratchIndex<T>(repoDir: string, treeish: string, task: (git: (args: string[], input?: string) => Promise<string>) => Promise<T>): Promise<T> {
+export async function withScratchIndex<T>(repoDir: string, treeish: string, task: (git: (args: string[], input?: string) => Promise<string>) => Promise<T>): Promise<T> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-land-'))
   const git = async (args: string[], input = '') => {
     // Paths go through stdin: a long list does not fit on a command line.
@@ -67,30 +67,30 @@ async function withScratchIndex<T>(repoDir: string, treeish: string, task: (git:
 const lines0 = (items: string[]) => items.map(item => `${item}\0`).join('')
 
 /** The tree of `parent` with `files` as they are on disk now, including deletions. */
-function treeWithFiles(repoDir: string, parent: string, files: string[]): Promise<string> {
+export function treeWithFiles(repoDir: string, parent: string, files: string[]): Promise<string> {
   return withScratchIndex(repoDir, parent, async git => {
     await git(['update-index', '--add', '--remove', '-z', '--stdin'], lines0(files))
     return (await git(['write-tree'])).trim()
   })
 }
 
-async function commitTree(repoDir: string, tree: string, parent: string, message: string, env?: NodeJS.ProcessEnv): Promise<string> {
+export async function commitTree(repoDir: string, tree: string, parent: string, message: string, env?: NodeJS.ProcessEnv): Promise<string> {
   return (await runGit(repoDir, ['commit-tree', tree, '-p', parent, '-m', message], env)).trim()
 }
 
 /** Merge two commits in the object database only. Returns the merged tree or the conflicting files. */
-async function mergeTrees(repoDir: string, ours: string, theirs: string, base: string): Promise<{ tree: string } | { conflicts: string[] }> {
+export async function mergeTrees(repoDir: string, ours: string, theirs: string, base: string): Promise<{ tree: string } | { conflicts: string[]; partialTree: string }> {
   const merged = await runGitStatus(repoDir, ['merge-tree', '--write-tree', '--name-only', '-z', `--merge-base=${base}`, ours, theirs])
   const [tree = '', ...rest] = merged.stdout.split('\0')
   // Git before 2.40 has no --merge-base. The manual dialog, which rebases in the slot, still works there.
   if (!/^[0-9a-f]{40,64}$/.test(tree)) throw new WorktreePoolError(merged.stderr.trim() || 'git merge-tree failed')
   if (merged.ok) return { tree }
   const end = rest.indexOf('')
-  return { conflicts: [...new Set(end < 0 ? rest : rest.slice(0, end))] }
+  return { partialTree: tree, conflicts: [...new Set(end < 0 ? rest : rest.slice(0, end))] }
 }
 
 /** Put the slot's commits on top of `onto` without checking anything out. Commits already there are dropped. */
-async function replay(repoDir: string, base: string, work: string, onto: string, message: string, env?: NodeJS.ProcessEnv): Promise<string> {
+export async function replay(repoDir: string, base: string, work: string, onto: string, message: string, env?: NodeJS.ProcessEnv): Promise<string> {
   if (await isAncestor(repoDir, onto, work)) return work
   const merges = Number((await runGit(repoDir, ['rev-list', '--count', '--min-parents=2', `${base}..${work}`])).trim())
   // History containing a merge cannot be replayed commit by commit, so its result lands as one commit.
@@ -125,12 +125,15 @@ async function writeFilesFrom(repoDir: string, tree: string, files: string[]): P
  * Move the primary checkout from `from` to `to`. Uncommitted edits there stay uncommitted: where they touch the same
  * file, both are merged first, and nothing is written unless every file merges cleanly.
  */
-async function advancePrimary(primaryRoot: string, from: string, to: string, slotId: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
+export async function advancePrimary(primaryRoot: string, from: string, to: string, slotId: string, env?: NodeJS.ProcessEnv,
+  publication?: { branch: string; checkpoint: (phase: 'prepared' | 'checkout' | 'ref', files: string[], edited?: string) => void },
+): Promise<string[]> {
   const files = await changedBetween(primaryRoot, from, to)
   const landing = new Set(files)
   const status = parsePorcelainStatus(await runGit(primaryRoot, ['status', '--porcelain', '-z', '--untracked-files=all']))
     .filter(item => landing.has(item.file))
   const shared = [...new Set(status.map(item => item.file))]
+  if (publication && status.some(item => item.status === '??')) throw new LandingBlocked('main_changes', shared)
   // Staged files may be a commit in progress. Changing the index under it would alter that commit.
   const staged = status.filter(item => item.status !== '??' && item.status[0] !== ' ')
   if (staged.length > 0) throw new LandingBlocked('main_changes', staged.map(item => item.file))
@@ -154,7 +157,9 @@ async function advancePrimary(primaryRoot: string, from: string, to: string, slo
 
   // Git compares file times here, so refresh first. A non-zero exit only means that some files are modified.
   await runGitStatus(primaryRoot, ['update-index', '-q', '--refresh'])
+  publication?.checkpoint('prepared', files, edited)
   await runGit(primaryRoot, ['read-tree', '-m', '-u', from, firstStep])
+  publication?.checkpoint('checkout', files, edited)
   let wroteShared = false
   try {
     if (shared.length > 0) {
@@ -164,12 +169,16 @@ async function advancePrimary(primaryRoot: string, from: string, to: string, slo
       await writeFilesFrom(primaryRoot, combined, shared)
     }
     // Fails when someone committed in the meantime.
-    await runGit(primaryRoot, ['update-ref', '-m', `mew: land ${slotId}`, 'HEAD', to, from])
+    const ref = publication ? 'refs/heads/' + publication.branch : 'HEAD'
+    if (publication && (await runGit(primaryRoot, ['symbolic-ref', 'HEAD'])).trim() !== ref) throw new LandingBlocked('main_busy')
+    await runGit(primaryRoot, ['update-ref', '-m', `mew: land ${slotId}`, ref, to, from])
   } catch (error) {
+    if (publication && (await headOf(primaryRoot) !== from || wroteShared)) throw error
     if (wroteShared) await writeFilesFrom(primaryRoot, edited, shared)
     await runGit(primaryRoot, ['read-tree', '-m', '-u', firstStep, from])
     throw error
   }
+  publication?.checkpoint('ref', files, edited)
   if (shared.length > 0) await runGitStatus(primaryRoot, ['--literal-pathspecs', 'reset', '--quiet', '--', ...shared])
   return files
 }
@@ -184,7 +193,7 @@ function repairPromptFor(branch: string, files: string[]): string {
   ].join('\n')
 }
 
-async function primaryOperationInProgress(primaryRoot: string): Promise<boolean> {
+export async function primaryOperationInProgress(primaryRoot: string): Promise<boolean> {
   const gitDir = (await runGit(primaryRoot, ['rev-parse', '--absolute-git-dir'])).trim()
   return ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'index.lock']
     .some(name => fs.existsSync(path.join(gitDir, name)))
@@ -214,6 +223,7 @@ export async function autoLandWorktreeSlot(
     const state = await loadPoolState(primaryRoot)
     const record = state.slots[slotId]
     if (!record || record.state !== 'in_use' || !slotGitAdminDir(record.path)) return { status: 'clean' }
+    if (record.landingKey) return { status: 'unfinished' }
     const slotPath = record.path
     const save = (patch: Partial<PersistedSlotRecord>) => {
       const next = { ...record, ...patch }

@@ -9,8 +9,9 @@ import { acquireWorktreeSlot, inspectWorktreePool } from './git-worktree-pool.ts
 import { slotSessionState } from './worktree-auto-land.ts'
 import { autoLandWorktreeSlot, markWorktreeSlotUnfinished } from './worktree-slot-landing.ts'
 
-// Identity exported by the shell would win over the fixture's own configuration.
+// Identity or editor exported by the shell would win over the fixture's own configuration.
 for (const name of Object.keys(process.env)) if (/^GIT_(AUTHOR|COMMITTER)_/.test(name)) delete process.env[name]
+delete process.env.GIT_EDITOR
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()

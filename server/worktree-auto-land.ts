@@ -1,4 +1,7 @@
+import fs from 'node:fs'
 import path from 'node:path'
+import { jobFor, landingPolicy, landingRoots } from './worktree-landing-store.ts'
+import { processLandings } from './verified-landing.ts'
 import type { AgentCardSnapshot } from '../shared/agent-tabs.ts'
 import { canUse } from './access-policy.ts'
 import { connectExistingAgentHost, type AgentHostClient } from './agentHost.ts'
@@ -6,10 +9,11 @@ import { getUser } from './auth.ts'
 import { invalidateGit } from './git.ts'
 import { gitConnections, gitIdentityEnv } from './git-connections.ts'
 import {
+  headOf,
   inspectWorktreePool,
   isManagedWorktreeSlotPath,
   isTeamSlot,
-  readPoolState,
+  readPoolState, withRepoLock, writePoolState,
   releaseWorktreeSlot,
   resolvePrimaryCheckout,
   type PersistedSlotRecord,
@@ -111,7 +115,7 @@ async function landSlot(primaryRoot: string, slot: PersistedSlotRecord, tab: Sto
 }
 
 const activeSlots = (primaryRoot: string) => Object.values(readPoolState(primaryRoot).slots)
-  .filter(slot => slot.state === 'in_use' && !isTeamSlot(slot))
+  .filter(slot => slot.state === 'in_use' && !slot.landingKey && !isTeamSlot(slot))
 
 async function landAll(primaryRoot: string): Promise<void> {
   let changed = false
@@ -135,7 +139,28 @@ const running = new Map<string, { again: boolean; done: Promise<void> }>()
 /** Land every finished slot of a repository. Calls made while one runs are combined into one more pass. */
 export async function landFinishedSlots(directory: string): Promise<void> {
   const primaryRoot = (await resolvePrimaryCheckout(directory))?.primaryRoot
-  if (!primaryRoot || activeSlots(primaryRoot).length === 0) return
+  if (!primaryRoot) return
+  if (landingPolicy(primaryRoot)) {
+    const notify = () => {
+      if (primaryRoot === workspacePaths.root) invalidateGit(WORKSPACE_PROJECT)
+      broadcastWorktreePool(primaryRoot)
+    }
+    const seen = new Set<string>()
+    for (;;) {
+      await processLandings(primaryRoot, notify)
+      if (!fs.existsSync(primaryRoot)) break
+      const head = await headOf(primaryRoot)
+      const pending = Object.values(readPoolState(primaryRoot).slots).flatMap(slot => {
+        if (!slot.landingKey || slot.state !== 'in_use') return []
+        const job = jobFor(primaryRoot, slot)
+        return job?.phase === 'queued' && job.base !== head && !seen.has(`${job.id}:${head}`) ? [`${job.id}:${head}`] : []
+      })
+      if (!pending.length) break
+      for (const token of pending) seen.add(token)
+    }
+    return
+  }
+  if (activeSlots(primaryRoot).length === 0) return
   roots.add(primaryRoot)
   const current = running.get(primaryRoot)
   if (current) { current.again = true; return current.done }
@@ -152,6 +177,21 @@ export async function landFinishedSlots(directory: string): Promise<void> {
 /** Read whether a tab's work is finished before closing its host, then call the result to land and recycle its slot. */
 export async function prepareClosedSlot(directory: string, email: string, tab: StoredAgentTab): Promise<() => Promise<void>> {
   const primaryRoot = (await resolvePrimaryCheckout(directory))?.primaryRoot
+  if (primaryRoot && landingPolicy(primaryRoot)) {
+    const id = tab.worktreeSlot
+    const lease = id && readPoolState(primaryRoot).slots[id]?.lease
+    return async () => {
+      if (!id || !lease) return
+      await withRepoLock(primaryRoot, async () => {
+        const state = readPoolState(primaryRoot)
+        const slot = state.slots[id]
+        if (!slot || slot.lease !== lease || !slot.landingKey || slot.ownerTabId !== tab.id || slot.ownerAccount !== email || isTeamSlot(slot)) return
+        slot.closed = true
+        writePoolState(primaryRoot, state)
+      })
+      void landFinishedSlots(primaryRoot).catch(error => console.error('[mew:landing]', error))
+    }
+  }
   const slot = primaryRoot ? activeSlots(primaryRoot).find(item => item.slotId === tab.worktreeSlot && item.ownerTabId === tab.id) : undefined
   if (!primaryRoot || !slot || (slot.ownerAccount && slot.ownerAccount !== email)) return async () => {}
   const session: SlotSession = tab.runtime ? await readSlotSession(tab.runtime, tab.id, slot.path) : { state: 'absent' }
@@ -164,7 +204,12 @@ export async function prepareClosedSlot(directory: string, email: string, tab: S
 /** Land when an agent reports a finished turn, and retry work that had to wait. */
 export function startWorktreeAutoLand(): { onAgentNotice: (cwd: string | undefined) => void; close: () => void } {
   const land = (root: string) => { void landFinishedSlots(root).catch(error => console.error('[mew:worktree] Automatic landing failed:', error)) }
-  const sweep = () => { for (const root of new Set([path.resolve(workspacePaths.root), ...roots])) land(root) }
+  const sweep = () => {
+    try {
+      for (const root of new Set([path.resolve(workspacePaths.root), ...roots, ...landingRoots()])) land(root)
+    } catch (error) { console.error('[mew:landing] Cannot read policy:', error) }
+  }
+  try { for (const root of landingRoots()) land(root) } catch (error) { console.error('[mew:landing]', error) }
   const timer = setInterval(sweep, SWEEP_MS)
   timer.unref()
   return {

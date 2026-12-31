@@ -2,6 +2,18 @@
 
 export type WorktreeBootstrapStrategy = 'warm-reuse' | 'reflink' | 'symlink' | 'none'
 
+export type LandingPhase = 'writing' | 'interrupted' | 'queued' | 'verifying' | 'repairing' | 'publishing'
+  | 'integrated' | 'waiting' | 'attention'
+
+export type LandingSummary = {
+  id: string
+  phase: LandingPhase
+  reason?: string
+  checks: number
+  repairs: number
+  commit?: string
+}
+
 export type WorktreeSlotOverlap = {
   slotId: string
   files: string[]
@@ -14,6 +26,8 @@ export type WorktreeSlotBlock = {
 }
 
 export type WorktreeSlotStatus = {
+  lease?: string
+  landing?: LandingSummary
   slotId: string
   slotIndex: number
   path: string
@@ -45,6 +59,7 @@ export type WorktreeTouchOverlap = {
 }
 
 export type WorktreePoolSummary = {
+  verifiedLanding?: boolean
   supported: boolean
   reason?: string
   primaryRoot: string
@@ -96,6 +111,7 @@ export type WorktreeSlotDiff = {
 }
 
 export type WorktreeIntegrateRequest = {
+  lease?: string
   slotId: string
   squash?: boolean
   message?: string

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { assertFree, jobFor, journalOwner, landingPolicy, mayVerify, publicJob } from './worktree-landing-store.ts'
+import { lockInstance } from './instance-lock.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
@@ -94,7 +96,11 @@ export type PersistedSlotRecord = {
   path: string
   state: 'idle' | 'in_use'
   ownerTabId?: string
-  ownerKind?: 'team' | 'tab'
+  ownerKind?: 'team' | 'tab' | 'schedule'
+  lease?: string
+  landingKey?: string
+  journalOwner?: string
+  closed?: boolean
   ownerAccount?: string
   baseRef: string
   baseCommit: string
@@ -126,7 +132,27 @@ const reflinkSupportCache = new Map<string, boolean>()
 
 export function withRepoLock<T>(repoKey: string, task: () => Promise<T>): Promise<T> {
   const prev = repoLocks.get(repoKey) ?? Promise.resolve()
-  const next = prev.catch(() => {}).then(task)
+  const next = prev.catch(() => {}).then(async () => {
+    const directory = path.join(poolRootOf(repoKey), '.reservation')
+    const marker = path.join(directory, 'journal')
+    const verified = !!landingPolicy(repoKey)
+    if (!verified && !fs.existsSync(marker)) return task()
+    if (!isWorktreesIgnored(repoKey)) throw new WorktreePoolError('Verified work requires /.worktrees/ in .gitignore', 409)
+    const deadline = Date.now() + 10_000
+    let unlock: () => void
+    for (;;) {
+      try { unlock = lockInstance(directory); break }
+      catch (error) {
+        if (Date.now() >= deadline || !fs.existsSync(path.join(directory, 'server.lock'))) throw error
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+    }
+    try {
+      if (!fs.existsSync(marker)) fs.writeFileSync(marker, journalOwner, { flag: 'wx', mode: 0o600 })
+      if (fs.readFileSync(marker, 'utf8') !== journalOwner) throw new WorktreePoolError('Another installation owns this pool', 409)
+      return await task()
+    } finally { unlock() }
+  })
   const tracked = next.then(() => {}, () => {}).finally(() => {
     if (repoLocks.get(repoKey) === tracked) repoLocks.delete(repoKey)
   })
@@ -273,7 +299,14 @@ export function readPoolState(primaryRoot: string, maxSlots = DEFAULT_MAX_SLOTS)
   const file = stateFileOf(primaryRoot)
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<PersistedPoolState>
-    if (parsed && parsed.version === 1 && parsed.slots && typeof parsed.slots === 'object') {
+    if (parsed && parsed.version === 1 && parsed.slots && typeof parsed.slots === 'object' && !Array.isArray(parsed.slots)) {
+      for (const [id, slot] of Object.entries(parsed.slots)) {
+        if (!SLOT_ID_PATTERN.test(id) || !slot || slot.slotId !== id || id !== `slot-${slot.slotIndex}`
+          || path.resolve(slot.path) !== slotPathOf(primaryRoot, slot.slotIndex)
+          || !['in_use', 'idle'].includes(slot.state) || slot.landingKey && (!slot.lease || slot.state !== 'in_use')) {
+          throw new WorktreePoolError('Inconsistent worktree pool inventory', 409)
+        }
+      }
       return {
         version: 1,
         // Version 1 persisted the former default of four even without an explicit limit.
@@ -283,8 +316,12 @@ export function readPoolState(primaryRoot: string, maxSlots = DEFAULT_MAX_SLOTS)
         slots: { ...parsed.slots },
       }
     }
-  } catch {
-    // Missing or unreadable state starts clean.
+    throw new WorktreePoolError('Invalid worktree pool state', 409)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    if (fs.existsSync(poolRootOf(primaryRoot)) && fs.readdirSync(poolRootOf(primaryRoot)).some(name => SLOT_ID_PATTERN.test(name))) {
+      throw new WorktreePoolError('Worktree pool needs recovery', 409)
+    }
   }
   return { version: 1, maxSlots, slots: {} }
 }
@@ -849,15 +886,14 @@ export async function inspectWorktreePool(directory: string, options: { maxSlots
   const primaryStatus = await collectChangedFiles(primaryRoot, primaryRoot)
 
   // Reconcile state with real disk worktrees so externally removed slots never drift.
-  let mutated = false
   for (const [slotId, record] of Object.entries(state.slots)) {
     const abs = canonicalDir(record.path)
     if (!fs.existsSync(record.path) || !registered.has(abs)) {
+      if (record.landingKey) throw new WorktreePoolError('Missing registered slot', 409)
+      // A status read must never overwrite a concurrent reservation.
       delete state.slots[slotId]
-      mutated = true
     }
   }
-  if (mutated) writePoolState(primaryRoot, state)
 
   const slots: WorktreeSlotStatus[] = []
   const fileOwners = new Map<string, Set<string>>()
@@ -879,7 +915,10 @@ export async function inspectWorktreePool(directory: string, options: { maxSlots
     if (record.state === 'in_use' && info.changedFiles.length > 0) {
       registerFiles(record.slotId, info.changedFiles)
     }
+    const job = jobFor(primaryRoot, record)
     slots.push({
+      ...(record.landingKey ? { lease: record.lease } : {}),
+      ...(job ? { landing: publicJob(job) } : {}),
       slotId: record.slotId,
       slotIndex: record.slotIndex,
       path: record.path,
@@ -930,6 +969,7 @@ export async function inspectWorktreePool(directory: string, options: { maxSlots
 
   return {
     supported: true,
+    ...(landingPolicy(primaryRoot) ? { verifiedLanding: true } : {}),
     primaryRoot,
     defaultBranch,
     headCommit,
@@ -1008,7 +1048,7 @@ export async function warmWorktreePool(
 export async function acquireWorktreeSlot(
   directory: string,
   request: WorktreeAcquireRequest = {},
-  context: { account?: string; maxSlots?: number; ownerKind?: 'team' | 'tab' } = {},
+  context: { account?: string; maxSlots?: number; ownerKind?: 'team' | 'tab' | 'schedule'; teamRun?: string } = {},
 ): Promise<WorktreeAcquireResult> {
   const started = performance.now()
   const resolved = await resolvePrimaryCheckout(directory)
@@ -1018,7 +1058,8 @@ export async function acquireWorktreeSlot(
   }
 
   const { primaryRoot } = resolved
-  const mode = request.mode ?? 'lazy'
+  const verified = !!landingPolicy(primaryRoot)
+  const mode = verified ? 'isolated' : request.mode ?? 'lazy'
 
   if (mode === 'lazy') {
     // ponytail: one lock per repository, so an explicit request waits for a landing's check. Lock per slot if that wait is felt.
@@ -1034,13 +1075,15 @@ export async function acquireWorktreeSlot(
 
   return withRepoLock(primaryRoot, async () => {
     if (!isWorktreesIgnored(primaryRoot)) {
-      if (request.ensureGitignore) ensureWorktreesIgnored(primaryRoot)
+      if (!verified && request.ensureGitignore) ensureWorktreesIgnored(primaryRoot)
       else throw new WorktreePoolError('기본 체크아웃의 .gitignore에 /.worktrees/ 규칙이 필요합니다', 409)
     }
 
+    if (verified && (!request.tabId || !context.account || !mayVerify(context.account) || request.baseRef)) throw new WorktreePoolError('Verified work requires a tab and account on the current branch', 409)
     const fresh = await resolvePrimaryCheckout(primaryRoot)
     if (!fresh || fresh.primaryRoot !== primaryRoot) throw new WorktreePoolError('Primary checkout changed', 409)
     const { defaultBranch, headCommit } = fresh
+    if (verified && !defaultBranch) throw new WorktreePoolError('Verified work requires a branch', 409)
     const baseCommit = request.baseRef
       ? (await runGit(primaryRoot, ['rev-parse', '--verify', `${request.baseRef}^{commit}`])).trim()
       : headCommit
@@ -1048,9 +1091,19 @@ export async function acquireWorktreeSlot(
 
     const state = await loadPoolState(primaryRoot, context.maxSlots ?? DEFAULT_MAX_SLOTS)
 
+    if (verified) {
+      const existing = Object.values(state.slots).find(item => item.state === 'in_use' && item.ownerTabId === request.tabId && item.ownerAccount === context.account)
+      if (existing) {
+        if (existing.journalOwner !== journalOwner || existing.closed || !existing.landingKey || existing.ownerKind !== (context.ownerKind ?? 'tab')) throw new WorktreePoolError('Previous slot still in use', 409)
+        const slot = (await inspectWorktreePool(primaryRoot)).slots.find(item => item.slotId === existing.slotId)
+        if (!slot) throw new WorktreePoolError('Slot needs recovery', 409)
+        return { isolated: true, reason, cwd: slot.path, slot, durationMs: performance.now() - started }
+      }
+    }
     // Reconcile vanished slots via fast fs check before picking an idle slot.
     for (const [slotId, record] of Object.entries(state.slots)) {
       if (!slotGitAdminDir(record.path)) {
+        if (record.landingKey) throw new WorktreePoolError('Missing leased slot', 409)
         delete state.slots[slotId]
       }
     }
@@ -1109,8 +1162,13 @@ export async function acquireWorktreeSlot(
     }
 
     record.ownerKind = context.ownerKind ?? 'tab'
+    record.lease = crypto.randomUUID()
+    record.journalOwner = verified ? journalOwner : undefined
+    delete record.closed
+    record.landingKey = verified ? context.teamRun ?? record.lease : undefined
     writePoolState(primaryRoot, state)
     const slot: WorktreeSlotStatus = {
+      ...(verified ? { lease: record.lease } : {}),
       slotId: record.slotId,
       slotIndex: record.slotIndex,
       path: record.path,
@@ -1145,7 +1203,7 @@ export async function acquireWorktreeSlot(
 export async function releaseWorktreeSlot(
   directory: string,
   slotId: string,
-  options: { force?: boolean; remove?: boolean } = {},
+  options: { force?: boolean; remove?: boolean; account?: string; expectedLease?: string; closedOnly?: boolean } = {},
 ): Promise<{ released: boolean; removed: boolean; durationMs: number }> {
   const started = performance.now()
   if (!SLOT_ID_PATTERN.test(slotId)) throw new WorktreePoolError('올바르지 않은 슬롯 ID입니다')
@@ -1158,6 +1216,16 @@ export async function releaseWorktreeSlot(
     const record = state.slots[slotId]
     if (!record) return { released: false, removed: false, durationMs: Number((performance.now() - started).toFixed(2)) }
 
+    if (options.expectedLease && record.lease !== options.expectedLease || options.closedOnly && !record.closed) {
+      throw new WorktreePoolError('Stale worktree lease', 409)
+    }
+    const job = jobFor(primaryRoot, record)
+    const allowAttention = options.force === true && !!options.expectedLease && !options.closedOnly
+    if (record.landingKey && (!options.expectedLease || options.account !== undefined && (record.ownerAccount !== options.account || !mayVerify(options.account))
+      || isTeamSlot(record) && job?.phase !== 'integrated' && job?.phase !== 'interrupted' && !(allowAttention && job?.phase === 'attention' && !job.publication))) {
+      throw new WorktreePoolError('Protected worktree', 409)
+    }
+    assertFree(primaryRoot, record, { allowAttention })
     if (fs.existsSync(record.path)) {
       const info = await collectChangedFiles(primaryRoot, record.path, { ...record, primaryHead: headCommit })
       if (!options.force && (info.dirty || info.aheadCommits > 0)) {
@@ -1168,6 +1236,13 @@ export async function releaseWorktreeSlot(
       }
     }
 
+    if (job && !job.publication) {
+      const shared = Object.values(state.slots).some(other => other.slotId !== slotId && other.state === 'in_use' && other.landingKey === record.landingKey)
+      const suffixes = shared ? [slotId] : ['tip', 'repair', slotId, ...job.sources.map(source => source.slot)]
+      for (const suffix of new Set(suffixes)) {
+        await runGitStatus(primaryRoot, ['update-ref', '-d', `refs/mew/landing/${job.id}/${suffix}`])
+      }
+    }
     if (options.remove) {
       await runGitStatus(primaryRoot, ['worktree', 'remove', '--force', record.path])
       fs.rmSync(record.path, { recursive: true, force: true })
@@ -1184,6 +1259,11 @@ export async function releaseWorktreeSlot(
       state: 'idle',
       ownerTabId: undefined,
       ownerAccount: undefined,
+      lease: undefined,
+      landingKey: undefined,
+      journalOwner: undefined,
+      closed: undefined,
+      ownerKind: undefined,
       blocked: undefined,
       repairs: undefined,
       acquiredAt: undefined,
@@ -1263,13 +1343,24 @@ export function isTeamSlot(record: PersistedSlotRecord): boolean {
 /** Give a slot back to a session that was closed and reopened, unless another open session took it meanwhile. */
 export async function adoptWorktreeSlot(directory: string, slotId: string, tabId: string, account: string, isOpen: (tabId: string) => boolean): Promise<boolean> {
   const resolved = await resolvePrimaryCheckout(directory)
-  if (!resolved || readPoolState(resolved.primaryRoot).slots[slotId]?.ownerTabId === tabId) return false
+  if (!resolved) return false
   return withRepoLock(resolved.primaryRoot, async () => {
     const state = await loadPoolState(resolved.primaryRoot)
     const record = state.slots[slotId]
     if (!record || !slotGitAdminDir(record.path) || isTeamSlot(record)) return false
+    if (record.ownerTabId === tabId && !record.closed) return false
+    if (record.landingKey && (!mayVerify(account) || !landingPolicy(resolved.primaryRoot))) return false
     if (record.state === 'in_use' && (record.ownerAccount !== account || record.ownerTabId && isOpen(record.ownerTabId))) return false
-    state.slots[slotId] = { ...record, state: 'in_use', ownerKind: 'tab', ownerTabId: tabId, ownerAccount: account, acquiredAt: Date.now(), idleSince: undefined }
+    if (record.closed && record.landingKey) {
+      // This is the same checkout. Rejoin the existing receipt without transferring a running writer.
+      if (jobFor(resolved.primaryRoot, record)?.phase === 'writing') return false
+      state.slots[slotId] = { ...record, closed: false, ownerTabId: tabId }
+      writePoolState(resolved.primaryRoot, state)
+      return true
+    }
+    assertFree(resolved.primaryRoot, record)
+    const lease = crypto.randomUUID()
+    state.slots[slotId] = { ...record, lease, journalOwner: landingPolicy(resolved.primaryRoot) ? journalOwner : undefined, landingKey: landingPolicy(resolved.primaryRoot) ? lease : undefined, state: 'in_use', ownerKind: 'tab', ownerTabId: tabId, ownerAccount: account, acquiredAt: Date.now(), idleSince: undefined }
     writePoolState(resolved.primaryRoot, state)
     return true
   })
@@ -1466,7 +1557,7 @@ function buildVerificationRepairPrompt(slotId: string, command: string, outputTa
 export async function integrateWorktreeSlot(
   directory: string,
   request: WorktreeIntegrateRequest,
-  options: { gitEnv?: NodeJS.ProcessEnv; onIntegrated?: () => void } = {},
+  options: { account?: string; gitEnv?: NodeJS.ProcessEnv; onIntegrated?: () => void } = {},
 ): Promise<WorktreeIntegrateResult> {
   const started = performance.now()
   const elapsed = () => Number((performance.now() - started).toFixed(2))
@@ -1474,10 +1565,17 @@ export async function integrateWorktreeSlot(
   const resolved = await resolvePrimaryCheckout(directory)
   if (!resolved) throw new WorktreePoolError('Git 저장소가 아닙니다')
   const { primaryRoot, defaultBranch } = resolved
+  if (landingPolicy(primaryRoot)) {
+    const { integrateVerified } = await import('./verified-landing.ts')
+    const result = await integrateVerified(primaryRoot, request, options.account)
+    if (result.ok) options.onIntegrated?.()
+    return result
+  }
 
   return withRepoLock(primaryRoot, async () => {
     const state = await loadPoolState(primaryRoot)
     const record = state.slots[request.slotId]
+    if (record?.landingKey) throw new WorktreePoolError('Verified landing policy required', 409)
     if (!record || !fs.existsSync(record.path)) {
       throw new WorktreePoolError(`슬롯을 찾을 수 없습니다: ${request.slotId}`, 404)
     }
@@ -1642,7 +1740,7 @@ export async function publishWorktreeSlotBranch(
   directory: string,
   slotId: string,
   branchName = '',
-  options: { stageUncommitted?: boolean; files?: string[]; message?: string; gitEnv?: NodeJS.ProcessEnv } = {},
+  options: { account?: string; lease?: string; stageUncommitted?: boolean; files?: string[]; message?: string; gitEnv?: NodeJS.ProcessEnv } = {},
 ): Promise<WorktreePublishBranchResult> {
   if (!SLOT_ID_PATTERN.test(slotId)) throw new WorktreePoolError('올바르지 않은 슬롯 ID입니다')
   const resolved = await resolvePrimaryCheckout(directory)
@@ -1653,6 +1751,12 @@ export async function publishWorktreeSlotBranch(
     const record = state.slots[slotId]
     if (!record || !fs.existsSync(record.path)) throw new WorktreePoolError(`슬롯을 찾을 수 없습니다: ${slotId}`, 404)
 
+    const job = jobFor(resolved.primaryRoot, record)
+    const teamReclaimable = job?.phase === 'interrupted' || (job?.phase === 'attention' && !job.publication)
+    if (record.landingKey && (!options.account || record.lease !== options.lease || record.ownerAccount !== options.account || !mayVerify(options.account) || isTeamSlot(record) && !teamReclaimable)) {
+      throw new WorktreePoolError('Protected worktree', 409)
+    }
+    assertFree(resolved.primaryRoot, record, { allowAttention: true })
     let name = branchName.trim()
     if (!name) {
       const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '')

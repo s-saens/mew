@@ -12,6 +12,7 @@ import { WebSocket } from 'ws'
 import { AgentSession } from './agentAcp.ts'
 import { runtimeNodePath } from './agentRuntimes.ts'
 import { createApiApp } from './api.ts'
+import { policyFile } from './worktree-landing-store.ts'
 import { createSession, upsertUser } from './auth.ts'
 import { attachAuthContext, resolveAuth } from './reqAuth.ts'
 import { attachPresenceWebSocket } from './presence.ts'
@@ -37,7 +38,11 @@ import {
 } from './git-worktree-pool.ts'
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  return execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_EDITOR: 'true' },
+  }).trim()
 }
 
 function createFixtureRepo(t: test.TestContext, options: { withGitignore?: boolean; withDeps?: boolean } = {}): string {
@@ -276,6 +281,22 @@ test('worktree pool HTTP API enforces auth and executes end-to-end acquire, diff
   assert.equal(integrated.ok, true)
   assert.equal(integrated.released, true)
   assert.equal(fs.readFileSync(path.join(repo, 'src', 'new-file.ts'), 'utf8'), 'export const added = true\n')
+  // A slot left by a retired account must remain private to that owner.
+  const foreign = await acquireWorktreeSlot(repo, { mode: 'isolated', tabId: 'former' }, { account: 'former@example.test' })
+  fs.writeFileSync(policyFile, JSON.stringify({ [repo]: { checks: [[process.execPath, '-e', 'process.exit(0)']] } }))
+  t.after(() => fs.rmSync(policyFile, { force: true }))
+  const enrolled = await (await call('/git/worktree-pool/acquire', { mode: 'lazy', tabId: 'owner' })).json() as { isolated: boolean; cwd: string; slot: { slotId: string; lease: string } }
+  assert.ok(enrolled.isolated && enrolled.slot.lease)
+  const summary = await (await call('/git/worktree-pool')).json() as { slots: Array<{ slotId: string }> }
+  assert.ok(!summary.slots.some(slot => slot.slotId === foreign.slot!.slotId))
+  assert.equal((await call('/git/worktree-pool/diff?slotId=' + foreign.slot!.slotId)).status, 403)
+  assert.equal((await call('/git/worktree-pool/release', { slotId: foreign.slot!.slotId, force: true })).status, 403)
+  const request = { slotId: enrolled.slot.slotId, lease: enrolled.slot.lease }
+  assert.equal((await call('/git/worktree-pool/release', { ...request, lease: 'expired', force: true })).status, 409)
+  fs.writeFileSync(path.join(enrolled.cwd, 'ready.ts'), 'export const ready = true')
+  const verified = await (await call('/git/worktree-pool/integrate', request)).json() as { ok: boolean; released: boolean }
+  assert.deepEqual([verified.ok, verified.released], [true, true])
+  assert.equal(fs.readFileSync(path.join(repo, 'ready.ts'), 'utf8'), 'export const ready = true')
   stopWorktreePoolWatchers(repo)
 })
 
