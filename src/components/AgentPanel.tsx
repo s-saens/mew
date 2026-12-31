@@ -1699,6 +1699,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       ?? bars.find(bar => bar.dataset.agentTabBar === kind)
     if (!target?.checkVisibility({ visibilityProperty: true }) || target.closest('[inert]')) return
     closingFocusGroup.current = null
+    if (target.dataset.agentTabBar === 'agent') target.dataset.quietFocus = ''
     target.focus({ preventScroll: true })
   }, [tabs, dock?.host, dock?.rects])
   const [pickerRequested, setPickerOpen] = useState(false)
@@ -3506,7 +3507,7 @@ function AgentSessionBar({ leading, onAdd, onCloseSession, onReopen, onClosePane
     newTab: () => { onAdd(); return true },
     reopenTab: onReopen,
   })
-  return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
+  return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} onBlur={event => { if (event.target === event.currentTarget) delete event.currentTarget.dataset.quietFocus }} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
     <DockGrip group="agent" />
     {leading && <div data-agent-bar-leading className="ml-1 flex min-w-0 items-center gap-1">{leading}</div>}
     <span className="flex-1" />

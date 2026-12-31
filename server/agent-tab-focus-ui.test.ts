@@ -27,6 +27,9 @@ test('tab bar focus border stays above its contents without blocking interaction
       await bar.focus()
       await page.locator('#tab').click({ position: { x: 1, y: 1 } })
       assert.equal(await page.locator('#tab').evaluate(el => el === el.ownerDocument.activeElement), true)
+      await bar.evaluate(el => { el.setAttribute('data-quiet-focus', '') })
+      await bar.focus()
+      assert.equal(await bar.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::after').content), 'none')
       await page.close()
     }
   } finally { await browser.close() }
