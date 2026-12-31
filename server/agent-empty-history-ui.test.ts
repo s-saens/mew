@@ -26,7 +26,7 @@ class Socket {
    else{this.emit(meta('fresh-empty',0))}
   },10)}
  emit(event){this.onmessage?.({data:JSON.stringify(event)})}
- send(raw){window.messages.push(JSON.parse(raw))}
+ send(raw){const msg=JSON.parse(raw);window.messages.push(msg);if(msg.type==='load_session'){setTimeout(()=>{this.emit({type:'history',page:page(msg.sessionId,[message('user',msg.sessionId+' question'),message('agent',msg.sessionId+' answer')])});this.emit(meta(msg.sessionId,1))},10)}}
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
@@ -178,15 +178,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await page.close()
     }
 
-    // Same-runtime resume keeps tab count and opens ?resume=codex-old without adding a tab.
+    // Same-runtime resume switches sessions in place via load_session without closing/reconnecting the socket.
     const samePage = await browser.newPage({ viewport: { width: 1100, height: 844 } })
     samePage.setDefaultTimeout(6000)
     const sameErrors: string[] = []
+    const sameSavedTabs: { id: string; sessionIds?: Record<string, string> }[] = []
     samePage.on('pageerror', error => sameErrors.push(error.message))
     await samePage.route('http://mew-empty-same.test/**', async route => {
       const request = route.request(), pathname = new URL(request.url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
       if (pathname === '/api/user-ui/agent-tabs') {
+        if (request.method() === 'PUT') sameSavedTabs.push(...(request.postDataJSON()?.tabs ?? []))
         const state = { tabs: [{ id: 'empty', label: 'Codex', renamed: false, runtime: 'codex', cwd: '/workspace' }], activeId: 'empty' }
         return route.fulfill({ json: { state, claims: [] } })
       }
@@ -205,10 +207,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     await sameChat.locator('[data-agent-empty-history]').getByRole('button', { name: /Codex past task/ }).click()
     await sameChat.getByText('codex-old question', { exact: true }).waitFor()
     assert.equal(await samePage.locator('[data-agent-session-card]').count(), 1)
-    const sameUrls = await samePage.evaluate('window.urls') as string[]
-    const sameLast = new URL(sameUrls.at(-1)!, 'http://mew-empty-same.test/').searchParams
-    assert.equal(sameLast.get('runtime'), 'codex')
-    assert.equal(sameLast.get('resume'), 'codex-old')
+    assert.equal(await samePage.evaluate('window.urls.length'), 1)
+    assert.equal(await samePage.evaluate('window.messages.some(m => m.type === "close_session")'), false)
+    assert.equal(await samePage.evaluate('window.messages.some(m => m.type === "load_session" && m.sessionId === "codex-old")'), true)
+    assert.equal(sameSavedTabs.findLast(tab => tab.id === 'empty')?.sessionIds?.[JSON.stringify(['codex', '/workspace'])], 'codex-old')
     assert.deepEqual(sameErrors, [])
     await samePage.close()
   } finally {

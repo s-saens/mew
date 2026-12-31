@@ -2118,7 +2118,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   ]
 
   /** 빈 세션에서 히스토리 항목을 고르면 현재 탭에서 그 세션을 바로 이어 연다. */
-  const resumeSessionInTab = (id: string, session: SessionInfo, targetWs: string | null = workspacePath) => {
+  const resumeSessionInTab = (id: string, session: SessionInfo, targetWs: string | null = workspacePath, inPlace = false) => {
     const isMain = isMainWs(targetWs)
     const owner = isMain ? null : (targetWs ? otherSnapshotsRef.current[targetWs] : undefined)
     if (!isMain && !owner) return
@@ -2129,7 +2129,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (taken.includes(session.sessionId)) return
     const targetRuntime = session.runtime ?? tab.runtime ?? DEFAULT_RUNTIME_ID
     if (isTerminalRuntime(targetRuntime) || runtimeOf(targetRuntime).surface === 'terminal') return
-    sendersRef.current.get(sessionKey(targetWs, id))?.({ type: 'close_session', keepStartupQueue: true })
+    if (!inPlace) sendersRef.current.get(sessionKey(targetWs, id))?.({ type: 'close_session', keepStartupQueue: true })
     try { writeBrowserStorage(RUNTIME_KEY, targetRuntime) } catch { /* 최근 런타임 기억은 전환을 막지 않는다 */ }
     const updateInfos = owner ? owner.setInfos : setInfos
     const updateTabs = owner ? owner.setTabs : setTabs
@@ -2145,7 +2145,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         label: candidate.renamed ? candidate.label : runtimeOf(targetRuntime).label,
       },
     ))
-    updateRevisions(previous => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }))
+    if (!inPlace) updateRevisions(previous => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }))
   }
 
   /** 같은 탭에서 런타임을 바꾼다. 이전 런타임의 세션 포인터는 지우고 새 런타임 세션이 대화를 이어받는다. */
@@ -2832,7 +2832,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               savedHistoryPreview={resumeSessionId ? sessionSavedPreview(tab) : null}
               takenIds={allProjectTabs(targetWs, tab.id)}
               onRefreshClaims={refreshSessionClaims}
-              onResumeSession={(session) => resumeSessionInTab(tab.id, session, targetWs)}
+              onResumeSession={(session, inPlace) => resumeSessionInTab(tab.id, session, targetWs, inPlace)}
               project={isMain ? project : projectSectionLabel(targetWs)}
               tree={isMain ? tree : NO_TREE}
               focusedFilePath={isMain ? focusedFilePath : null}
@@ -3667,7 +3667,7 @@ function AgentSessionView({
   savedHistoryPreview: HistoryPreview<AgentEvent> | null
   takenIds?: string[]
   onRefreshClaims?: () => Promise<void>
-  onResumeSession?: (session: SessionInfo) => void
+  onResumeSession?: (session: SessionInfo, inPlace?: boolean) => void
   project: string
   tree: TreeNode[]
   focusedFilePath: string | null
@@ -5777,7 +5777,22 @@ function AgentSessionView({
               active={visible && view === 'chat'}
               takenIds={takenIds}
               refreshClaims={onRefreshClaims}
-              onPick={onResumeSession}
+              onPick={(session) => {
+                if (takenIds.includes(session.sessionId)) return
+                const targetRuntime = session.runtime ?? runtime
+                if (targetRuntime === runtime && connected && (meta?.canLoad === true || (!meta && !auth))) {
+                  previewTargetRef.current = session.sessionId
+                  setHistoryPreview(null)
+                  setLoadingSession(session.sessionId)
+                  if (send({ type: 'load_session', sessionId: session.sessionId })) {
+                    onResumeSession(session, true)
+                    return
+                  }
+                  previewTargetRef.current = null
+                  setLoadingSession(null)
+                }
+                onResumeSession(session, false)
+              }}
               popup={popup}
             />
           ) : (
