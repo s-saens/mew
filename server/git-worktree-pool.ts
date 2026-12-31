@@ -94,6 +94,7 @@ export type PersistedSlotRecord = {
   path: string
   state: 'idle' | 'in_use'
   ownerTabId?: string
+  ownerKind?: 'team' | 'tab'
   ownerAccount?: string
   baseRef: string
   baseCommit: string
@@ -1007,7 +1008,7 @@ export async function warmWorktreePool(
 export async function acquireWorktreeSlot(
   directory: string,
   request: WorktreeAcquireRequest = {},
-  context: { account?: string; maxSlots?: number } = {},
+  context: { account?: string; maxSlots?: number; ownerKind?: 'team' | 'tab' } = {},
 ): Promise<WorktreeAcquireResult> {
   const started = performance.now()
   const resolved = await resolvePrimaryCheckout(directory)
@@ -1016,7 +1017,7 @@ export async function acquireWorktreeSlot(
     return { isolated: false, reason: 'main_available', cwd: canonicalDir(directory), durationMs: Number((performance.now() - started).toFixed(2)) }
   }
 
-  const { primaryRoot, defaultBranch, headCommit } = resolved
+  const { primaryRoot } = resolved
   const mode = request.mode ?? 'lazy'
 
   if (mode === 'lazy') {
@@ -1037,6 +1038,9 @@ export async function acquireWorktreeSlot(
       else throw new WorktreePoolError('기본 체크아웃의 .gitignore에 /.worktrees/ 규칙이 필요합니다', 409)
     }
 
+    const fresh = await resolvePrimaryCheckout(primaryRoot)
+    if (!fresh || fresh.primaryRoot !== primaryRoot) throw new WorktreePoolError('Primary checkout changed', 409)
+    const { defaultBranch, headCommit } = fresh
     const baseCommit = request.baseRef
       ? (await runGit(primaryRoot, ['rev-parse', '--verify', `${request.baseRef}^{commit}`])).trim()
       : headCommit
@@ -1104,6 +1108,7 @@ export async function acquireWorktreeSlot(
       state.slots[slotId] = record
     }
 
+    record.ownerKind = context.ownerKind ?? 'tab'
     writePoolState(primaryRoot, state)
     const slot: WorktreeSlotStatus = {
       slotId: record.slotId,
@@ -1249,6 +1254,12 @@ export async function pruneIdleWorktreeSlots(
   })
 }
 
+/** Older team runs only stored a synthetic owner ID. They have no interactive tab to consult. */
+export function isTeamSlot(record: PersistedSlotRecord): boolean {
+  return record.state === 'in_use' && (record.ownerKind === 'team'
+    || (!record.ownerKind && record.ownerTabId?.startsWith('team-run-') === true))
+}
+
 /** Give a slot back to a session that was closed and reopened, unless another open session took it meanwhile. */
 export async function adoptWorktreeSlot(directory: string, slotId: string, tabId: string, account: string, isOpen: (tabId: string) => boolean): Promise<boolean> {
   const resolved = await resolvePrimaryCheckout(directory)
@@ -1256,9 +1267,9 @@ export async function adoptWorktreeSlot(directory: string, slotId: string, tabId
   return withRepoLock(resolved.primaryRoot, async () => {
     const state = await loadPoolState(resolved.primaryRoot)
     const record = state.slots[slotId]
-    if (!record || !slotGitAdminDir(record.path)) return false
+    if (!record || !slotGitAdminDir(record.path) || isTeamSlot(record)) return false
     if (record.state === 'in_use' && (record.ownerAccount !== account || record.ownerTabId && isOpen(record.ownerTabId))) return false
-    state.slots[slotId] = { ...record, state: 'in_use', ownerTabId: tabId, ownerAccount: account, acquiredAt: Date.now(), idleSince: undefined }
+    state.slots[slotId] = { ...record, state: 'in_use', ownerKind: 'tab', ownerTabId: tabId, ownerAccount: account, acquiredAt: Date.now(), idleSince: undefined }
     writePoolState(resolved.primaryRoot, state)
     return true
   })
@@ -1270,7 +1281,7 @@ export async function recycleCleanSlotForTab(directory: string, tabId: string): 
   if (!resolved) return false
   const state = readPoolState(resolved.primaryRoot)
   const owned = Object.values(state.slots).find(slot => slot.state === 'in_use' && slot.ownerTabId === tabId)
-  if (!owned) return false
+  if (!owned || isTeamSlot(owned)) return false
   try {
     await releaseWorktreeSlot(resolved.primaryRoot, owned.slotId, { force: false })
     return true

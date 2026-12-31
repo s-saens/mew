@@ -166,6 +166,7 @@ test('only a completed turn counts as finished', () => {
   assert.equal(slotSessionState(card), 'finished')
   assert.equal(slotSessionState({ ...card, busy: true, outcome: null }), 'active')
   assert.equal(slotSessionState({ ...card, awaitingApproval: true }), 'active')
+  assert.equal(slotSessionState({ ...card, backgroundTasks: 1 }), 'active')
   assert.equal(slotSessionState({ ...card, outcome: 'cancelled' }), 'stopped')
   assert.equal(slotSessionState({ ...card, outcome: 'failed' }), 'stopped')
   assert.equal(slotSessionState(null), 'active')

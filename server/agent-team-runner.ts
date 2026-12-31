@@ -174,7 +174,7 @@ async function defaultAcquireSlot(input: AcquireTeamSlotInput): Promise<AcquireT
     const acquired = await acquireWorktreeSlot(
       input.workspacePath,
       { mode: 'isolated', tabId: input.tabId, ensureGitignore: true },
-      { account: input.account },
+      { account: input.account, ownerKind: 'team' },
     )
     return { cwd: acquired.cwd, slotId: acquired.slot?.slotId ?? null }
   } catch {

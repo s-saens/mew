@@ -10,7 +10,9 @@ import test from 'node:test'
 const { upsertUser } = await import('./auth.ts')
 const { DATA_DIR } = await import('./dataDir.ts')
 const { createPrivateIpcServer, ipcEndpoint, listenPrivateIpc } = await import('./platform/ipc.ts')
-const { acquireWorktreeSlot, inspectWorktreePool } = await import('./git-worktree-pool.ts')
+const { acquireWorktreeSlot, inspectWorktreePool, readPoolState, writePoolState, withRepoLock } = await import('./git-worktree-pool.ts')
+const { AgentTeamEngine } = await import('./agent-team-runner.ts')
+const { AgentTeamStore } = await import('./agent-teams.ts')
 const { saveAgentTabs } = await import('./agent-tab-state.ts')
 const { stopWorktreePoolWatchers } = await import('./worktree-pool-watcher.ts')
 const { landFinishedSlots, startWorktreeAutoLand } = await import('./worktree-auto-land.ts')
@@ -102,6 +104,52 @@ test('a conflict is handed to the agent once per repair turn', async t => {
   assert.equal(host.commands.length, 1)
   assert.equal(host.commands[0].type, 'prompt')
   assert.match(host.commands[0].text!, /git rebase main/)
+})
+
+test('an old team slot with a committed stage stays reserved until approval', async t => {
+  const { repo, stateOf } = await fixture(t)
+  const engine = new AgentTeamEngine({
+    store: new AgentTeamStore(path.join(DATA_DIR, 'approval-test')),
+    broadcast: () => {},
+    executeTurn: async ({ cwd, member }) => {
+      if (member.id === 'edit') {
+        assert.notEqual(cwd, repo)
+        write(cwd, 'a.txt', 'draft\n')
+        git(cwd, 'commit', '-am', 'Intermediate')
+      } else assert.equal(git(cwd, 'log', '-1', '--format=%s'), 'Intermediate')
+      return { summary: 'ok', outputTail: '' }
+    },
+  })
+  const team = engine.createTeam(EMAIL, {
+    name: 'Approval', mode: 'pipeline', isolateWorktree: true, members: [
+      { id: 'edit', name: 'Edit', runtime: 'codex', modelId: '', role: 'Edit', permission: 'full', pauseAfter: true },
+      { id: 'review', name: 'Review', runtime: 'codex', modelId: '', role: 'Review', permission: 'read-only' },
+    ],
+  })
+  const { runId, slotId } = await engine.startRun(EMAIL, team.id, { workspacePath: repo, task: 'Edit' })
+  await engine.waitForIdle(runId)
+  assert.equal(engine.getRun(EMAIL, runId)?.state, 'waiting_approval')
+  const state = readPoolState(repo)
+  state.slots[slotId!].acquiredAt = Date.now() - 11 * 60_000
+  writePoolState(repo, state)
+  await landFinishedSlots(repo)
+  assert.equal(git(repo, 'log', '-1', '--format=%s'), 'Initial')
+  assert.equal((await stateOf(slotId!)).state, 'in_use')
+  await engine.resumeRun(EMAIL, runId)
+  await engine.waitForIdle(runId)
+  assert.equal(engine.getRun(EMAIL, runId)?.state, 'succeeded')
+})
+
+test('a slot reserved after a queued publication starts from its new tip', async t => {
+  const { repo, open } = await fixture(t)
+  let reservation!: ReturnType<typeof open>
+  await withRepoLock(repo, async () => {
+    reservation = open('next')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    write(repo, 'a.txt', 'new\n')
+    git(repo, 'commit', '-am', 'New base')
+  })
+  assert.equal((await reservation).slot.baseCommit, git(repo, 'rev-parse', 'HEAD'))
 })
 
 test('closing a tab lands finished work and frees the slot, but keeps interrupted work', async t => {

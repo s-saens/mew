@@ -1,6 +1,6 @@
 ---
 title: "Implementation plan for verified automatic landing and conflict repair"
-description: "Handoff plan for isolating parallel Mew agents, checking the exact combined commit, and repairing conflicts after tabs close. Includes two local reproductions, implementation stages, release tests, and rollback. Design only."
+description: "Handoff plan for isolating parallel Mew agents, checking the exact combined commit, and repairing conflicts after tabs close. Includes two local reproductions, implementation stages, release tests, and rollback. P0 implemented locally."
 created: "2026-12-31"
 updated: "2026-12-31"
 상위파일: "_work.md"
@@ -10,7 +10,7 @@ updated: "2026-12-31"
 
 **Start with [P0](#p0-protect-existing-work).** Reproduce the approval and stale-base failures in tests before adding a queue or changing the default. The first patch can protect team work independently of the rest of this plan.
 
-**Status on 2026-12-31** — Proposed in [ADR 0303](../decisions/0303-verified-worktree-landing.md). No feature code, migration, or rollout yet. The baseline is `96d90849`. Recheck the target revision and local changes before coding. The [session grid](../development/agent-session-grid.md#isolated-worktree-slots), [pool work record](adaptive-warm-worktree-pool.md), [automatic landing decision](../decisions/0296-automatic-worktree-landing.md), and [Agent Teams decision](../decisions/0302-agent-teams-orchestration.md) describe the starting point.
+**Status on 2026-12-31** — Proposed in [ADR 0303](../decisions/0303-verified-worktree-landing.md). The implementation record below tracks local changes. No rollout yet. The baseline is `96d90849`. Recheck the target revision and local changes before coding. The [session grid](../development/agent-session-grid.md#isolated-worktree-slots), [pool work record](adaptive-warm-worktree-pool.md), [automatic landing decision](../decisions/0296-automatic-worktree-landing.md), and [Agent Teams decision](../decisions/0302-agent-teams-orchestration.md) describe the starting point.
 
 **User outcome** — Start several write tasks and leave. Mew isolates them, combines their results, fixes ordinary conflicts, verifies the combined code, and updates the intended local branch. No merge click, repair prompt from the user, open browser, or surviving worker is required. A card distinguishes “agent finished” from “integrated”. Explicit approval gates still apply.
 
@@ -99,6 +99,8 @@ A new request for the same slot must serialize with publication. By default, que
 Each stage starts with a failing test and ends with an independently reviewable change. Ship P0 as a safety fix. Keep P1–P5 behind one project rollout policy until the full path works. Update the [conversation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md), related development contracts, ADR links, and this work record as behavior changes.
 
 ### P0. Protect existing work
+
+**Local implementation, 2026-12-31** — Reproduced all three failures before fixing team ownership, background-task eligibility and stale default bases. The 20 focused tests then passed. The pool suite needs the uncommitted attachment module missing from the baseline checkout. All 16 pool tests passed in an isolated integration copy with the primary workspace sources. The original checkout has syntax errors in the translation table and session components. Build and deploy were off.
 
 - [ ] In [`worktree-auto-land.test.ts`](../../../server/worktree-auto-land.test.ts), reproduce the paused pipeline with the real [team runner](../../../server/agent-team-runner.ts). Assert unchanged branch, slot ownership, files, and index after sweeps, close, restart and `/land`. Cover a committed running, failed or cancelled step and a pending background writer.
 - [ ] In [`worktree-auto-land.ts`](../../../server/worktree-auto-land.ts), exclude team-owned slots from tab orphan handling. Use the [team store](../../../server/agent-teams.ts) and explicit owner kind for new slots. Protect unclassified legacy team slots until reconciled. Check background tasks and approval state. Avoid changing the user's ability to recover a slot.

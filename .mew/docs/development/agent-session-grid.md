@@ -1,8 +1,8 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid and tab views, including popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers automatic expansion of the current project, project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that expand in place while composing and open on double-click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid and tab views, including popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers automatic expansion of the current project, project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots, team ownership and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that expand in place while composing and open on double-click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
-updated: "2026-12-28"
+updated: "2026-12-31"
 상위파일: "ui-contracts.md"
 ---
 
@@ -97,7 +97,7 @@ A prompt sent from an idle `main` session while another `main` session is runnin
 
 `server/worktree-auto-land.ts` decides when to land, and `server/worktree-slot-landing.ts` performs the Git work.
 
-- A completed turn with an empty queue lands. Running, cancelled, failed, and approval-pending turns do not. A 60-second sweep retries waiting work.
+- A completed turn with an empty queue lands. Running, cancelled, failed, approval-pending turns and sessions with live background tasks stay in their slots. Team runs own their slots across approval pauses. The tab sweep and tab adoption skip them, including older synthetic `team-run-` IDs. Slot reservation resolves the default base after acquiring the repository lock. A 60-second sweep retries waiting work.
 - Slot commits keep their messages and authors. Uncommitted files become one commit named after the session title. Untracked temporary files stay in the slot.
 - Uncommitted edits on `main` remain uncommitted, including edits to the same file when they merge cleanly.
 - For a conflict with commits on `main`, the slot's agent receives a repair prompt, at most twice per landing.

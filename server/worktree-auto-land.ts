@@ -8,6 +8,7 @@ import { gitConnections, gitIdentityEnv } from './git-connections.ts'
 import {
   inspectWorktreePool,
   isManagedWorktreeSlotPath,
+  isTeamSlot,
   readPoolState,
   releaseWorktreeSlot,
   resolvePrimaryCheckout,
@@ -34,7 +35,7 @@ export type SlotSessionState =
   | 'absent'
 
 export function slotSessionState(card: AgentCardSnapshot | null): SlotSessionState {
-  if (!card || card.busy || card.awaitingApproval) return 'active'
+  if (!card || card.busy || card.awaitingApproval || card.backgroundTasks > 0) return 'active'
   return card.outcome === 'done' ? 'finished' : 'stopped'
 }
 
@@ -109,7 +110,8 @@ async function landSlot(primaryRoot: string, slot: PersistedSlotRecord, tab: Sto
   }
 }
 
-const activeSlots = (primaryRoot: string) => Object.values(readPoolState(primaryRoot).slots).filter(slot => slot.state === 'in_use')
+const activeSlots = (primaryRoot: string) => Object.values(readPoolState(primaryRoot).slots)
+  .filter(slot => slot.state === 'in_use' && !isTeamSlot(slot))
 
 async function landAll(primaryRoot: string): Promise<void> {
   let changed = false
