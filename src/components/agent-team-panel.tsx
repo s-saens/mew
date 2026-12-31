@@ -1,3 +1,4 @@
+import { landingLabel } from './landing-status'
 import { useMemo, useState } from 'react'
 import { Check, EditPencil, GitBranch, Group, NavArrowDown, NavArrowUp, Play, Plus, Trash, Xmark } from 'iconoir-react'
 import { HoverTipLayer, SelectField } from '@mew/ui'
@@ -661,7 +662,8 @@ export function AgentTeamRunPopup({
             {run.mode === 'pipeline' ? uiText('순차 파이프라인') : uiText('동적 코디네이터')}
           </span>
           <span role="status" className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}>{badge.label}</span>
-          {run.slotId && onOpenWorktreeSlot && (
+          {run.landing && <span role="status" data-team-landing={run.landing.phase} className="shrink-0 text-[11px] text-ink-secondary">{landingLabel(run.landing)}</span>}
+          {run.slotId && run.landing?.phase !== 'integrated' && onOpenWorktreeSlot && (
             <button
               type="button"
               onClick={() => onOpenWorktreeSlot(run.slotId!)}

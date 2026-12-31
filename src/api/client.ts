@@ -1122,7 +1122,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<WorktreeIntegrateResult>)
   }
 
-  function publishWorktreeSlotBranch(slotId: string, name = '', options: { workspace?: string; message?: string; files?: string[]; stageUncommitted?: boolean } = {}): Promise<WorktreePublishBranchResult> {
+  function publishWorktreeSlotBranch(slotId: string, name = '', options: { lease?: string; workspace?: string; message?: string; files?: string[]; stageUncommitted?: boolean } = {}): Promise<WorktreePublishBranchResult> {
     return mewFetch('/api/git/worktree-pool/branch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1130,7 +1130,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<WorktreePublishBranchResult>)
   }
 
-  function releaseWorktreeSlot(slotId: string, options: { force?: boolean; remove?: boolean } = {}): Promise<{ released: boolean; removed: boolean; durationMs: number }> {
+  function releaseWorktreeSlot(slotId: string, options: { lease?: string; force?: boolean; remove?: boolean } = {}): Promise<{ released: boolean; removed: boolean; durationMs: number }> {
     return mewFetch('/api/git/worktree-pool/release', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

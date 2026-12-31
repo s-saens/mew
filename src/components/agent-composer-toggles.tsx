@@ -8,6 +8,7 @@ import type { AgentExecutionOptions } from '../../shared/agent-execution-options
 const copy = {
   ko: {
     worktree: '워크트리 작업',
+    automatic: '메시지를 보내면 자동으로 작업을 격리합니다',
     worktreeUnsupported: 'Git 저장소에서만 워크트리 작업을 사용할 수 있습니다',
     worktreeInspect: '워크트리 변경 사항 확인',
     worktreeUncommitted: (count: number) => `커밋 안 된 변경 ${count}개 미포함`,
@@ -16,6 +17,7 @@ const copy = {
   },
   en: {
     worktree: 'Worktree isolation',
+    automatic: 'Mew isolates work when you send a message',
     worktreeUnsupported: 'Worktree isolation is available only in Git repositories',
     worktreeInspect: 'Review worktree changes',
     worktreeUncommitted: (count: number) => `${count} uncommitted changes excluded`,
@@ -24,6 +26,7 @@ const copy = {
   },
   ja: {
     worktree: 'ワークツリー作業',
+    automatic: 'メッセージ送信時に作業を自動で隔離します',
     worktreeUnsupported: 'ワークツリー作業は Git リポジトリでのみ使用できます',
     worktreeInspect: 'ワークツリーの変更を確認',
     worktreeUncommitted: (count: number) => `未コミットの変更 ${count} 件は含まれません`,
@@ -32,6 +35,7 @@ const copy = {
   },
   'zh-CN': {
     worktree: 'Worktree 隔离',
+    automatic: '发送消息时自动隔离工作',
     worktreeUnsupported: '仅在 Git 仓库中可使用 Worktree 隔离',
     worktreeInspect: '查看 Worktree 变更',
     worktreeUncommitted: (count: number) => `不包含 ${count} 个未提交更改`,
@@ -41,6 +45,7 @@ const copy = {
 } as const
 
 export type ComposerWorktreeToggle = {
+  automatic?: boolean
   active: boolean
   supported: boolean
   disabled?: boolean
@@ -80,8 +85,8 @@ export function AgentComposerToggles({
     if (focused instanceof HTMLElement && (focused.isContentEditable || focused.matches('input, textarea'))) focused.blur()
   }
 
-  const worktreeDisabled = disabled || worktree.disabled || !worktree.supported || !!worktree.pending
-  const worktreeTip = !worktree.supported
+  const worktreeDisabled = disabled || worktree.automatic || worktree.disabled || !worktree.supported || !!worktree.pending
+  const worktreeTip = worktree.automatic ? labels.automatic : !worktree.supported
     ? labels.worktreeUnsupported
     : worktree.active && worktree.hasWork
       ? labels.worktreeInspect

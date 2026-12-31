@@ -1,3 +1,4 @@
+import { landingLabel } from './landing-status'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { GitBranch, GitCommit, RefreshDouble, WarningTriangle, Xmark } from 'iconoir-react'
 import { ConfirmDialog, DialogFrame, HoverTipLayer, LoadingIndicator, PanelNotice, SelectField } from '@mew/ui'
@@ -12,6 +13,7 @@ export function WorktreeSlotDialog({
   workspacePath,
   slot,
   defaultBranch,
+  verified = false,
   agentBusy = false,
   onClose,
   onRefreshPool,
@@ -24,6 +26,7 @@ export function WorktreeSlotDialog({
   slot: WorktreeSlotStatus | null
   defaultBranch: string
   /** Landing takes unselected files off the disk while its check runs, so it must not race the slot's own agent. */
+  verified?: boolean
   agentBusy?: boolean
   onClose: () => void
   onRefreshPool: () => void
@@ -32,6 +35,10 @@ export function WorktreeSlotDialog({
 }) {
   useUiLocale()
   const titleId = useId()
+  const leaseRef = useRef<string | undefined>(slot?.lease)
+  useEffect(() => {
+    if (!leaseRef.current && slot?.lease) leaseRef.current = slot.lease
+  }, [slot?.lease])
   const dialogRef = useRef<HTMLDivElement>(null)
   const {
     fetchWorktreeSlotDiff,
@@ -76,11 +83,15 @@ export function WorktreeSlotDialog({
       .finally(() => setLoading(false))
   }, [fetchCmdButtons, fetchWorktreeSlotDiff, project, slotId])
 
-  useEffect(load, [load])
+  const job = slot?.landing
+  const reserved = !!job && !['integrated', 'interrupted', 'attention'].includes(job.phase)
+  const protectedSlot = reserved || job?.reason === 'recovery'
+    || !!(verified && slot?.ownerTabId?.startsWith('team-run-') && job?.phase !== 'interrupted' && job?.phase !== 'attention')
+  useEffect(load, [load, job?.commit])
 
   const hasChanges = (diff?.files.length ?? slot?.changedFiles.length ?? 0) > 0 || (slot?.aheadCommits ?? 0) > 0
   const selectedFileList = diff ? diff.files.filter(file => selectedFiles.has(file.path)).map(file => file.path) : []
-  const canSubmitChanges = hasChanges && (!diff || diff.files.length === 0 || selectedFileList.length > 0 || (slot?.aheadCommits ?? 0) > 0)
+  const canSubmitChanges = !protectedSlot && hasChanges && (!diff || diff.files.length === 0 || selectedFileList.length > 0 || (slot?.aheadCommits ?? 0) > 0)
   const overlaps = slot?.overlappingSlots ?? []
 
   const toggleFile = (filePath: string) => {
@@ -99,11 +110,11 @@ export function WorktreeSlotDialog({
     setIntegrateOutcome(null)
     try {
       const result = await integrateWorktreeSlot({
-        slotId,
+        slotId, lease: leaseRef.current ?? slot?.lease,
         squash,
         message: message.trim() || undefined,
         files: diff && diff.files.length > 0 ? selectedFileList : undefined,
-        verifyCommand: verifyCommand || undefined,
+        verifyCommand: verified ? undefined : verifyCommand || undefined,
         workspace: workspacePath ?? undefined,
         release: true,
       })
@@ -130,6 +141,7 @@ export function WorktreeSlotDialog({
     setNotice(null)
     try {
       const result = await publishWorktreeSlotBranch(slotId, trimmed, {
+        lease: leaseRef.current ?? slot?.lease,
         workspace: workspacePath ?? undefined,
         files: diff && diff.files.length > 0 ? selectedFileList : undefined,
         message: message.trim() || undefined,
@@ -149,7 +161,7 @@ export function WorktreeSlotDialog({
     setBusy(true)
     setError(null)
     try {
-      await releaseWorktreeSlot(slotId, { force })
+      await releaseWorktreeSlot(slotId, { force, lease: leaseRef.current ?? slot?.lease })
       setConfirmDiscard(false)
       onRefreshPool()
       onSlotReleased?.(slotId)
@@ -161,7 +173,7 @@ export function WorktreeSlotDialog({
     }
   }
 
-  const verifyOptions = [
+  const verifyOptions = verified ? [{ value: '', label: uiText('프로젝트 필수 검사') }] : [
     { value: '', label: uiText('검증 없이 바로 반영') },
     ...commands.map(cmd => ({ value: cmd.command, label: `${cmd.name} (${cmd.command})` })),
   ]
@@ -211,6 +223,13 @@ export function WorktreeSlotDialog({
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 text-xs">
+            {job && <div role="status" data-landing-status={job.phase} className="space-y-1 rounded-md border border-edge bg-surface-raised px-2.5 py-2 text-ink-secondary">
+              <div className="font-medium text-ink">{landingLabel(job)} {job.commit && <code>{job.commit.slice(0, 10)}</code>}</div>
+              <div>{uiText('검사 {p0}개 통과 · 복구 {p1}회', { p0: String(job.checks), p1: String(job.repairs) })}</div>
+              {job.reason && <div>{job.reason === 'baseline' ? uiText('기준 브랜치의 검사도 실패했습니다. 변경되면 다시 검사합니다.')
+                : job.reason === 'main_changes' ? uiText('main에서 같은 부분을 수정 중입니다. 커밋하면 자동으로 합칩니다')
+                  : job.phase === 'attention' && !protectedSlot ? uiText('변경을 보관했습니다. 차이를 검토한 뒤 다시 통합하세요.') : null} <code>{job.reason}</code></div>}
+            </div>}
             {overlaps.length > 0 && (
               <div data-worktree-overlap-warning className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-ink">
                 <WarningTriangle width={15} height={15} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
@@ -323,8 +342,8 @@ export function WorktreeSlotDialog({
                         <SelectField
                           compact
                           label={uiText('반영 전 검증')}
-                          value={verifyCommand}
-                          disabled={busy}
+                          value={verified ? '' : verifyCommand}
+                          disabled={busy || verified}
                           portalContainer={dialogRef.current}
                           options={verifyOptions}
                           onChange={setVerifyCommand}
@@ -390,9 +409,9 @@ export function WorktreeSlotDialog({
               <button
                 type="button"
                 data-worktree-discard-btn
-                disabled={busy}
+                disabled={busy || protectedSlot}
                 onClick={() => {
-                  if (hasChanges) setConfirmDiscard(true)
+                  if (hasChanges || job?.phase === 'attention') setConfirmDiscard(true)
                   else void runDiscard(false)
                 }}
                 className="rounded-md border border-edge px-2.5 py-1 text-xs text-danger hover:bg-surface-hover disabled:opacity-50"

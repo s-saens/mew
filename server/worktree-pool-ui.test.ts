@@ -223,24 +223,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.goto('http://mew-wt-ui.test/')
       await page.locator('[data-agent-session-card="main-tab"] [data-agent-session-state="running"]').waitFor()
 
-      // Open new-session popup: busy main automatically recommends isolated slot mode.
+      // Isolation lives on the session composer. A failed attempt keeps the session and can be retried.
       await page.locator('[data-agent-session-add]').click()
-      const toggle = page.locator('[data-worktree-isolation-toggle]')
+      const toggle = page.locator('[data-worktree-isolation-toggle]:visible').first()
       await toggle.waitFor()
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'true', 'busy main defaults new session picker to isolated slot')
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+      await page.route('**/api/git/worktree-pool/acquire', route => route.fulfill({ status: 409, json: { error: 'Slot unavailable' } }), { times: 1 })
+      const failed = page.waitForResponse('**/api/git/worktree-pool/acquire')
+      await toggle.click()
+      assert.equal((await failed).status(), 409)
+      await page.waitForFunction('document.querySelector("[data-worktree-isolation-toggle]:enabled") !== null')
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+      assert.match(errors.shift() ?? '', /status of 409/)
+      assert.match(errors.shift() ?? '', /Slot unavailable/)
 
-      await page.route("**/api/git/worktree-pool/acquire", route => route.fulfill({ status: 409, json: { error: "Slot unavailable" } }), { times: 1 })
-      await page.locator('[data-runtime-id="claude"] button').first().click()
-      const notice = page.getByRole("alert").filter({ hasText: "Slot unavailable" })
-      await notice.getByRole("button", { name: "닫기" }).click()
-      await notice.waitFor({ state: "detached" })
-      assert.match(errors.shift() ?? "", /status of 409/)
-      assert.equal(await toggle.getAttribute("aria-pressed"), "true")
-
-      // The slot itself is an implementation detail: a session that lands by itself shows nothing about it.
+      // The grid footer identifies the working folder. Automatic landing needs no warning in the session bar.
       const barBadge = page.locator('[data-agent-tab-bar="agent"] [data-worktree-slot-badge="slot-1"]')
       const refreshPool = 'window.dispatchEvent(new CustomEvent("mew:worktree-pool-changed", { detail: { workspacePath: "/workspace" } }))'
-      await page.locator('[data-runtime-id="claude"] button').first().click()
+      const acquired = page.waitForResponse('**/api/git/worktree-pool/acquire')
+      await toggle.click()
+      await acquired
       await page.locator('[data-agent-composer] [contenteditable="true"]:visible').waitFor()
       assert.equal(acquireBodies.length, 1)
       const refreshed = page.waitForResponse('**/api/git/worktree-pool')
@@ -248,7 +250,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await refreshed
       await page.waitForTimeout(100)
       assert.equal(await page.locator('[data-worktree-slot-badge]').count(), 0)
-      assert.equal(await page.getByText('slot-1', { exact: true }).count(), 0)
+      assert.equal(await page.locator('[data-agent-tab-bar=agent]').getByText('slot-1', { exact: true }).count(), 0)
 
       // A landing that needs attention appears live.
       liveChangedFiles = ['src/app.ts', 'src/shared.ts', 'src/extra.ts']
@@ -378,12 +380,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     ]
     await Promise.all(scenarios.map(async ({ name, from, acquire, acquired, cwd, tabCwd }) => {
       const { page, errors, acquireBodies, saved } = await open({ tabs: [tab('main-tab'), tab(from, tabCwd)], acquire })
-      await page.locator(`[data-agent-session-card="${from}"] [data-agent-session-open]`).dblclick()
-      const editor = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
+      await page.locator(`[data-agent-session-card="${from}"] [data-agent-session-open]`).press('Enter')
+      const editor = page.locator('[data-agent-session-host]:is([data-agent-session-host="chat"],[data-agent-session-host="composer"]) [data-agent-composer] [contenteditable="true"]')
       await editor.waitFor()
       await page.waitForFunction(`window.sockets[${JSON.stringify(from)}]?.readyState === 1`)
       for (const text of ['Refactor sidebar safely', 'Then update its test']) {
-        await editor.click()
+        await editor.focus()
         await page.keyboard.type(text)
         await page.keyboard.press('Control+Enter')
       }
@@ -410,6 +412,35 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.close()
     }))
 
+    // Enrolled projects reserve on first submission. A busy pool must retain the message.
+    {
+      const options = {
+        tabs: [tab('main-tab'), tab('isolated')],
+        pool: { verifiedLanding: true, primaryDirtyFiles: ['unfinished.ts'], slots: [{
+          ...slot('slot-1', 'in_use'), autoLand: true, landing: { phase: 'repairing', checks: 0, repairs: 1, id: 'job' },
+        }] },
+        acquire: { status: 409, json: { error: 'busy' } as object },
+      }
+      const view = await open(options)
+      const { page, acquireBodies } = view
+      await page.evaluate('window.sockets["main-tab"].work(false)')
+      await page.locator('[data-agent-session-card="isolated"] [data-agent-session-open]').press('Enter')
+      const editor = page.locator('[data-agent-session-host]:is([data-agent-session-host="chat"],[data-agent-session-host="composer"]) [data-agent-composer] [contenteditable="true"]')
+      await editor.focus()
+      await page.keyboard.type('Only in isolation')
+      await page.keyboard.press('Control+Enter')
+      await page.getByText('격리 슬롯을 기다리는 중입니다.', { exact: false }).waitFor()
+      assert.equal(await page.evaluate('window.messages.filter(m=>m.type==="prompt").length'), 0)
+      options.acquire = { status: 200, json: moved }
+      await page.waitForFunction('window.messages.some(m=>m.type==="prompt")')
+      assert.equal(await page.evaluate('new URL(window.sockets.isolated.url).searchParams.get("cwd")'), SLOT)
+      assert.equal(await page.evaluate('window.messages.filter(m=>m.type==="prompt").length'), 1)
+      assert.ok(acquireBodies.every(body => body.mode === 'isolated'))
+      await page.locator('[data-worktree-landing="repairing"]:visible').first().waitFor()
+      assert.deepEqual(view.errors, [])
+      await page.close()
+    }
+
     // A slot whose session was closed sits on the grid, not in the picker. The picker does not recommend a slot that would miss uncommitted changes.
     const empty = { ...slot('slot-3', 'in_use'), changedFiles: [] }
     const { page, errors } = await open({ tabs: [tab('main-tab')], pool: { primaryDirtyFiles: ['src/wip.ts'], slots: [slot('slot-2', 'in_use'), empty] } })
@@ -417,13 +448,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await orphans.waitFor()
     assert.deepEqual(await orphans.evaluateAll(items => items.map(item => item.getAttribute('data-worktree-slot-badge'))), ['slot-2'], 'a slot without work is not shown')
     await page.locator('[data-agent-session-add]').click()
-    const toggle = page.locator('[data-worktree-isolation-toggle]')
-    assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
-    await toggle.click()
-    await page.getByText('커밋 안 된 변경 1개는 포함되지 않음').waitFor()
+    assert.equal(await page.locator('[data-agent-new-session] [data-worktree-isolation-toggle]').count(), 0)
+    await page.locator('[data-agent-composer-toggles] [data-tip*="1"]:visible').first().waitFor()
     assert.equal(await page.locator('[data-agent-new-session] [data-worktree-slot-badge]').count(), 0)
     await page.keyboard.press('Escape')
-    await page.locator('[data-agent-new-session]').waitFor({ state: 'detached' })
+    await page.locator('[data-agent-composer]:visible').first().waitFor({ state: 'hidden' })
     await orphans.click()
     await page.locator('[data-worktree-slot-dialog="slot-2"]').waitFor()
     assert.deepEqual(errors, [])

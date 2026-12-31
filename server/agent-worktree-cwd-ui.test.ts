@@ -96,7 +96,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.evaluate('window.openRuntime("tmux")')
     await page.locator('[data-test-terminal]').waitFor()
     assert.deepEqual(terminals, [{ cwd: '/alpha-worktree' }])
-    await page.waitForFunction('document.querySelectorAll("[data-agent-session-card]").length===2 && document.querySelectorAll("[role=tab]").length===1')
+    await page.waitForFunction('document.querySelectorAll("[data-agent-session-card]").length===2 && document.querySelectorAll("[data-agent-tab-bar=terminal] [role=tab]").length===1')
     await pendingCwd?.fulfill({ json: { cwd: '/alpha-worktree' } })
     pendingCwd = undefined
     await savedThreeTabs

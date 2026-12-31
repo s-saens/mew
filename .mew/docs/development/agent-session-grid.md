@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid and tab views, including popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers automatic expansion of the current project, project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots, team ownership and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that expand in place while composing and open on double-click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid and tab views, including popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers automatic expansion of the current project, project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots, team ownership, verified automatic landing, and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that expand in place while composing and open on double-click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2026-12-31"
 상위파일: "ui-contracts.md"
@@ -117,6 +117,15 @@ Active slots are watched by `server/worktree-pool-watcher.ts`, which sends `work
 - **Save PR branch:** creates a local branch at the slot's `HEAD`. A blank name generates `work/<slotId>-<YYYYMMDD>-<hex4>`.
 - **Reset:** discards the slot's work after confirmation and returns the slot to the pool. Idle slots beyond two are removed after one hour.
 
+### Verified automatic landing (enrolled projects)
+
+Repositories enrolled in `DATA_DIR/worktree-landing.json` enable verified automatic landing ([ADR 0303](../decisions/0303-verified-worktree-landing.md), [implementation record](../work/verified-worktree-landing-plan.md)).
+
+- **Reservation on first message:** the composer's worktree toggle locks to automatic isolation (`automatic: true`). Submitting a prompt from a primary-checkout session reserves an isolated slot before dispatch, holding the message in the startup queue with backoff retry and a status notice when the pool is full. View-only opens reserve no slot.
+- **Server-owned leases and completion:** `server/worktree-landing-store.ts` and `server/worktree-writer.ts` issue per-acquisition opaque leases and durable jobs keyed to the canonical repository root and installation. `AgentSession`, scheduled runners, and `AgentTeamEngine` record explicit completion receipts; failed or cancelled team runs mark their job `interrupted` while approval-paused runs stay protected across restarts.
+- **Independent verification and bounded repair:** `server/verified-landing.ts`, `server/worktree-verification.ts`, and `server/worktree-repair.ts` replay pinned changes onto the current target outside `withRepoLock`, verify the exact combined commit in a disposable checkout using the trusted project policy, and run at most two bounded patch-only repair attempts (escalating to a Head Agent when the worker is unavailable or the first attempt fails). Other jobs can verify and land while one repairs, and stale candidates replan immediately against the newer tip.
+- **Status, dialog, and close behavior:** `WorktreeSlotBadge` and team run cards display the landing phase (`data-worktree-landing`, `data-team-landing`), distinguishing agent completion from integration. `WorktreeSlotDialog` shows passed checks, repair count, landed commit, and locked required project checks, pins the inspected lease, keeps active and partial-publication `recovery` jobs locked, and allows lease-bound branch export or confirmed reset for `interrupted` and non-recovery `attention` jobs. Pool routes filter slots by owner account. Closing a finished tab with a queued or active verified landing closes without waiting for a model while the server finishes landing and recycles the slot.
+
 Slot sessions bind `mew-edit` in `titleOnly` mode, so `set_session_title` works but `replace_text` cannot edit the primary checkout. Measurements are in the [worktree pool work record](../work/adaptive-warm-worktree-pool.md).
 
 ## Titles
@@ -153,7 +162,7 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 
 ## Verification
 
-- `server/worktree-slot-landing.test.ts` and `server/worktree-auto-land.test.ts` cover automatic landing. `server/worktree-pool-ui.test.ts` covers the picker, badge, and dialog at 1100px and 390px.
+- `server/verified-landing.test.ts`, `server/worktree-slot-landing.test.ts`, and `server/worktree-auto-land.test.ts` cover verified automatic landing, team-slot protection, bounded repair, and legacy automatic landing. `server/worktree-pool-ui.test.ts` covers the composer toggle, enrolled reservation retries, badge phases, and dialog at 1100px and 390px.
 - `server/agent-session-grid-ui.test.ts` covers cards, popups, dismissal, composer mode, drafts, titles, history, dragging, closing, and the empty grid at 1100px and 390px.
 - `server/agent-session-expand-ui.test.ts` covers card expansion, its animation, scrolling above the composer, and double presses at 1100px and 390px.
 - `server/agent-session-grid-projects-ui.test.ts` covers cross-project sections, collapsible project dividers, collapsed persistence and activity dots, divider reordering, per-project `+` session creation, opening/renaming/closing another project's card, keyboard numbering, and Tab view staying on the active project at 1100px and 390px.

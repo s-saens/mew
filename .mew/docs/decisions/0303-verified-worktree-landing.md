@@ -1,9 +1,10 @@
 ---
 title: "Verified automatic landing for parallel agents"
-description: "Proposes default isolation for agent writes, explicit completion by the work owner, verification of the exact combined commit, and bounded repair by a Head Agent. Covers how the proposal would change worktree slots, automatic landing, and Agent Teams."
+description: "Defines opt-in verified automatic landing for parallel agents: default isolation on enrolled repositories, server-owned leases and completion receipts, clean candidate checks outside the pool lock, and bounded Head Agent repair."
 created: "2026-12-31"
-status: proposed
-applicationStatus: "Design only. Two local probes exercised existing behavior. No implementation or rollout."
+updated: "2026-12-31"
+status: accepted
+applicationStatus: "Implemented and verified locally across P0–P5 behind per-project enrollment (DATA_DIR/worktree-landing.json) on 2026-12-31. Unenrolled repositories retain existing behavior. Global default cutover, production build, deployment, and server restart remain separate."
 related:
   - 0156-single-main-agent-workflow.md
   - 0168-request-build-deploy-authorization.md
@@ -18,7 +19,7 @@ A user should be able to start several agents, close the browser, and return to 
 
 The [two design reviews](../work/verified-worktree-landing-plan.md#two-design-reviews) exposed two separate problems. A sweep can land an intermediate team commit while the run awaits approval. A check inside the manual landing lock can delay a new slot and leave it on an old base. Adding a model to the current retry path would leave both problems in place.
 
-## Proposed decision
+## Decision
 
 Give the server responsibility for **when and what to publish**. Give agents responsibility for implementing changes and proposing repairs. Only the server can accept a repair, run the required checks on the combined commit, and advance the target branch.
 
@@ -39,6 +40,6 @@ Give the server responsibility for **when and what to publish**. Give agents res
 
 ## Consequences and compatibility
 
-The [implementation plan](../work/verified-worktree-landing-plan.md) defines the rollout and release tests. If adopted, this changes the primary checkout default in [ADR 0156](0156-single-main-agent-workflow.md) and [ADR 0293](0293-adaptive-warm-worktree-pool.md), the anonymous commit fallback and unchecked automatic landing in [ADR 0296](0296-automatic-worktree-landing.md), and the fallback and parallel writer rules in [ADR 0302](0302-agent-teams-orchestration.md). Those decisions remain current until adoption. Update their links and scope at cutover.
+The [implementation plan and verification record](../work/verified-worktree-landing-plan.md) tracks local implementation, tests, and rollout gates. Per-project enrollment in `DATA_DIR/worktree-landing.json` activates this behavior repository by repository; unenrolled repositories keep the primary checkout default in [ADR 0156](0156-single-main-agent-workflow.md) and [ADR 0293](0293-adaptive-warm-worktree-pool.md), the automatic landing rules in [ADR 0296](0296-automatic-worktree-landing.md), and the team fallback rules in [ADR 0302](0302-agent-teams-orchestration.md) until global default cutover. Update their links and scope at cutover.
 
 Slots start from committed content. They can miss unsaved work, and verification consumes extra disk, CPU, and sometimes model budget. A protected job may have to wait for a user edit, unavailable tooling, or an explicit approval. The [request's execution choices](0168-request-build-deploy-authorization.md) still govern build and deployment. Landing is local and grants no push, deployment, or server lifecycle authority.

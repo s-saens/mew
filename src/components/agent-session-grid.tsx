@@ -1,3 +1,4 @@
+import { landingLabel } from './landing-status'
 import { workspaceZoomRatio } from '../utils/workspace-zoom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ArrowUpRight, ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, Group, NavArrowRight, Plus, Xmark } from 'iconoir-react'
@@ -116,6 +117,7 @@ function sessionState(items: readonly Item[], info?: AgentTabInfo): BubbleState 
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function slotNotice(slot: WorktreeSlotStatus): string {
+  if (slot.landing) return landingLabel(slot.landing)
   if (slot.blocked?.reason === 'main_changes') return uiText('main에서 같은 부분을 수정 중입니다. 커밋하면 자동으로 합칩니다')
   if (slot.blocked?.reason === 'conflict') return uiText('main과 충돌해 확인이 필요합니다')
   return uiText('아직 main에 합치지 않은 작업')
@@ -129,20 +131,23 @@ export function WorktreeSlotBadge({ slotId, slot, orphan = false, onClick }: {
   onClick?: () => void
 }) {
   // A server started before automatic landing does not send `autoLand`. Its slots still need the button.
-  if (!slot || slot.autoLand && !orphan && (!slot.blocked || slot.blocked.reason === 'main_busy')) return null
+  if (!slot || !slot.landing && slot.autoLand && !orphan && (!slot.blocked || slot.blocked.reason === 'main_busy')) return null
   const label = slotNotice(slot)
   return (
     <button
       type="button"
       data-worktree-slot-badge={slotId}
+      data-worktree-landing={slot.landing?.phase}
       data-worktree-blocked={slot.blocked?.reason}
       aria-label={label}
       data-tip={label}
       onClick={event => { event.stopPropagation(); onClick?.() }}
-      className="pointer-events-auto inline-flex h-5 shrink-0 items-center gap-1 rounded bg-amber-500/15 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-500 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-accent"
+      className={`pointer-events-auto inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-accent ${slot.landing && slot.landing.phase !== 'attention'
+        ? 'bg-surface-raised text-ink-secondary hover:bg-surface-hover'
+        : 'bg-amber-500/15 text-amber-700 dark:text-amber-500 hover:bg-amber-500/25'}`}
     >
       <GitBranch width={11} height={11} aria-hidden="true" />
-      <span>{uiText('합치기 대기')}</span>
+      <span>{slot.landing ? label : uiText('합치기 대기')}</span>
       {slot.changedFiles.length > 0 && <span className="tabular-nums">{slot.changedFiles.length}</span>}
     </button>
   )
@@ -738,7 +743,7 @@ function TeamRunCard({ run, open, onOpen, onDelete }: {
         {preview || (activeStep ? `${activeStep.memberName} · ${status.label}` : status.label)}
       </p>
       <div className="mt-1.5 flex items-center justify-between gap-1.5 text-[10px] text-ink-muted">
-        <span className={`truncate font-medium ${status.textClass}`}>{status.label}</span>
+        <span data-team-landing={run.landing?.phase} className={`truncate font-medium ${status.textClass}`}>{run.landing ? landingLabel(run.landing) : status.label}</span>
         <span className="shrink-0 tabular-nums">
           {run.mode === 'pipeline'
             ? `${completedSteps}/${run.steps.length}`

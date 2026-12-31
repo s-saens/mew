@@ -1360,7 +1360,7 @@ function NewAgentToolbar({ cwd, workspacePath, projectName, onOpenGuidanceFile, 
 }
 
 /** Changes that exist only in the slot. */
-const holdsWork = (slot: WorktreeSlotStatus) => slot.state === 'in_use' && (slot.changedFiles.length > 0 || slot.aheadCommits > 0)
+const holdsWork = (slot: WorktreeSlotStatus) => slot.state === 'in_use' && (slot.changedFiles.length > 0 || slot.aheadCommits > 0 || !!slot.landing && slot.landing.phase !== 'integrated')
 const slotsById = (pool: WorktreePoolSummary | null | undefined): Record<string, WorktreeSlotStatus> => Object.fromEntries(pool?.slots.map(slot => [slot.slotId, slot]) ?? [])
 
 function RuntimePicker({ canViewSessions, orphanSlots = [], onOpenSlot, onSelect }: {
@@ -2263,7 +2263,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     ])
     const pool = typeof latest?.supported === 'boolean' ? latest : owner ? owner.worktreePool : worktreePool
     if (pool && pool === latest) (owner?.setWorktreePool ?? setWorktreePool)(pool)
-    return pool?.slots.find(slot => slot.slotId === slotId && holdsWork(slot)) ?? null
+    const leftover = pool?.slots.find(slot => slot.slotId === slotId && holdsWork(slot))
+    if (finished && leftover?.landing && !['writing', 'attention', 'interrupted'].includes(leftover.landing.phase)) return null
+    return leftover ?? null
   }
   const closeTab = (id: string, targetWs: string | null = workspacePath, keepPopup = false) => {
     const isMain = isMainWs(targetWs)
@@ -2642,7 +2644,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     ;(isMainWs(targetWs) ? refreshWorktreePool : targetWs ? otherSnapshotsRef.current[targetWs]?.refreshWorktreePool : undefined)?.()
     setInspectingSlot({ slotId: tab.worktreeSlot, tabId: tab.id, workspacePath: targetWs })
   }
-  const toggleTabWorktree = async (id: string, targetWs: string | null = workspacePath): Promise<boolean> => {
+  const toggleTabWorktree = async (id: string, targetWs: string | null = workspacePath, startup = false): Promise<boolean> => {
     const isMain = isMainWs(targetWs)
     const owner = isMain ? null : (targetWs ? otherSnapshotsRef.current[targetWs] : undefined)
     if (!isMain && !owner) return false
@@ -2651,7 +2653,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const list = owner ? owner.tabs : tabs
     const sessionInfos = owner ? owner.infos : infos
     const tab = list.find(candidate => candidate.id === id)
-    if (!tab?.runtime || isTerminalRuntime(tab.runtime) || sessionInfos[id]?.busy === true) return false
+    if (!tab?.runtime || isTerminalRuntime(tab.runtime) || !startup && sessionInfos[id]?.busy === true) return false
     const pool = owner ? owner.worktreePool : worktreePool
     if (!pool?.supported) return false
     const updateTabs = owner ? owner.setTabs : setTabs
@@ -2662,6 +2664,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const continueFrom = sessionId ? `${tab.runtime}:${sessionId}` : tab.continueFrom
 
     if (tab.worktreeSlot) {
+      if (pool.verifiedLanding) return false
       const slot = pool.slots.find(item => item.slotId === tab.worktreeSlot)
       if (slot && holdsWork(slot)) {
         openWorktreeSlot(tab, targetWs)
@@ -2724,6 +2727,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       project={inspectingOwner ? projectSectionLabel(inspectingOwner.workspacePath) : project}
       workspacePath={inspectingOwner ? inspectingOwner.workspacePath : workspacePath}
       slot={inspectingPool?.slots.find(slot => slot.slotId === inspectingSlot.slotId) ?? null}
+      verified={inspectingPool?.verifiedLanding}
       defaultBranch={inspectingPool?.defaultBranch || 'main'}
       onClose={() => setInspectingSlot(null)}
       onRefreshPool={inspectingOwner ? inspectingOwner.refreshWorktreePool : refreshWorktreePool}
@@ -2759,8 +2763,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const sessionPool = owner ? owner.worktreePool : worktreePool
     const sessionSlot = tab.worktreeSlot ? sessionPool?.slots.find(slot => slot.slotId === tab.worktreeSlot) : undefined
     const worktreeToggle: ComposerWorktreeToggle = {
-      active: !!tab.worktreeSlot,
+      active: !!tab.worktreeSlot || !!sessionPool?.verifiedLanding,
       supported: sessionPool?.supported === true,
+      automatic: !!sessionPool?.verifiedLanding,
       pending: !!worktreeToggling[sessionKey(targetWs, tab.id)],
       hasWork: !!sessionSlot && holdsWork(sessionSlot),
       uncommitted: sessionPool?.primaryDirtyFiles.length ?? 0,
@@ -2798,6 +2803,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onShowChat={() => showSession(tab.id, 'chat', targetWs)}
               focusRequest={isActive && tab.id === inputFocus.id && inputFocus.workspacePath === targetWs ? inputFocus.count : 0}
               takeInlinePrompt={(id) => takeInlinePrompt(id, targetWs)}
+              onRequireSlot={sessionPool?.verifiedLanding && !tab.worktreeSlot && tab.cwd === sessionPool.primaryRoot
+                ? () => toggleTabWorktree(tab.id, targetWs, true) : undefined}
               onPromoteForMainLease={isMain && !tab.worktreeSlot ? () => promoteTabForMainLease(tab.id) : undefined}
               worktree={worktreeToggle}
               initialPrompt={isMain && startupPrompt?.tabId === tab.id ? startupPrompt : undefined}
@@ -2853,7 +2860,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     refreshAgentTeams(false)
     const onChanged = () => refreshAgentTeams(false)
     window.addEventListener('mew:agent-teams-changed', onChanged)
-    return () => window.removeEventListener('mew:agent-teams-changed', onChanged)
+    window.addEventListener('mew:worktree-pool-changed', onChanged)
+    return () => {
+      window.removeEventListener('mew:agent-teams-changed', onChanged)
+      window.removeEventListener('mew:worktree-pool-changed', onChanged)
+    }
   }, [allowAgent, tabsSynced, gridVisible, teamSurfaceOpen, refreshAgentTeams])
 
   useEffect(() => {
@@ -3571,6 +3582,7 @@ function AgentSessionView({
   focusRequest,
   initialPrompt,
   takeInlinePrompt,
+  onRequireSlot,
   onPromoteForMainLease,
   worktree,
   runtime,
@@ -3620,6 +3632,7 @@ function AgentSessionView({
   focusRequest: number
   initialPrompt?: { text: string; displayText?: string }
   takeInlinePrompt: (tabId: string) => string | undefined
+  onRequireSlot?: () => Promise<boolean>
   onPromoteForMainLease?: () => Promise<void> | null
   worktree?: ComposerWorktreeToggle
   /** 다른 패널에 포커스가 있어도 현재 표시 중인 탭은 로딩을 재생한다. */
@@ -5101,7 +5114,7 @@ function AgentSessionView({
       return
     }
     // Main Write Lease: the message waits in the startup queue, whole, until this tab is where it will run.
-    const moving = idleForClear ? onPromoteForMainLease?.() : null
+    const moving = idleForClear && !onRequireSlot ? onPromoteForMainLease?.() : null
     if (moving) {
       setMovingToSlot(true)
       void moving.finally(() => setMovingToSlot(false))
@@ -5110,7 +5123,7 @@ function AgentSessionView({
     const prompt: StartupPrompt = { type: 'prompt', text, displayText: text, reply: replyTarget ?? undefined, images, imageRefs,
       attachments: draftAttachments.map(({ image: _image, ...file }) => queuedAttachmentInput(file)),
       skills: selectedSkillNames(text, skills), settings: messageSettings }
-    if (moving || canQueueStartup || startupQueue.snapshot().length > 0) {
+    if (onRequireSlot || moving || canQueueStartup || startupQueue.snapshot().length > 0) {
       const first = startupQueue.snapshot().length === 0
       const id = startupQueue.enqueue(prompt)
       if (first && !busy) beginPrompt(prompt, items.at(-1)?.key ?? null, queueMeta, id)
@@ -5370,8 +5383,26 @@ function AgentSessionView({
     thinking: thinking?.options.find((option) => option.id === thinking.currentValue)?.name ?? thinking?.currentValue ?? '—',
     permission: modes ? (MODE_LABEL[modes.currentModeId] ?? modes.currentModeId) : '—',
   }), [uiLocale, execution, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking, fastMode])
+  const reserve = useRef(onRequireSlot)
+  reserve.current = onRequireSlot
+  const needsSlot = !!onRequireSlot && (startupPrompts.length > 0 || !!initialPrompt && !initialPromptSent.current)
+  const [slotWaiting, setSlotWaiting] = useState(false)
   useEffect(() => {
-    if (movingToSlot || pendingChoice || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
+    if (!needsSlot || meta?.busy) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    let delay = 1000
+    const acquire = async () => {
+      if (!live || !reserve.current || await reserve.current() || !live) return
+      setSlotWaiting(true)
+      timer = setTimeout(acquire, delay)
+      delay = Math.min(15000, delay * 2)
+    }
+    void acquire()
+    return () => { live = false; clearTimeout(timer) }
+  }, [needsSlot, meta?.busy])
+  useEffect(() => {
+    if (onRequireSlot || movingToSlot || pendingChoice || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     let first = true
     startupQueue.flush(prompt => {
       const socket = wsRef.current
@@ -5391,9 +5422,9 @@ function AgentSessionView({
       return true
     })
     setStartupPrompts(startupQueue.snapshot())
-  }, [movingToSlot, pendingChoice, startupQueue, startupPrompts, startupReady, connected, meta, auth, loadingSession, historyPreview, messageSettings, skills, beginPrompt, markPromptSent, items])
+  }, [onRequireSlot, movingToSlot, pendingChoice, startupQueue, startupPrompts, startupReady, connected, meta, auth, loadingSession, historyPreview, messageSettings, skills, beginPrompt, markPromptSent, items])
   useEffect(() => {
-    if (!initialPrompt || initialPromptSent.current || !startupReady || !connected || !meta?.sessionId
+    if (onRequireSlot || !initialPrompt || initialPromptSent.current || !startupReady || !connected || !meta?.sessionId
       || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     // This one-shot belongs to the newly requested tab, never to restored tab state.
     initialPromptSent.current = true
@@ -5405,7 +5436,7 @@ function AgentSessionView({
     beginPrompt({ ...prompt, text: displayText }, items.at(-1)?.key ?? null, meta)
     markPromptSent(displayText)
     stickRef.current = true
-  }, [initialPrompt, startupReady, connected, meta, auth, loadingSession, historyPreview, items, skills, messageSettings, send, beginPrompt, markPromptSent])
+  }, [onRequireSlot, initialPrompt, startupReady, connected, meta, auth, loadingSession, historyPreview, items, skills, messageSettings, send, beginPrompt, markPromptSent])
   const editingSettings = editingQueued?.settings
   const fastConfig = thinking?.fastConfig
   const savedSpeed = editingSettings?.fastMode ?? fastMode
@@ -5825,6 +5856,7 @@ function AgentSessionView({
 
       {!historyPreview && connected && meta?.capacityRetry && <AgentCapacityRetryNotice state={meta.capacityRetry} now={now} onCancel={() => send({ type: 'cancel' })} />}
       <AgentBackgroundTasks tasks={backgroundTasks} now={now} busy={Boolean(meta?.busy)} />
+      {slotWaiting && needsSlot && <div role="status" className="px-3 py-1 text-xs text-ink-secondary">{uiText('격리 슬롯을 기다리는 중입니다. 메시지를 보관하고 다시 시도합니다.')}</div>}
       <AgentStartupQueueView entries={startupPrompts} runtime={runtime} onCancel={cancelStartupPrompt} />
       {(queued.length > 0 || visibleScheduled.length > 0) && (
         <div data-agent-queue className="agent-tray max-h-[109px] space-y-1 overflow-y-auto overscroll-contain px-2 py-1.5">
