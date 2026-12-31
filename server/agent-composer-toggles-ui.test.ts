@@ -87,6 +87,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const errors: string[] = []
       const acquires: Array<{ mode?: string; tabId?: string }> = []
       const releases: string[] = []
+      let resolveAcquire!: () => void
+      const acquireGate = new Promise<void>(resolve => { resolveAcquire = resolve })
+      let markAcquireStarted!: () => void
+      const acquireStarted = new Promise<void>(resolve => { markAcquireStarted = resolve })
+      let resolveRelease!: () => void
+      const releaseGate = new Promise<void>(resolve => { resolveRelease = resolve })
+      let markReleaseStarted!: () => void
+      const releaseStarted = new Promise<void>(resolve => { markReleaseStarted = resolve })
       let slotOwnedBy: string | null = null
       let ledger: { tabs: unknown[]; activeId: string | null } = { tabs: [], activeId: null }
 
@@ -136,6 +144,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/api/git/worktree-pool/acquire') {
           const body = request.postDataJSON() as { mode?: string; tabId?: string }
           acquires.push(body)
+          markAcquireStarted()
+          await acquireGate
           slotOwnedBy = body.tabId ?? 'tab'
           return route.fulfill({
             json: {
@@ -157,6 +167,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
         if (pathname === '/api/git/worktree-pool/release') {
           const body = request.postDataJSON() as { slotId?: string }
+          markReleaseStarted()
+          await releaseGate
           if (body.slotId) releases.push(body.slotId)
           slotOwnedBy = null
           return route.fulfill({ json: { released: true, removed: false, durationMs: 5 } })
@@ -237,15 +249,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       })
       assert.ok(controlOverflow <= 1, `send button stays inside the input box after the popup scales in (overflow ${controlOverflow}px)`)
 
-      // Toggling worktree on acquires an isolated slot and reconnects the session in the slot cwd.
+      // Toggling worktree on shows a creating overlay and spinner until acquire finishes.
       await worktreeBtn.click()
+      await acquireStarted
+      const overlay = chat.locator('[data-worktree-loading-overlay]')
+      await overlay.waitFor()
+      assert.equal(await overlay.textContent(), '워크트리 생성 중…')
+      assert.equal(await worktreeBtn.getAttribute('aria-busy'), 'true')
+      assert.equal(await worktreeBtn.isDisabled(), true)
+      resolveAcquire()
+      await overlay.waitFor({ state: 'hidden' })
       await page.waitForFunction(`document.querySelector('[data-agent-session-host="chat"] [data-worktree-isolation-toggle]')?.getAttribute('aria-pressed') === 'true'`)
       assert.equal(acquires.length, 1)
       assert.equal(acquires[0].mode, 'isolated')
       await page.waitForFunction(`window.urls.some(u => new URL(u, location.href).searchParams.get('cwd') === ${JSON.stringify(SLOT_CWD)})`)
 
-      // Toggling worktree back off on a clean slot releases the slot and returns to main.
+      // Toggling worktree back off on a clean slot shows a removing overlay and returns to main.
       await worktreeBtn.click()
+      await releaseStarted
+      await overlay.waitFor()
+      assert.equal(await overlay.textContent(), '워크트리 해제 중…')
+      assert.equal(await worktreeBtn.getAttribute('aria-busy'), 'true')
+      resolveRelease()
+      await overlay.waitFor({ state: 'hidden' })
       await page.waitForFunction(`document.querySelector('[data-agent-session-host="chat"] [data-worktree-isolation-toggle]')?.getAttribute('aria-pressed') === 'false'`)
       assert.deepEqual(releases, ['slot-1'])
 

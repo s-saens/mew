@@ -84,7 +84,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
 import { DEFAULT_AGENT_EXECUTION_OPTIONS, type AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
-import { AgentComposerToggles, type ComposerWorktreeToggle } from './agent-composer-toggles'
+import { AgentComposerToggles, worktreePendingLabel, type ComposerWorktreeToggle } from './agent-composer-toggles'
 import { useAgentExecutionOptions } from '../hooks/use-agent-execution-options'
 import { WorktreeSlotDialog } from './WorktreeSlotDialog'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
@@ -6403,6 +6403,17 @@ function AgentSessionView({
           onClose={() => setAuthTerminalOpen(false)}
           onChanged={() => {}}
         />
+      )}
+      {worktree?.pending && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-worktree-loading-overlay
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2.5 bg-surface/75 px-4 text-center backdrop-blur-[1px]"
+        >
+          <span aria-hidden="true" className="agent-work-spinner" />
+          <p className="text-sm font-medium text-ink">{worktreePendingLabel(uiLocale, worktree.active)}</p>
+        </div>
       )}
     </div>
   )

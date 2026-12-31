@@ -12,6 +12,8 @@ const copy = {
     worktreeUnsupported: 'Git 저장소에서만 워크트리 작업을 사용할 수 있습니다',
     worktreeInspect: '워크트리 변경 사항 확인',
     worktreeUncommitted: (count: number) => `커밋 안 된 변경 ${count}개 미포함`,
+    worktreeCreating: '워크트리 생성 중…',
+    worktreeRemoving: '워크트리 해제 중…',
     build: '빌드',
     deploy: '배포',
   },
@@ -21,6 +23,8 @@ const copy = {
     worktreeUnsupported: 'Worktree isolation is available only in Git repositories',
     worktreeInspect: 'Review worktree changes',
     worktreeUncommitted: (count: number) => `${count} uncommitted changes excluded`,
+    worktreeCreating: 'Creating worktree…',
+    worktreeRemoving: 'Leaving worktree…',
     build: 'Build',
     deploy: 'Deploy',
   },
@@ -30,6 +34,8 @@ const copy = {
     worktreeUnsupported: 'ワークツリー作業は Git リポジトリでのみ使用できます',
     worktreeInspect: 'ワークツリーの変更を確認',
     worktreeUncommitted: (count: number) => `未コミットの変更 ${count} 件は含まれません`,
+    worktreeCreating: 'ワークツリーを作成中…',
+    worktreeRemoving: 'ワークツリーを解除中…',
     build: 'ビルド',
     deploy: 'デプロイ',
   },
@@ -39,10 +45,17 @@ const copy = {
     worktreeUnsupported: '仅在 Git 仓库中可使用 Worktree 隔离',
     worktreeInspect: '查看 Worktree 变更',
     worktreeUncommitted: (count: number) => `不包含 ${count} 个未提交更改`,
+    worktreeCreating: '正在创建 Worktree…',
+    worktreeRemoving: '正在退出 Worktree…',
     build: '构建',
     deploy: '部署',
   },
 } as const
+
+export function worktreePendingLabel(locale: keyof typeof copy, active: boolean): string {
+  const labels = copy[locale]
+  return active ? labels.worktreeRemoving : labels.worktreeCreating
+}
 
 export type ComposerWorktreeToggle = {
   automatic?: boolean
@@ -88,11 +101,13 @@ export function AgentComposerToggles({
   const worktreeDisabled = disabled || worktree.automatic || worktree.disabled || !worktree.supported || !!worktree.pending
   const worktreeTip = worktree.automatic ? labels.automatic : !worktree.supported
     ? labels.worktreeUnsupported
-    : worktree.active && worktree.hasWork
-      ? labels.worktreeInspect
-      : !worktree.active && (worktree.uncommitted ?? 0) > 0
-        ? `${labels.worktree} off · ${labels.worktreeUncommitted(worktree.uncommitted!)}`
-        : `${labels.worktree} ${worktree.active ? 'on' : 'off'}`
+    : worktree.pending
+      ? worktreePendingLabel(locale, worktree.active)
+      : worktree.active && worktree.hasWork
+        ? labels.worktreeInspect
+        : !worktree.active && (worktree.uncommitted ?? 0) > 0
+          ? `${labels.worktree} off · ${labels.worktreeUncommitted(worktree.uncommitted!)}`
+          : `${labels.worktree} ${worktree.active ? 'on' : 'off'}`
 
   const buttonClass = (active: boolean) =>
     `flex h-6 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 ${
@@ -112,8 +127,9 @@ export function AgentComposerToggles({
           <button
             type="button"
             data-worktree-isolation-toggle
-            aria-label={labels.worktree}
+            aria-label={worktree.pending ? worktreePendingLabel(locale, worktree.active) : labels.worktree}
             aria-pressed={worktree.active}
+            aria-busy={worktree.pending || undefined}
             disabled={worktreeDisabled}
             onPointerDown={handlePointerDown}
             onClick={() => {
@@ -127,7 +143,11 @@ export function AgentComposerToggles({
             }}
             className={buttonClass(worktree.active)}
           >
-            <GitBranch width={15} height={15} aria-hidden="true" />
+            {worktree.pending ? (
+              <span aria-hidden="true" className="agent-work-spinner" />
+            ) : (
+              <GitBranch width={15} height={15} aria-hidden="true" />
+            )}
           </button>
         </div>
         {(['build', 'deploy'] as const).map((key) => {
