@@ -27,8 +27,10 @@ class Socket {
 }
 window.WebSocket=Socket;
 function Fixture(){
+ const [project,setProject]=React.useState('alpha');
+ window.switchProject=setProject;
  const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
- return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="alpha" workspacePath="/ws/alpha" otherProjectPaths={['/ws/beta','/ws/empty']} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onOpenProject={p=>window.openedProjects.push(p)} onClose={()=>{}} /></DockWorkspace></div>;
+ return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel key={project} agentOpen project={project} workspacePath={'/ws/'+project} otherProjectPaths={['/ws/beta',project==='alpha'?'/ws/empty':'/ws/alpha']} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onOpenProject={p=>window.openedProjects.push(p)} onClose={()=>{}} /></DockWorkspace></div>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({
@@ -146,6 +148,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       // Never wrote an empty ledger merely by viewing /ws/empty.
       await page.waitForTimeout(100)
       assert.equal(putRequests.some(req => req.workspacePath === '/ws/empty'), false, 'viewing an empty project does not persist an empty ledger')
+
+      // Switching projects remounts AgentPanel, including when the target has no sessions.
+      const emptyToggle = page.locator('[data-agent-project-toggle="/ws/empty"]')
+      await emptyToggle.click()
+      assert.equal(await emptyToggle.getAttribute('aria-expanded'), 'false')
+      await page.waitForFunction("localStorage.getItem('mew:agent-grid-collapsed-projects')?.includes('/ws/empty')")
+      await page.evaluate("window.switchProject('empty')")
+      const emptyMain = page.locator('[data-agent-project-section="/ws/empty"][data-main]')
+      await emptyMain.locator('[data-agent-session-add]').waitFor()
+      assert.equal(await emptyToggle.getAttribute('aria-expanded'), 'true')
+      assert.equal(await sections.first().getAttribute('data-agent-project-section'), '/ws/empty')
+      await page.evaluate("window.switchProject('alpha')")
+      await page.locator('[data-agent-project-section="/ws/alpha"][data-main]').waitFor()
+      await sections.nth(3).waitFor()
 
       // Cards are numbered continuously across expanded projects (alpha:1, beta:2, gamma:3).
       const cards = page.locator('[data-agent-session-card]')

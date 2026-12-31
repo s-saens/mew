@@ -9,7 +9,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('pressing a session card expands it in place over its composer, and a double press opens the conversation', { timeout: 60_000 }, async () => {
+test('clicking a session card opens its conversation popup without expanding, and the message button keeps the card size', { timeout: 60_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -82,86 +82,36 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const composer = page.locator('[data-agent-session-host="composer"]')
       const expanded = page.locator('[data-agent-session-card][data-expanded]')
       const box = async (id: string) => (await card(id).boundingBox())!
-      const settle = () => page.waitForFunction(`document.querySelector('[data-agent-session-grid]').getAnimations({subtree:true}).filter(a=>a instanceof Animation&&!(a instanceof CSSAnimation)&&!(a instanceof CSSTransition)).every(a=>a.playState==='finished')`)
       await card('seven').waitFor()
       const single = await box('two')
       const first = await box('one')
       assert.equal(first.y, single.y, 'both cards start in one row')
 
-      // One press: composer only, and the card grows to the full row and two rows of height.
-      await page.evaluate(`window.grown=[];const animate=Element.prototype.animate;Element.prototype.animate=function(frames,...rest){if(this.dataset.agentSessionCard&&frames[0]?.height)window.grown.push([this.dataset.agentSessionCard,...frames.map(frame=>parseFloat(frame.height))]);return animate.call(this,frames,...rest)}`)
+      // Clicking a card opens its conversation popup immediately without expanding the card.
       await press('two').click()
-      await composer.waitFor()
-      assert.equal(await chat.count(), 0, 'a single press opens no popup')
-      await settle()
-      assert.deepEqual(await page.evaluate('window.grown'), [['two', single.height, single.height * 2 + 8]], 'the pressed card animates from its old size')
-      const grown = await box('two')
-      const list = (await page.locator('[data-agent-session-grid] ul').boundingBox())!
-      assert.ok(Math.abs(grown.width - list.width) < 1, 'the card takes the full width')
-      assert.ok(Math.abs(grown.height - (single.height * 2 + 8)) < 1, 'the card is two rows tall')
-      assert.ok(Math.abs(grown.y - single.y) < 1, 'the card grows from its own row')
-      assert.ok((await box('one')).y >= grown.y + grown.height, 'cards beside it continue below')
-      if (process.env.MEW_SHOTS) await page.screenshot({ path: `${process.env.MEW_SHOTS}/expanded-${width}.png` })
-      const answer = (await card('two').locator('[data-agent-session-bubble="agent"]').boundingBox())!
-      assert.ok(answer.height > 100, 'more of the latest answer shows')
-      const footer = (await card('two').locator('[data-agent-session-number]').boundingBox())!
-      assert.ok(answer.y + answer.height <= footer.y + 6, 'the answer stays above the footer')
-      if (process.env.MEW_SHOTS) await page.screenshot({ path: `${process.env.MEW_SHOTS}/expanded-${width}.png` })
+      await chat.waitFor()
+      assert.equal(await chat.getAttribute('aria-label'), 'Title of session two')
+      assert.equal(await expanded.count(), 0, 'cards do not expand')
+      assert.equal(await composer.count(), 0, 'clicking a card opens no floating composer')
+      assert.deepEqual(await box('two'), single, 'the card keeps its normal size')
+      if (width < 768) assert.equal(await page.evaluate(`!!document.activeElement?.closest('[data-agent-composer]')`), false, 'a conversation opens without the touch keyboard')
+      await page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
+      await chat.waitFor({ state: 'detached' })
 
-      // A later single press keeps it open; another card takes over; the last one stays above the composer.
-      await page.waitForTimeout(450)
-      await press('two').click()
-      assert.equal(await expanded.count(), 1)
-      assert.equal(await composer.count(), 1)
-      if (width >= 768) {
-        // Cards share one size during a drag, so the drop target is where it looks.
-        const from = await box('four')
-        await page.mouse.move(from.x + from.width / 2, from.y + 100)
-        await page.mouse.down()
-        await page.mouse.move(from.x + from.width / 2 + 10, from.y + 100)
-        await expanded.waitFor({ state: 'detached' })
-        await settle()
-        const to = await box('three')
-        await page.mouse.move(to.x + to.width / 2, to.y + 100, { steps: 5 })
-        await page.mouse.up()
-        await expanded.waitFor()
-        await settle()
-        const order = await page.locator('[data-agent-session-card]').evaluateAll(cards => cards.map(item => item.getAttribute('data-agent-session-card')))
-        assert.deepEqual(order.slice(0, 5), ['one', 'two', 'four', 'three', 'five'])
-      }
-      await card('two').locator('[data-agent-session-compose]').click()
-      await composer.waitFor({ state: 'detached' })
-      await settle()
-      assert.deepEqual(await box('two'), single, 'closing the composer returns the card to its size')
-      await press('seven').click()
+      // The message button opens the floating composer without expanding the card, and scrolls the last card above it.
+      await card('seven').locator('[data-agent-session-compose]').click()
       await composer.waitFor()
-      assert.equal(await expanded.getAttribute('data-agent-session-card'), 'seven')
+      assert.equal(await expanded.count(), 0, 'composer mode does not expand the card')
+      assert.equal(await chat.count(), 0, 'the message button opens no popup')
+      const highlighted = await box('seven')
+      assert.ok(Math.abs(highlighted.width - single.width) < 1 && Math.abs(highlighted.height - single.height) < 1, 'the highlighted card keeps its normal size')
       await page.waitForFunction(`(() => {
-        const card = document.querySelector('[data-expanded]').getBoundingClientRect(), grid = document.querySelector('[data-agent-session-grid]').getBoundingClientRect()
+        const card = document.querySelector('[data-agent-session-card="seven"][data-highlighted]').getBoundingClientRect()
+        const grid = document.querySelector('[data-agent-session-grid]').getBoundingClientRect()
         return card.top >= grid.top && card.bottom <= document.querySelector('[data-agent-session-host="composer"] [data-agent-composer]').getBoundingClientRect().top + 1
       })()`)
       await page.keyboard.press('Escape')
       await composer.waitFor({ state: 'detached' })
-      await settle()
-
-      // Two presses at one point open the popup even though the first one moves the grid and floats the composer.
-      await page.waitForTimeout(450)
-      const last = await box('seven')
-      const point = { x: last.x + last.width / 2, y: Math.min(last.y + last.height / 2, 690) }
-      if (width < 768) {
-        await page.touchscreen.tap(point.x, point.y)
-        await page.waitForTimeout(120)
-        await page.touchscreen.tap(point.x, point.y)
-      } else {
-        await page.mouse.click(point.x, point.y)
-        await page.waitForTimeout(120)
-        await page.mouse.click(point.x, point.y, { clickCount: 2 })
-      }
-      await chat.waitFor()
-      assert.equal(await chat.getAttribute('aria-label'), 'Title of session seven')
-      assert.equal(await page.locator('[data-agent-session-title-input]').count(), 0, 'the second press starts no rename')
-      assert.equal(await expanded.count(), 0)
-      if (width < 768) assert.equal(await page.evaluate(`!!document.activeElement?.closest('[data-agent-composer]')`), false, 'a conversation opens without the touch keyboard')
       assert.deepEqual(errors, [])
       await page.close()
     }
