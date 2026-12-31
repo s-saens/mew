@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "usage": {
+    "servers": {
+      "cloudflare-api": true
+    },
+    "groups": {
+      "cloudflare": true
+    }
+  }
+}
