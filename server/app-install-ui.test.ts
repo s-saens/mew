@@ -63,9 +63,11 @@ window.dispatchInstallPrompt=(outcome='dismissed',fail=false)=>{
 };
 const {startAppInstallTracking}=await import('${root}/src/utils/app-install.ts');
 const {Mewcat}=await import('${root}/src/components/Mewcat.tsx');
+const {useAppInstallAction}=await import('${root}/src/hooks/use-app-install-action.tsx');
 startAppInstallTracking();
 if(query.has('native'))window.dispatchInstallPrompt(query.get('choice')||'dismissed',query.has('fail'));
-function Fixture(){window.setLocale=useI18n().setLocale;return <><main id="fixture-ready"/><Mewcat skin={null} syncFullscreenGuide={query.has("account")}/></>}
+function MenuFixture(){const {install,dialog}=useAppInstallAction();return <>{install&&<button data-menu-install onClick={install}>menu install</button>}{dialog}</>}
+function Fixture(){window.setLocale=useI18n().setLocale;if(query.has('menu'))return <><main id="fixture-ready"/><MenuFixture/></>;return <><main id="fixture-ready"/><Mewcat skin={null} syncFullscreenGuide={query.has("account")}/></>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);
 }
 void bootstrap();`
@@ -295,5 +297,37 @@ test('app installation and fullscreen startup guidance follows platform, install
         finally { await close() }
       })
     }
+
+    await t.test('menu action installs natively, falls back to manual steps, and disappears in the installed app', async () => {
+      const { page, close } = await fixturePage(browser, html, '?menu=1&native=1')
+      try {
+        const install = page.locator('[data-menu-install]')
+        const dialog = page.getByRole('dialog', { name: '앱 설치', exact: true })
+        await install.click()
+        await settle(page)
+        assert.equal(await page.evaluate('window.installPrompts'), 1)
+        assert.equal(await dialog.count(), 0, 'dismissing the native prompt needs no follow-up')
+        await install.click()
+        await dialog.getByText(/브라우저 메뉴에서.*‘홈 화면에 추가’/).waitFor()
+        await dialog.getByRole('button', { name: '확인', exact: true }).click()
+        await dialog.waitFor({ state: 'detached' })
+        await page.evaluate("window.dispatchInstallPrompt('dismissed',true)")
+        await install.click()
+        await dialog.getByText(/설치 창을 열지 못했어요/).waitFor()
+        await page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
+        await install.waitFor({ state: 'detached' })
+        assert.equal(await dialog.count(), 0)
+      } finally { await close() }
+      for (const query of ['?menu=1&mode=standalone', '?menu=1&ios=1&iosStandalone=1']) {
+        const app = await fixturePage(browser, html, query)
+        try { assert.equal(await app.page.locator('[data-menu-install]').count(), 0) }
+        finally { await app.close() }
+      }
+      const ios = await fixturePage(browser, html, '?menu=1&ios=1')
+      try {
+        await ios.page.locator('[data-menu-install]').click()
+        await ios.page.getByRole('dialog').getByText(/공유 메뉴에서/).waitFor()
+      } finally { await ios.close() }
+    })
   } finally { await browser.close() }
 })

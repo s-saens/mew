@@ -15,7 +15,7 @@ import { loadFloatingRect, restoreFloatingRect } from './hooks/use-floating-pane
 import { useDeviceLayout } from './hooks/use-device-layout'
 import type { DesktopLayoutState } from '../shared/layout-presets'
 import { useToolPresentation, setToolPresentation } from './hooks/use-tool-presentation'
-import { Clock, Download, Folder, Link, Refresh, Settings } from 'iconoir-react'
+import { AppWindow, Clock, Download, Folder, Link, Refresh, Settings } from 'iconoir-react'
 
 import { uuid } from './utils/uuid'
 import { identityColor } from './utils/collabColor'
@@ -49,6 +49,7 @@ import { projectDeleteCopy } from './components/project-delete-copy'
 import { useSharedMemo } from './hooks/use-shared-memo'
 import { HeaderMenu, type HeaderMenuItem } from './components/HeaderMenu'
 import { MobileDock } from './components/mobile-dock'
+import { useAppInstallAction } from './hooks/use-app-install-action'
 import { useDockPreferences } from './hooks/use-dock-preferences'
 import { useMobileKeyboard } from './hooks/use-mobile-keyboard'
 import { adjacentDockPanel, type MobileDockPanel } from './utils/mobile-dock'
@@ -553,6 +554,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
 
   // 흐름을 끊지 않는 짧은 안내 — 사이드바 작업 결과가 내 트리에 안 뜨거나, 파일을 못 열었을 때
   const { toast, showToast } = useToast()
+  const appInstall = useAppInstallAction()
   const accountEditorTabs = useAccountEditorTabs(isGuest ? null : authEmail, projectUiPath,
     error => showToast(error instanceof Error ? error.message : String(error)))
   const prepareEditorTabs = accountEditorTabs.prepare
@@ -1984,6 +1986,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
   const headerMenuItems: HeaderMenuItem[] = [
     ...(caps.serverFiles ? [{ id: 'file-explorer', group: 'tools' as const, label: t('header.fileExplorer'), hint: 'Alt+E', icon: <Folder width={16} height={16} />, onSelect: () => setServerFileExplorerOpen(true) }] : []),
     ...(caps.schedules ? [{ id: 'schedule', group: 'tools' as const, label: t('header.scheduledTasks'), hint: 'Alt+S', icon: <Clock width={16} height={16} />, onSelect: () => setScheduleOpen(true) }] : []),
+    ...(appInstall.install ? [{ id: 'install-app', group: 'mew' as const, label: t('mewcat.installApp'), icon: <AppWindow width={16} height={16} />, onSelect: appInstall.install }] : []),
     ...(caps.system ? [{ id: 'mew-update', group: 'mew' as const, label: uiText('업데이트'), hint: 'Ctrl+U', icon: <Download width={16} height={16} />, onSelect: () => setUpdatesOpen(true) }] : []),
     ...(isOwner ? [{ id: 'agent-setup', group: 'mew' as const, label: uiText('에이전트 설정'), icon: <Settings width={16} height={16} />, onSelect: () => setAgentSetupOpen(true) }] : []),
     ...(isOwner ? [{ id: 'mewlink', group: 'mew' as const, label: 'Mewlink', icon: <Link width={16} height={16} />, onSelect: () => setRemoteAccessOpen(true) }] : []),
@@ -2354,6 +2357,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
       )}
 
       {toast}
+      {appInstall.dialog}
       {caps.system && globalOwner && mewUpdate && (() => {
         const appVersion = mewUpdateNoticeVersion(mewUpdate)
         const active = mewUpdating || mewUpdate.running || mewUpdate.job?.state === 'queued' || mewUpdate.job?.state === 'running'

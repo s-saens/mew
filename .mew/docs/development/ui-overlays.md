@@ -1,8 +1,8 @@
 ---
 title: "UI overlays, selection controls, and menus"
-description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance, notification settings shortcut and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, agent settings popups, deferred dialogs, and input and focus boundaries."
+description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance and entries, notification settings shortcut and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, agent settings popups, deferred dialogs, and input and focus boundaries."
 created: "2026-11-03"
-updated: "2026-12-28"
+updated: "2026-12-31"
 상위파일: "ui-contracts.md"
 ---
 
@@ -184,7 +184,7 @@ Validation: `server/action-menu-horizontal-ui.test.ts` checks rendering the same
 
 The zoom controls and Close button stay in a non-scrolling header sharing the menu's background and translucency while the remaining sections scroll below them. When the menu content is 240 CSS pixels wide or narrower, the row hides the zoom label so all four buttons fit on one line. Minus and plus adjust the interface from 50% to 200% in preset steps; selecting the percentage resets it to 100%. The browser stores the choice locally and restores it before the first application render. The setting applies to this Mew page and is independent of browser zoom and editor-local font resizing.
 
-Tools contains Server File Explorer (`Alt+E`), and Scheduled Tasks (`Alt+S`), filtered by capabilities. Mew contains Updates (`Ctrl+U`), owner-only Mewlink, and Settings (`Ctrl+,`). The redundant Commit, system resources, database, and retired Android entries are absent. System resources remain in the top bar; database actions follow the [database feature contract](../features/document-databases/document-databases-and-catalog.md). Notification content—including the settings gear icon beside **View all** that opens Settings directly to the Notifications section—follows the [header notification contract](ui-recovery-feedback.md#header-notifications).
+Tools contains Server File Explorer (`Alt+E`), and Scheduled Tasks (`Alt+S`), filtered by capabilities. Mew contains Install app (browser tabs only), Updates (`Ctrl+U`), owner-only Mewlink, and Settings (`Ctrl+,`). [Installable web app contract](ui-recovery-feedback.md#installable-web-app-and-startup-guidance) owns when Install app appears and what it opens. The redundant Commit, system resources, database, and retired Android entries are absent. System resources remain in the top bar; database actions follow the [database feature contract](../features/document-databases/document-databases-and-catalog.md). Notification content—including the settings gear icon beside **View all** that opens Settings directly to the Notifications section—follows the [header notification contract](ui-recovery-feedback.md#header-notifications).
 
 Preserve portals, visual viewport/mobile Dock boundaries, internal scrolling, arrow-key and Home/End navigation that skips disabled items, and focus restoration. Selection, Esc, Tab, Back, and outside presses dismiss the menu. Individual notification acknowledgment keeps it open. Pressing another top menu button immediately switches menus; other outside presses do not activate underlying controls. `server/workspace-menu-ui.test.ts` checks groups, density, previews, acknowledgment, history, avatar fallback, themes, four locales, and 320/390/1100px bounds. `server/action-menu-ui.test.ts` retains shared primitive coverage.
 

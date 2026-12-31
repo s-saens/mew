@@ -16,3 +16,8 @@ test('top bar refresh button sits immediately left of the hamburger menu and rel
   assert.match(app.slice(refreshIndex - 400, refreshIndex), /aria-label=\{t\('common\.refresh'\)\}/)
   assert.match(app.slice(refreshIndex - 400, menuIndex), /onClick=\{\(\) => window\.location\.reload\(\)\}/)
 })
+
+test('hamburger menu offers app installation directly above updates', async () => {
+  const app = await fs.readFile(path.join(root, 'src/App.tsx'), 'utf8')
+  assert.match(app, /\.\.\.\(appInstall\.install \? \[\{ id: 'install-app', group: 'mew'[^\n]*\n\s*\.\.\.\(caps\.system \? \[\{ id: 'mew-update'/)
+})
