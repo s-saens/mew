@@ -48,6 +48,7 @@ try {
   await page.locator('svg').evaluate(svg => {
     const mark = svg.querySelector('path')
     mark.setAttribute('stroke', 'white')
+    mark.setAttribute('transform', 'translate(32 32) scale(.72) translate(-32 -32)')
     svg.innerHTML = `<rect width="64" height="64" fill="black"/>${mark.outerHTML}`
   })
   for (const purpose of ['any', 'maskable']) {

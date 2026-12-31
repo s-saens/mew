@@ -54,3 +54,7 @@ The [direct host manifest](../development/ui-recovery-feedback.md#installable-we
 ## 2026-12-28 rounded black launch icons
 
 Removed the white frame and restored the favicon’s mark proportions on black. Regular icons have rounded corners. Android can apply its own mask to the opaque version. All 12 local manifest and pixel checks passed. No build, deployment or Android device check took place.
+
+## 2026-12-31 smaller install logo
+
+Reduced the centered mark by 20% in both launch variants to give Android icons more padding. All 12 local manifest and Chromium pixel checks passed. Build, deployment and Android device verification were skipped.

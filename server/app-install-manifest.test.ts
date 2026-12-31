@@ -17,7 +17,7 @@ test('workspace icons retain Midnight artwork and launch icons show a borderless
     await t.test(file, async () => {
       const bytes = await readFile(new URL(`public/${file}`, root))
       const mime = file.endsWith('.svg') ? 'image/svg+xml' : 'image/png'
-      const pixels = await page.locator('canvas').evaluate(async (canvas, src) => {
+      const pixels = await page.$eval('canvas', async (canvas, src) => {
         const image = new canvas.ownerDocument.defaultView!.Image()
         image.src = src
         await image.decode()
@@ -48,7 +48,7 @@ test('workspace icons retain Midnight artwork and launch icons show a borderless
           transparent, outerInk, size, markBounds,
           corners: [pixel(0, 0), pixel(1, 0), pixel(0, 1), pixel(1, 1)].map(rgba => rgba[3]),
           topEdge: pixel(0.15, 0)[3],
-          teal: pixel(0.19, 0.19), purple: pixel(0.81, 0.81), mark: pixel(0.30, 0.4),
+          teal: pixel(0.19, 0.19), purple: pixel(0.81, 0.81), mark: pixel(0.34, 0.4), workspaceMark: pixel(0.30, 0.4),
         }
       }, `data:${mime};base64,${bytes.toString('base64')}`)
       const maskable = file.includes('maskable')
@@ -56,8 +56,8 @@ test('workspace icons retain Midnight artwork and launch icons show a borderless
       if (maskable) assert.equal(pixels.transparent, 0)
       assert.equal(pixels.topEdge, 255, 'rounding stays within the outer 15% of the tile')
       assert.equal(pixels.outerInk, 0, 'the edge has no pale frame and the mark fits the maskable safe zone')
-      // The centered mark spans 28.8 × 36 units on the 64-unit canvas.
-      const expectedBounds = [17.6, 14, 46.4, 50].map(edge => edge * pixels.size / 64)
+      const bounds = file.startsWith('launch-') ? [20.48, 17.6, 43.52, 46.4] : [17.6, 14, 46.4, 50]
+      const expectedBounds = bounds.map(edge => edge * pixels.size / 64)
       expectedBounds.forEach((edge, i) => assert.ok(Math.abs(pixels.markBounds[i] - edge) <= 1,
         `expected mark bounds ${expectedBounds}, got ${pixels.markBounds}`))
       if (file.startsWith('launch-')) {
@@ -66,7 +66,7 @@ test('workspace icons retain Midnight artwork and launch icons show a borderless
         assert.deepEqual(pixels.purple, [0, 0, 0, 255])
         return
       }
-      assert.deepEqual(pixels.mark, [219, 231, 245, 255])
+      assert.deepEqual(pixels.workspaceMark, [219, 231, 245, 255])
       for (const [actual, expected] of [[pixels.teal, [18, 56, 65, 255]], [pixels.purple, [48, 38, 76, 255]]]) {
         assert.ok(actual.every((v, i) => Math.abs(v - expected[i]) <= 2), `Midnight gradient: ${actual}`)
       }
