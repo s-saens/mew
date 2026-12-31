@@ -62,12 +62,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  border-radius: 9999px;
   color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
 }
 .mew-workspace-menu-heading-actions {
   display: inline-flex;
