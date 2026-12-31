@@ -4,7 +4,7 @@ import { Check, Minus, Plus, NavArrowRight, Settings, WarningTriangle, Xmark } f
 import { useI18n } from '../i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import { dismissMewcatNotice, openMewcatNotice, type MewcatNotice } from '../utils/mewcat-notifications'
-import { orderMenuNotices } from './header-notifications'
+import { noticeText, orderMenuNotices } from './header-notifications'
 import type { HeaderMenuItem } from './HeaderMenu'
 import { loadWorkspaceZoom, setWorkspaceZoom, stepWorkspaceZoom } from '../utils/workspace-zoom'
 import './workspace-menu.css'
@@ -54,6 +54,7 @@ function AccountCard({ account }: { account: HeaderMenuAccount }) {
 function MenuNotice({ notice }: { notice: MewcatNotice }) {
   const { t } = useI18n()
   const Icon = notice.level === 'success' ? Check : WarningTriangle
+  const { label, text } = noticeText(notice, t)
   const dismiss = (event: MouseEvent<HTMLButtonElement>) => {
     const row = event.currentTarget.closest('[data-menu-notice]')
     const items = Array.from(event.currentTarget.closest('[role="menu"]')?.querySelectorAll<HTMLButtonElement>('[data-action-menu-item]:not(:disabled)') ?? [])
@@ -66,9 +67,9 @@ function MenuNotice({ notice }: { notice: MewcatNotice }) {
     <ActionMenuItem data-workspace-row="notice-main" closeOnSelect={!!notice.target}
       onClick={() => { if (notice.target) openMewcatNotice(notice) }}
       icon={<Icon className={notice.level === 'danger' ? 'text-danger' : notice.level === 'warning' ? 'text-warning' : 'text-success'} />}>
-      <span className="mew-workspace-menu-notice-copy"><span>{t(notice.kind === 'test' ? 'mewcat.testBody' : `mewcat.${notice.kind}`)}</span><span className="mew-workspace-menu-notice-source">{notice.source}</span></span>
+      <span className="mew-workspace-menu-notice-copy"><span className="mew-workspace-menu-notice-source">{label}</span><span>{text}</span></span>
     </ActionMenuItem>
-    <ActionMenuItem data-workspace-row="dismiss" closeOnSelect={false} aria-label={`${t('mewcat.dismiss')}: ${notice.source}`} data-tip={t('mewcat.dismiss')} onClick={dismiss} icon={<Xmark />} />
+    <ActionMenuItem data-workspace-row="dismiss" closeOnSelect={false} aria-label={`${t('mewcat.dismiss')}: ${label}`} data-tip={t('mewcat.dismiss')} onClick={dismiss} icon={<Xmark />} />
   </HoverTipLayer></div>
 }
 

@@ -22,8 +22,16 @@ export interface ServerNotificationItem {
   kind: BackgroundNoticeKind | 'test'
   level: NoticeLevel
   source: string
+  /** First sentence of the finished reply. Only for the account's own Mew screens and Web Push. */
+  summary?: string
   target?: AgentNoticeTarget
   createdAt: number
+}
+
+/** The workspace path keeps the project name for agents running in a worktree. */
+export function noticeProject(target: AgentNoticeTarget): string {
+  const root = target.workspacePath || target.cwd
+  return root.split(/[\\/]/).filter(Boolean).at(-1) ?? root
 }
 
 export interface NotificationDeliverySettings {

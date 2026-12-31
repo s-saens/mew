@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { agentPushText } from './agent-push-text.ts'
+import { agentPushText, firstSentence } from './agent-push-text.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, readJsonRecord, writeFileAtomic } from './dataDir.ts'
@@ -77,7 +77,7 @@ interface AccountNotificationState {
 }
 
 export interface AgentNoticeDispatchInput {
-  /** Ephemeral Web Push context. Never copy into the inbox or webhook payload. */
+  /** Full reply. Only its first sentence is kept, and never in webhook or host desktop payloads. */
   answer?: string
   key: string
   kind: BackgroundNoticeKind
@@ -483,7 +483,6 @@ export class NotificationService {
     notice: ServerNotificationItem,
     settings: NotificationDeliverySettings,
     badgeCount: number,
-    answer?: string,
   ): Promise<PushTestResult> {
     if (!subscriptions.length) return { sent: 0, failed: 0, removed: 0, results: [] }
     const vapid = this.vapidKeys()
@@ -493,7 +492,7 @@ export class NotificationService {
       tag: notice.id,
       badgeCount,
       url: notice.kind === 'test' ? '/' : `/?notice=${encodeURIComponent(notice.id)}`,
-      ...agentPushText(notice, settings, answer),
+      ...agentPushText(notice, settings),
     }
     const urgency = notice.level === 'danger' || notice.kind === 'permission' ? 'high' : 'normal'
     const outcomes = await Promise.all(subscriptions.map(async sub => {
@@ -597,12 +596,14 @@ export class NotificationService {
     this.#recentKeys.set(dedupKey, now)
     if (this.#recentKeys.size > 512) this.#recentKeys.delete(this.#recentKeys.keys().next().value!)
 
+    const summary = input.kind === 'complete' && input.answer ? firstSentence(input.answer) : ''
     const notice: ServerNotificationItem = {
       id: crypto.randomUUID(),
       key: input.key,
       kind: input.kind,
       level: input.level,
       source: input.source,
+      ...(summary ? { summary } : {}),
       ...(input.target ? { target: input.target } : {}),
       createdAt: now,
     }
@@ -626,7 +627,7 @@ export class NotificationService {
       && snapshot.settings.pushEvents.includes(input.kind)
       && snapshot.subscriptions.length > 0
       && (!snapshot.settings.pushOnlyWhenAway || away)) {
-      tasks.push(this.#deliverPushBatch(account, snapshot.subscriptions, notice, snapshot.settings, snapshot.inboxCount, input.answer).catch(err => {
+      tasks.push(this.#deliverPushBatch(account, snapshot.subscriptions, notice, snapshot.settings, snapshot.inboxCount).catch(err => {
         console.error('[mew:notifications] Web Push delivery failed:', err)
       }))
     }

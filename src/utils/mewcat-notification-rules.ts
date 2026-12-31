@@ -10,6 +10,7 @@ export interface NoticeInput {
   kind: NoticeKind
   level: NoticeLevel
   source: string
+  summary?: string
   serverId?: string
   updateVersions?: string[]
   target?: NoticeTarget

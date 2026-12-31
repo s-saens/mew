@@ -14,7 +14,7 @@ import {HeaderMenu} from '${root}/src/components/HeaderMenu.tsx';
 import {publishMewcatNotice,setNotificationPreferences,clearMewcatNotices} from '${root}/src/utils/mewcat-notifications.ts';
 window.actions=[];window.clearNotices=clearMewcatNotices;window.setNotificationPreferences=setNotificationPreferences;
 window.addEventListener('mew:open-notification',e=>window.actions.push(e.detail.source));
-for(let i=0;i<6;i++)publishMewcatNotice({key:'notice-'+i,kind:'error',level:i===1?'danger':'success',source:'Agent '+i,target:{tabId:'agent-'+i,cwd:'/example'}});
+for(let i=0;i<6;i++)publishMewcatNotice({key:'notice-'+i,kind:'error',level:i===1?'danger':'success',source:'Agent '+i,target:{tabId:'agent-'+i,cwd:'/work/Agent '+i},...(i===5?{summary:'알림을 고쳤습니다.'}:{})});
 function Fixture(){const {setLocale}=useI18n();window.setLocale=setLocale;const items=[
 ...['원격 데스크톱','원격 브라우저','서버 파일 탐색기','예약 작업'].map((label,i)=>({id:'tool'+i,group:'tools',label,icon:null,hint:i===2?'Alt+E':i===3?'Alt+S':undefined,onSelect:()=>window.actions.push(label)})),
 ...['업데이트','Mewlink','설정'].map((label,i)=>({id:'mew'+i,group:'mew',label,icon:null,hint:i===0?'Ctrl+U':undefined,onSelect:()=>window.actions.push(label)}))];return <><header className="flex h-10 justify-end px-2"><HeaderMenu notifications account={{email:'alex@example.test',displayName:'Alex Kim',avatarDataUrl:'data:image/png;base64,broken',mfaMissing:true,onSelect:()=>window.actions.push('profile')}} items={items}/></header><main tabIndex={-1}>Workspace</main><div className="mobile-dock fixed inset-x-0 bottom-0 h-12 md:hidden">Dock</div></>}
@@ -60,7 +60,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         && style.backgroundColor === 'rgba(0, 0, 0, 0)'
         && !!close && el.ownerDocument.defaultView!.getComputedStyle(close).backgroundColor === 'rgba(0, 0, 0, 0)'
     }), true)
-    assert.equal(await menu.locator('[data-menu-notice]').first().innerText(), '에이전트에서 오류가 발생했어요\nAgent 1', 'urgent notices stay first')
+    assert.equal(await menu.locator('[data-menu-notice]').first().innerText(), 'Agent 1\n에이전트에서 오류가 발생했어요', 'urgent notices stay first')
+    assert.equal(await menu.locator('[data-menu-notice]').nth(1).innerText(), 'Agent 5\n알림을 고쳤습니다.', 'the reply sentence replaces the status')
     assert.equal(await menu.locator('img').count(), 0, 'broken profile images recover to initials')
     assert.equal(await menu.locator('.mew-workspace-menu-avatar').innerText(), 'AL')
     const mfaBadge = menu.locator('[data-account-mfa-warning]')

@@ -90,6 +90,7 @@ export function hydrateServerNotices(items: readonly ServerNotificationItem[]) {
     const existing = next.find(entry => entry.serverId === item.id || entry.key === item.key)
     if (existing) {
       if (!existing.serverId) existing.serverId = item.id
+      existing.summary ??= item.summary
       continue
     }
     const previous = byKey.get(item.key)
@@ -101,6 +102,7 @@ export function hydrateServerNotices(items: readonly ServerNotificationItem[]) {
       kind: item.kind,
       level: item.level,
       source: item.source,
+      ...(item.summary ? { summary: item.summary } : {}),
       ...(item.target ? { target: item.target } : {}),
     })
   }
@@ -117,7 +119,7 @@ export function publishMewcatNotice(input: NoticeInput) {
     if (input.serverId) {
       const existing = notices.find(item => item.key === input.key)
       if (existing && !existing.serverId) {
-        notices = notices.map(item => item.key === input.key ? { ...item, serverId: input.serverId } : item)
+        notices = notices.map(item => item.key === input.key ? { ...item, serverId: input.serverId, summary: item.summary ?? input.summary } : item)
         emit()
       }
     }

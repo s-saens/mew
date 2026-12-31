@@ -195,6 +195,7 @@ export function useMewcatNotifications(canMonitorResources: boolean, identity: s
         level: item.level,
         source: item.source,
         serverId: item.id,
+        ...(item.summary ? { summary: item.summary } : {}),
         ...(item.target ? { target: item.target } : {}),
       })
     }

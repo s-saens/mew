@@ -19,6 +19,8 @@ Local verification passed 55 notification and card tests including the isolated 
 
 Status, runtime and tab title still made alerts hard to scan. Agent pushes now carry only the project name as the title and the first sentence of the final reply as the body. This replaces the status-first text above, including its question hint. The reply sentence is on by default; saved account settings keep their stored value.
 
+Mew's own menu rows, history and toasts now use the same two parts. The server stores the sentence with the inbox notice, so notices saved before this change still show their status text.
+
 ## Verification and application
 
 - `node --test src/utils/hosted-notifications.test.ts src/utils/notification-delivery.test.ts server/notification-worker.test.ts src/components/mewcat-notifications.test.ts src/utils/mewcat-notifications.test.ts src/hooks/use-chat-notifications.test.ts src/utils/chat-notification-rules.test.ts server/chat-bubbles-ui.test.ts server/chat.test.ts server/chat-history.test.ts`: 71 passed, none skipped. Coverage includes rejected mobile constructors, real delivery-hook compatibility, narrow worker registration, activation/handshake timeouts, exact-client clicks, malformed messages, iOS installation state, desktop fallback, bounded notices, late cleanup, trusted hosted state, connection replacement, permission prompt time, and chat regressions.

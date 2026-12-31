@@ -3,10 +3,20 @@ import { Check, Settings, WarningTriangle, Xmark } from 'iconoir-react'
 import { DialogFrame, HoverTipLayer } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useI18n } from '../i18n'
+import { noticeProject } from '../../shared/notifications'
 import { clearMewcatNotices, dismissMewcatNotice, openMewcatNotice, useMewcatNotices, type MewcatNotice } from '../utils/mewcat-notifications'
 
 export function orderMenuNotices(notices: readonly MewcatNotice[]) {
   return [...notices].sort((a, b) => ({ danger: 2, warning: 1, success: 0 }[b.level] - { danger: 2, warning: 1, success: 0 }[a.level]) || b.id - a.id)
+}
+
+/** Project (or source) as the small label, then the reply sentence or localized status. */
+export function noticeText(notice: MewcatNotice, t: ReturnType<typeof useI18n>['t']) {
+  if (notice.kind === 'test') return { label: uiText('알림'), text: t('mewcat.testBody') }
+  return {
+    label: typeof notice.target === 'object' ? noticeProject(notice.target) : notice.source,
+    text: notice.summary || t(`mewcat.${notice.kind}`),
+  }
 }
 
 export function NotificationHistoryDialog({ onClose, onOpenSettings }: { onClose: () => void; onOpenSettings?: () => void }) {
@@ -27,11 +37,12 @@ export function NotificationHistoryDialog({ onClose, onOpenSettings }: { onClose
       <ul className="min-h-0 overflow-y-auto divide-y divide-edge px-3">
         {ordered.map(notice => {
           const Icon = notice.level === 'success' ? Check : WarningTriangle
-          const body = <><span className="block break-words text-xs leading-5 text-ink">{notice.kind === 'test' ? t('mewcat.testBody') : t(`mewcat.${notice.kind}`)}</span><span className="block break-words text-[11px] leading-4 text-ink-secondary">{notice.kind === 'test' ? uiText('알림') : notice.source}</span></>
+          const { label, text } = noticeText(notice, t)
+          const body = <><span className="block break-words text-[11px] leading-4 text-ink-secondary">{label}</span><span className="block break-words text-xs leading-5 text-ink">{text}</span></>
           return <li key={notice.id} className="flex items-start gap-2 py-2">
             <Icon width={16} height={16} aria-hidden="true" className={`mt-0.5 shrink-0 ${notice.level === 'danger' ? 'text-danger' : notice.level === 'warning' ? 'text-warning' : 'text-success'}`} />
             {notice.target ? <button type="button" className="min-w-0 flex-1 rounded text-left hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent" onClick={() => { onClose(); openMewcatNotice(notice) }}>{body}</button> : <div className="min-w-0 flex-1">{body}</div>}
-            <button type="button" aria-label={`${t('mewcat.dismiss')}: ${notice.source}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent" onClick={() => dismissMewcatNotice(notice.id)}><Xmark width={14} height={14} aria-hidden="true" /></button>
+            <button type="button" aria-label={`${t('mewcat.dismiss')}: ${label}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent" onClick={() => dismissMewcatNotice(notice.id)}><Xmark width={14} height={14} aria-hidden="true" /></button>
           </li>
         })}
       </ul>

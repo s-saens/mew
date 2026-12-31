@@ -6,6 +6,7 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 import { onBrowserNotificationPermissionChange, requestBrowserNotificationPermissionForApp } from '../utils/browser-notifications'
 import { getWebPushSupport, isWebPushOptedOut, subscribeCurrentBrowserPush } from '../utils/web-push-client'
 import { desktopNotificationPermission, playNotificationSound, publishMewcatNotice, setNotificationPreferences, unlockNotificationAudio, useMewcatNotices, useNotificationPreferences } from '../utils/mewcat-notifications'
+import { noticeText } from './header-notifications'
 import { NotificationChannelsSettings } from './notification-channels-settings'
 
 export function MewcatNotifications({ hasCat, children }: { hasCat: boolean; children?: (visibleNoticeId?: number) => ReactNode }) {
@@ -24,10 +25,11 @@ export function MewcatNotifications({ hasCat, children }: { hasCat: boolean; chi
     if (!enabled) setCurrentId(null)
   }, [notices, enabled])
   const notice = enabled ? notices.find(item => item.id === currentId) : undefined
+  const copy = notice && noticeText(notice, t)
   return <>
     {children?.(notice?.id)}
-    {notice && <Toast key={notice.id} onDone={() => setCurrentId(null)}
-      message={notice.kind === 'test' ? t('mewcat.testBody') : `${t(`mewcat.${notice.kind}`)} · ${notice.source}`} />}
+    {notice && copy && <Toast key={notice.id} onDone={() => setCurrentId(null)}
+      message={notice.kind === 'test' ? copy.text : `${copy.label} · ${copy.text}`} />}
   </>
 }
 

@@ -56,14 +56,16 @@ test('NotificationService manages Web Push subscriptions, prunes 410 Gone, and e
     active = true
     const first = await service.dispatchAgentNotice('owner@example.test', {
       key: '/work:tab1:complete:b1',
-      answer: 'private reply',
+      answer: '알림을 고쳤습니다. private rest',
       kind: 'complete',
       level: 'success',
       source: 'Codex · mew',
       target: { tabId: 'tab1', cwd: '/work', workspacePath: '/work', runtime: 'codex' },
     })
     assert.ok(first)
-    assert.equal(JSON.stringify([first, service.listInbox('owner@example.test'), broadcasts]).includes('private reply'), false)
+    assert.equal(service.listInbox('owner@example.test')[0].summary, '알림을 고쳤습니다.')
+    assert.equal((broadcasts[0].msg as { notice: { summary?: string } }).notice.summary, '알림을 고쳤습니다.')
+    assert.equal(JSON.stringify([first, service.listInbox('owner@example.test'), broadcasts]).includes('private rest'), false)
     assert.equal(service.getConfig('owner@example.test', true).settings.pushShowPreview, true)
     assert.equal(service.listInbox('owner@example.test').length, 1)
     assert.equal(broadcasts.length, 1)
@@ -75,12 +77,14 @@ test('NotificationService manages Web Push subscriptions, prunes 410 Gone, and e
     responses.set(ep2, () => new Response('gone', { status: 410 }))
     const second = await service.dispatchAgentNotice('owner@example.test', {
       key: '/work:tab1:permission:p1',
+      answer: 'previous reply',
       kind: 'permission',
       level: 'warning',
       source: 'Codex · mew',
       target: { tabId: 'tab1', cwd: '/work', workspacePath: '/work', runtime: 'codex' },
     })
     assert.ok(second)
+    assert.equal(second.summary, undefined, 'only completed turns carry reply text')
     assert.equal(requests.length, 2)
     const config = service.getConfig('owner@example.test', true)
     assert.equal(config.subscriptions.length, 1)
@@ -105,10 +109,15 @@ test('Webhook formatting supports Discord, Slack, Telegram, ntfy, and signed Gen
     source: 'Antigravity · mew-ide',
     target: { tabId: 'tab', cwd: '/secret/home/mew-ide', workspacePath: '/secret/home/mew-ide', runtime: 'antigravity' },
     createdAt: Date.parse('2026-12-26T08:00:00Z'),
+    summary: 'private summary',
   }
 
   const discord = formatWebhookRequest({ url: 'https://discord.com/api/webhooks/1/tok', format: 'auto' }, notice, 'ko')
   const discordJson = JSON.parse(discord.body)
+  for (const format of ['discord', 'slack', 'telegram', 'ntfy', 'google-chat', 'generic'] as const) {
+    const sent = formatWebhookRequest({ url: 'https://example.test/hook', format, chatId: '1' }, notice, 'ko')
+    assert.ok(!JSON.stringify(sent).includes('private summary'), `${format} must not carry reply text`)
+  }
   assert.equal(discordJson.embeds[0].title, 'mew · Antigravity · mew-ide')
   assert.match(discordJson.embeds[0].description, /마쳤어요/)
 

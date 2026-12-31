@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createAgentNoticeTracker, createResourceNoticeTracker, type ResourceSample } from './mewcat-notification-rules.ts'
-import { clearMewcatNotices, dismissMewcatNotice, onMewcatNotice, parseNotificationPreferences, publishMewcatNotice, setNotificationPreferences } from './mewcat-notifications.ts'
+import { clearMewcatNotices, dismissMewcatNotice, getMewcatNotices, hydrateServerNotices, onMewcatNotice, parseNotificationPreferences, publishMewcatNotice, setNotificationPreferences } from './mewcat-notifications.ts'
 import { setBrowserStorageScope, scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import type { AgentEvent } from './agentFold.ts'
 
@@ -128,4 +128,21 @@ test('remote notification preferences reload for each server instead of copying 
     setBrowserStorageScope('central', 'one'); setNotificationPreferences({ sound: true })
     assert.equal(parseNotificationPreferences(scopedBrowserStorage().getItem('mew:notification-preferences')).mewcat, false)
   } finally { setBrowserStorageScope() }
+})
+
+test('server reply sentences reach notices first raised by the open conversation', () => {
+  clearMewcatNotices()
+  const base = { kind: 'complete' as const, level: 'success' as const, source: 'Codex · slot-1' }
+  publishMewcatNotice({ ...base, key: 'live' })
+  publishMewcatNotice({ ...base, key: 'live', serverId: 's1', summary: '알림을 고쳤습니다.' })
+  publishMewcatNotice({ ...base, key: 'inbox' })
+  hydrateServerNotices([
+    { ...base, key: 'live', id: 's1', createdAt: 1, summary: '알림을 고쳤습니다.' },
+    { ...base, key: 'inbox', id: 's2', createdAt: 2, summary: '문서도 고쳤습니다.' },
+    { ...base, key: 'other-device', id: 's3', createdAt: 3, summary: '새 알림입니다.' },
+  ])
+  assert.deepEqual(getMewcatNotices().map(item => [item.serverId, item.summary]), [
+    ['s1', '알림을 고쳤습니다.'], ['s2', '문서도 고쳤습니다.'], ['s3', '새 알림입니다.'],
+  ])
+  clearMewcatNotices()
 })
