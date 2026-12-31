@@ -108,6 +108,14 @@ The bottom input field grows automatically with its content within the 32\~160px
 
 The host translates and passes the bottom input hint through the `inputPlaceholder` prop of `TmuxTerminal` and `TmuxTerminalPanel`. Mew uses the same `common.textInput` translation as the ACP input field.
 
+### Terminal smoothness
+
+- **Committed IME text.** xterm hides a composed character when composition ends and draws it only after the server echoes it. Hangul ends a composition on every syllable, so each one disappeared for a round trip and the next was composed in its place. `pendingEcho.ts` draws committed wide characters, and printable characters typed after them, at the cursor until the cursor passes them, and shifts the active composition behind them. It sends nothing and does not change the buffer. Control keys, buffer switches, unexpected cursor movement, and a one-second timeout remove the text, so unechoed input does not remain visible. The composition box uses app color tokens.
+- **Theme.** Root `style` also changes with `--app-height` while a mobile keyboard moves. The terminal reapplies its theme only when the computed colors differ.
+- **Resizing.** The first size change fits immediately. Changes within the following 80ms are combined into one fit, which limits scrollback reflow and PTY resizes during panel drags and keyboard movement.
+- **Scrolling.** In xterm's own scrollback, a touch drag moves by the finger distance and a flick decelerates; wheel notches animate for 80ms. Programs that capture the mouse still receive 24px wheel ticks and control their own scrolling.
+- **Renderer.** Keep xterm's DOM renderer. `@xterm/addon-webgl` 0.19 rendered at the wrong size under workspace CSS zoom, and software WebGL took several times longer than the DOM renderer in isolated Chromium. Hardware GPU performance was not measured.
+
 ## Mobile auxiliary keys
 
 `@mew/mobile-keys` separates shared and editor-only mobile auxiliary keys:

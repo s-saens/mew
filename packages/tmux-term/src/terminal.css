@@ -1,3 +1,28 @@
 .mew-tmux-terminal .xterm .xterm-viewport {
   background-color: transparent;
 }
+
+/* xterm 기본값은 테마와 무관한 검은 상자다 */
+.mew-tmux-terminal .xterm .composition-view,
+.mew-pending-echo {
+  background: var(--color-surface-deep);
+  color: var(--color-ink);
+}
+
+.mew-tmux-terminal .xterm .composition-view {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mew-pending-echo {
+  position: absolute;
+  z-index: 1;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.mew-pending-echo > span {
+  display: inline-block;
+  height: 100%;
+  vertical-align: top;
+}

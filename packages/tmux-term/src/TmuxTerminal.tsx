@@ -12,6 +12,7 @@ import { getBinding, matchesShortcut } from '@mew/shortcuts'
 import { readInputDraft, readInputHistory, recordInputHistory, writeInputDraft } from './inputDrafts'
 import { readKeyboardLock, writeKeyboardLock } from './keyboardLock'
 import { activateTerminalHyperlink, createLocalBrowserLinkProvider } from './localBrowserLinks'
+import { attachPendingEcho } from './pendingEcho'
 import { serializeTerminalBuffer } from './terminalBuffer'
 import { createTerminalSocketDecoder } from './terminalSocketDecoder'
 
@@ -73,6 +74,9 @@ function sgrWheel(direction: 'up' | 'down', col: number, row: number): string {
 const JUMP_WHEEL_TICKS_PER_BURST = 12
 const JUMP_WHEEL_BURSTS = 20
 const JUMP_WHEEL_BURST_MS = 40
+// 패널을 끌거나 모바일 키보드가 오르내리는 동안 매 프레임 줄바꿈을 다시 계산하지 않도록 묶는 간격
+const RESIZE_SETTLE_MS = 80
+const WHEEL_SCROLL_MS = 80
 const MIN_COMMAND_INPUT_HEIGHT_PX = 32
 const MAX_COMMAND_INPUT_HEIGHT_PX = 160
 
@@ -403,6 +407,7 @@ export function TmuxTerminal({
       fontSize: 13,
       fontFamily: configuredMonoFont(),
       theme: configuredTerminalTheme(),
+      smoothScrollDuration: WHEEL_SCROLL_MS,
       linkHandler: { activate: activateTerminalHyperlink },
     })
     const fitAddon = new FitAddon()
@@ -410,11 +415,18 @@ export function TmuxTerminal({
     term.open(container)
     fitAddon.fit()
     termRef.current = term
+    const detachPendingEcho = attachPendingEcho(term)
     const localLinksDisposable = term.registerLinkProvider(createLocalBrowserLinkProvider(term))
 
     // 세션·소켓·스크롤백을 유지한 채 라이트/다크 전환을 즉시 반영한다.
+    // 루트 style은 모바일 키보드가 움직일 때도(--app-height) 바뀐다. 색이 그대로면 전체를 다시 그리지 않는다.
+    let themeKey = JSON.stringify(term.options.theme)
     const themeObserver = new MutationObserver(() => {
-      term.options.theme = configuredTerminalTheme()
+      const theme = configuredTerminalTheme()
+      const key = JSON.stringify(theme)
+      if (key === themeKey) return
+      themeKey = key
+      term.options.theme = theme
     })
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
 
@@ -569,19 +581,24 @@ export function TmuxTerminal({
       sendRaw({ type: 'resize', cols, rows })
     })
 
-    const resizeObserver = new ResizeObserver(() => fitAddon.fit())
+    // 첫 변화는 바로 맞추고, 이어지는 변화는 멈춘 뒤 한 번만 맞춘다
+    let resizeTimer: number | null = null
+    const resizeObserver = new ResizeObserver(() => {
+      if (resizeTimer === null) fitAddon.fit()
+      else window.clearTimeout(resizeTimer)
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null
+        fitAddon.fit()
+      }, RESIZE_SETTLE_MS)
+    })
     resizeObserver.observe(container)
 
     // tmux는 attach 시 마우스 트래킹을 켜므로(예: `mouse on`), 그 상태에선 xterm.js가 자체
     // 스크롤백을 쓰지 않고 휠 입력을 SGR 마우스 코드로 tmux에 그대로 전달해야 스크롤이 된다.
     // 터치는 네이티브 wheel 이벤트가 없어서, 드래그를 직접 SGR 시퀀스로 인코딩해 PTY에 써준다
-    // (term.modes.mouseTrackingMode로 활성 여부를 매번 확인 — 꺼져 있으면 xterm 자체 스크롤백 사용).
+    // (term.modes.mouseTrackingMode로 활성 여부를 매번 확인 — 꺼져 있으면 xterm 자체 스크롤백을 픽셀 단위로 옮긴다).
     const WHEEL_TICK_PX = 24
     function sendWheelTick(direction: 'up' | 'down', clientX: number, clientY: number) {
-      if (term.modes.mouseTrackingMode === 'none') {
-        term.scrollLines(direction === 'up' ? -3 : 3)
-        return
-      }
       const rect = containerEl.getBoundingClientRect()
       const col = Math.min(term.cols, Math.max(1, Math.floor(((clientX - rect.left) / rect.width) * term.cols) + 1))
       const row = Math.min(term.rows, Math.max(1, Math.floor(((clientY - rect.top) / rect.height) * term.rows) + 1))
@@ -589,11 +606,47 @@ export function TmuxTerminal({
     }
     let lastTouchY: number | null = null
     let pendingDeltaY = 0
+    let lastTouchTime = 0
+    let touchVelocity = 0 // px/ms, 양수 = 최신 쪽
+    let glideFrame: number | null = null
+    function stopGlide() {
+      if (glideFrame !== null) cancelAnimationFrame(glideFrame)
+      glideFrame = null
+    }
+    /** xterm 자체 스크롤백을 손가락이 움직인 만큼만 옮긴다. 한 줄이 안 되는 나머지는 다음으로 넘긴다. */
+    function scrollByPixels(deltaY: number) {
+      const rowHeight = (containerEl.querySelector<HTMLElement>('.xterm-screen')?.offsetHeight ?? 0) / term.rows
+      if (!rowHeight) return
+      pendingDeltaY += deltaY
+      const lines = Math.trunc(pendingDeltaY / rowHeight)
+      if (!lines) return
+      pendingDeltaY -= lines * rowHeight
+      term.scrollLines(lines)
+    }
+    function glide() {
+      let previous = performance.now()
+      const step = (now: number) => {
+        const elapsed = Math.max(0, now - previous)
+        previous = now
+        touchVelocity *= 0.996 ** elapsed
+        const { viewportY, baseY } = term.buffer.active
+        const atEdge = touchVelocity > 0 ? viewportY >= baseY : viewportY <= 0
+        if (Math.abs(touchVelocity) < 0.03 || atEdge) { glideFrame = null; return }
+        scrollByPixels(touchVelocity * elapsed)
+        glideFrame = requestAnimationFrame(step)
+      }
+      glideFrame = requestAnimationFrame(step)
+    }
     function onTouchStart(e: TouchEvent) {
+      stopGlide()
+      touchVelocity = 0
       // 선택 모드에선 터치를 가로채지 않는다 — 브라우저 네이티브 텍스트 선택(롱프레스)이 동작하게 둔다
       if (selectModeRef.current) return
       lastTouchY = e.touches.length === 1 ? e.touches[0].clientY : null
       pendingDeltaY = 0
+      lastTouchTime = e.timeStamp
+      // 휠용 부드러운 스크롤이 손가락 움직임을 뒤늦게 따라오지 않게 끈다
+      term.options.smoothScrollDuration = 0
     }
     function onTouchMove(e: TouchEvent) {
       if (selectModeRef.current || lastTouchY === null || e.touches.length !== 1) return
@@ -602,20 +655,31 @@ export function TmuxTerminal({
       e.preventDefault()
       const touch = e.touches[0]
       // 위로 스와이프(값 감소) = 최신 쪽으로 스크롤(down), 아래로 스와이프 = 과거 기록으로(up)
-      pendingDeltaY += lastTouchY - touch.clientY
+      const deltaY = lastTouchY - touch.clientY
       lastTouchY = touch.clientY
+      if (term.modes.mouseTrackingMode === 'none') {
+        const elapsed = Math.max(1, e.timeStamp - lastTouchTime)
+        lastTouchTime = e.timeStamp
+        touchVelocity = touchVelocity * 0.3 + (deltaY / elapsed) * 0.7
+        scrollByPixels(deltaY)
+        return
+      }
+      pendingDeltaY += deltaY
       while (Math.abs(pendingDeltaY) >= WHEEL_TICK_PX) {
         sendWheelTick(pendingDeltaY > 0 ? 'down' : 'up', touch.clientX, touch.clientY)
         pendingDeltaY -= Math.sign(pendingDeltaY) * WHEEL_TICK_PX
       }
     }
-    function onTouchEnd() {
+    function onTouchEnd(e: TouchEvent) {
+      const flicked = lastTouchY !== null && e.type === 'touchend' && e.timeStamp - lastTouchTime < 60
       lastTouchY = null
       pendingDeltaY = 0
+      if (flicked && touchVelocity) glide()
     }
     container.addEventListener('touchstart', onTouchStart, { passive: true })
     container.addEventListener('touchmove', onTouchMove, { passive: false })
     container.addEventListener('touchend', onTouchEnd, { passive: true })
+    container.addEventListener('touchcancel', onTouchEnd, { passive: true })
 
     return () => {
       disposed = true
@@ -627,6 +691,10 @@ export function TmuxTerminal({
       container.removeEventListener('touchstart', onTouchStart)
       container.removeEventListener('touchmove', onTouchMove)
       container.removeEventListener('touchend', onTouchEnd)
+      container.removeEventListener('touchcancel', onTouchEnd)
+      stopGlide()
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer)
+      detachPendingEcho()
       term.textarea?.removeEventListener('focus', onFocus)
       term.textarea?.removeEventListener('blur', onBlur)
       resizeObserver.disconnect()

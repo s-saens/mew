@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Shell terminals and multiplexers"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-17"
+updated: "2026-12-28"
 status_hash: "b19a2771f0bfb2f727bc14539350c69b524d222b67a2322b322f359fefd6a804"
-files: ["src/components/AgentPanel.tsx", "src/components/TerminalLauncher.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "src/components/SessionTerminalPopup.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/terminalBuffer.ts", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/TerminalLauncher.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "src/components/SessionTerminalPopup.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/terminalBuffer.ts", "packages/tmux-term/src/pendingEcho.ts", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
 commits: []
-description: "Direct herdr-core terminal tabs without a backend picker, number-only terminal tabs, auto-removed CLI jobs, on-demand hc installation with system-shell fallback, legacy tmux reattachment, full-session terminal text copying across regular shells and popups, and terminal connection behavior."
+description: "Direct herdr-core terminal tabs without a backend picker, number-only terminal tabs, auto-removed CLI jobs, on-demand hc installation with system-shell fallback, legacy tmux reattachment, full-session terminal text copying across regular shells and popups, terminal connection behavior, and smooth Hangul input, resizing, and scrolling."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -73,10 +73,14 @@ description: "Direct herdr-core terminal tabs without a backend picker, number-o
 - The toolbar copy button in `TmuxTerminal` copies the entire serialized active terminal buffer (`serializeTerminalBuffer`, rejoining soft-wrapped rows and trimming trailing empty lines) across regular shell tabs and live `SessionTerminalPopup` surfaces (command buttons, updates, scheduled tasks, agent CLI commands, and runtime login). When mobile selection mode is active with an active text selection, it copies that selection first and falls back to the full buffer.
 - `SessionTerminalPopup` (when showing saved/completed output for command buttons, agent CLI commands, or scheduled tasks) and `SessionTerminalOutputPopup` (for runtime installation logs) provide a header copy icon button with shared `HoverTipLayer` tooltips and clipboard fallback (`copyText`).
 
+- Committed Hangul stays in place until the server echoes it. Theme updates, resizing, and touch and wheel scrolling follow the [terminal smoothness contract](../../development/packages.md#terminal-smoothness).
+
 <!-- mew:implementation:end -->
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-28: `server/terminal-smoothness-ui.test.ts` checks Hangul composition with a withheld echo, removal of local text by echo, control key, and timeout, theme reapplication, resize message count, touch dragging and gliding, and wheel animation in isolated Chromium. `packages/tmux-term/src/pendingEcho.test.ts` covers echo matching. Chromium's composition protocol stood in for an OS IME; physical devices, real PTY round trips, the project build, and the running server were not verified.
 
 - 2026-12-17: Removed the terminal backend picker. `server/terminal-launcher-ui.test.ts` covers installed hc, on-demand installation, and system-shell fallback; `server/terminal-panel-launcher-ui.test.ts` covers direct hc creation, number-and-close-only tabs, restoration, and panel closing after the last tab; `server/agent-new-tab-ui.test.ts` covers wrapping terminal swipes and shortcut creation. Frontend/Node type checks and targeted `oxlint` passed. Project build was skipped; live server verification was not run.
 
