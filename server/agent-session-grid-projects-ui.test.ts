@@ -320,7 +320,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
       // Renaming a card in /ws/beta updates /ws/beta's ledger.
       const betaCard = page.locator('[data-agent-session-card="b1"][data-agent-session-workspace="/ws/beta"]')
-      await betaCard.locator('[data-agent-session-title]').click()
+      await betaCard.locator('[data-agent-session-title]').dblclick()
       const titleInput = betaCard.locator('[data-agent-session-title-input]')
       await titleInput.fill('Beta renamed')
       await titleInput.press('Enter')
