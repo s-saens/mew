@@ -242,6 +242,16 @@ createRoot(document.getElementById('root')).render(
       assert.equal(await turn.locator('[data-agent-work-details], [data-agent-work-live-preview]').count(), 0)
       assert.equal(await turn.getByRole('progressbar').count(), 0, 'collapsed bubble only displays numeric progress')
       assert.equal(await turn.getByText(/Checking AgentPanel|Wire AgentWorkDetails|src\/components\/AgentPanel/).count(), 0)
+      assert.equal(await collapsedToggle.locator('[data-agent-reply-pending]').count(), 1, 'collapsed bubble shows waiting dots when only thoughts and tools have arrived')
+
+      // An interim user-facing progress message stays visible in the collapsed summary even when more work arrives after it
+      await emit([
+        { type: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Finished inspecting the code and now running display tests.' } } },
+        { type: 'update', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Verifying display test exit status.' } } },
+      ].map(agentDisplayEvent))
+      await collapsedToggle.locator('[data-agent-summary]').filter({ hasText: 'Finished inspecting the code and now running display tests.' }).waitFor()
+      assert.equal(await collapsedToggle.locator('[data-agent-reply-pending]').count(), 0, 'interim progress message replaces waiting dots in collapsed summary')
+      await progress.filter({ hasText: /1\/3$/ }).waitFor()
 
       if (width === 1100 || theme.name !== 'light') {
         await turn.screenshot({ path: `/tmp/mew-work-progress-collapsed-${width}-${theme.name}.png` })
@@ -265,6 +275,8 @@ createRoot(document.getElementById('root')).render(
       assert.equal(await toggleButton.getAttribute('aria-expanded'), 'false')
       assert.ok(await details.locator('[data-agent-work-plan]').isVisible(), 'live feed displays plan checklist')
       assert.ok(await liveFeed.getByText('src/components/AgentPanel.tsx:5060-5150').isVisible(), 'live feed displays relative path with line range')
+      assert.ok(await turn.locator('.mew-agent-markdown').filter({ hasText: 'Finished inspecting the code and now running display tests.' }).isVisible(), 'interim progress message renders outside task details while running')
+      assert.equal(await details.getByText('Finished inspecting the code and now running display tests.').count(), 0, 'interim progress message stays out of task details')
 
       // Clicking line-numbered file chip opens file at line 5060
       await liveFeed.getByRole('button', { name: 'src/components/AgentPanel.tsx:5060-5150' }).click()
@@ -332,9 +344,9 @@ createRoot(document.getElementById('root')).render(
       assert.ok(await detailsBody.getByText('exit 2', { exact: true }).isVisible())
       assert.equal(await detailsBody.getByText('실패', { exact: true }).count(), 1)
 
-      // Copying answer excludes all work details text
+      // Copying answer excludes all work details text while preserving user-facing messages
       await turn.getByRole('button', { name: '이 답변 복사', exact: true }).click()
-      assert.equal(await page.evaluate(() => (globalThis as any).copied), 'Updated the live work progress UI across all runtimes.')
+      assert.equal(await page.evaluate(() => (globalThis as any).copied), 'Finished inspecting the code and now running display tests.\n\nUpdated the live work progress UI across all runtimes.')
 
       await turn.locator('[data-agent-turn-header] button[aria-expanded="true"]').click()
       await collapsedToggle.waitFor()

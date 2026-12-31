@@ -6543,7 +6543,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   }, [item.kind, open])
   const questionText = item.kind === 'user' ? withoutAttachmentTokens(item.text).trim() : ''
   const turnParts = useMemo(() => item.kind === 'turn' ? splitTurnChildren(item.children) : null, [item])
-  const answerText = useMemo(() => turnParts?.answers.map(child => child.text).join('\n\n') ?? '', [turnParts])
+  const answerText = useMemo(() => turnParts?.answers.map(child => child.text).filter(text => /\S/.test(text)).join('\n\n') ?? '', [turnParts])
   const hasAnswer = /\S/.test(answerText)
   const actionSize = item.kind === 'turn' && open ? 'size-8' : 'size-6 pointer-coarse:size-8'
   const replyAvailable = onReply && (!!questionText || hasAnswer)
@@ -6636,8 +6636,9 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     const lastAgent = turnParts?.answers.at(-1)
     const waitingForReply = state === 'running' && !(lastAgent?.kind === 'agent' && (lastAgent.text.trim() || lastAgent.imageSrc))
       && !item.children.some(child => child.kind === 'error')
+    const lastAgentText = lastAgent && lastAgent.kind === 'agent' ? lastAgent.text.trim() : ''
     const summary = lastAgent && lastAgent.kind === 'agent'
-      ? lastAgent.text || uiText('사진')
+      ? lastAgentText || uiText('사진')
       : state === 'awaitingApproval'
         ? uiText("승인 대기")
         : state === 'cancelled'
@@ -6733,10 +6734,10 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             <div>
               {answerImage && <AgentMediaPreviewDialog kind="image" {...answerImage} onClose={() => setAnswerImage(null)} />}
               <div ref={answer} onClickCapture={enlargeImage} className="space-y-2 px-3 py-2 empty:hidden">
-            {details.length === 0 && item.plan && item.plan.length > 0 && workDetailsNode}
+            {(details.length > 0 || (item.plan && item.plan.length > 0)) && workDetailsNode}
             {item.children.map((child) => {
-              if (details.includes(child)) return child === details[0] ? workDetailsNode : null
-              if (child.kind === 'agent')
+              if (child.kind === 'agent') {
+                if (!child.imageSrc && !/\S/.test(child.text)) return null
                 // 답변은 마크다운이다 — 목록·굵기·코드블럭을 글자 그대로 두지 않고 그린다
                 // (prose = @tailwindcss/typography, 다크는 index.css의 .dark 변형을 그대로 탄다)
                 return (
@@ -6750,6 +6751,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                       </span>
                     : <AgentMarkdownText key={child.key} workspacePath={workspacePath} text={child.text} onOpenFile={onOpenFile} onRunCommand={onRunCommand} codeRunDisabled={codeRunDisabled} />
                 )
+              }
               if (child.kind === 'thought' || child.kind === 'tool_group' || child.kind === 'deferred_work') return null
               if (child.kind === 'permission')
                 return (

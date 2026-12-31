@@ -450,15 +450,7 @@ export const AgentWorkDetails = memo(function AgentWorkDetails({
                 </div>
               ))}
               {!deferred && plan && plan.length > 0 && <PlanChecklist entries={plan} compact={false} />}
-              {details.map(detail => detail.kind === 'agent' ? (
-                <div
-                  key={detail.key}
-                  data-agent-work-note
-                  className="select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink"
-                >
-                  {detail.text}
-                </div>
-              ) : deferred ? null : detail.kind === 'thought' ? (
+              {!deferred && details.map(detail => detail.kind === 'thought' ? (
                 <div
                   key={detail.key}
                   className="select-text border-l border-edge-bright pl-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink-secondary"

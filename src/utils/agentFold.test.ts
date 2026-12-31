@@ -85,7 +85,7 @@ test('한 턴은 질문 하나와 답변 묶음 하나로 접힌다', () => {
 })
 
 test('reply references stay separate from user text and point to the same bubble across history positions', () => {
-  const reply = { targetId: 'answer-id', kind: 'turn', excerpt: 'Second part', sessionId: 'session-id' } as const
+  const reply = { targetId: 'answer-id', kind: 'turn', excerpt: 'First part Second part', sessionId: 'session-id' } as const
   const history: AgentEvent[] = [
     { ...user('Initial question'), bubbleId: 'question-id' },
     { type: 'turn_start', bubbleId: 'answer-id' },
