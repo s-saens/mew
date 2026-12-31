@@ -16,7 +16,7 @@ const block = (text: string) => `${start}\n${text}\n${end}`
 function assertMainGuidance(content: string) {
   assert.equal(content.split(gitWorkingGuidance).length - 1, 1)
   assert.doesNotMatch(content, /mew:agent-setting:branch|mew:branch-guidance|Retired automation/)
-  assert.match(content, /use main in its existing checkout/)
+  assert.match(content, /Proceed directly on the current checked-out branch without asking for confirmation, and explicitly note the current branch name/)
   assert.match(content, /Create task branches or worktrees or perform automatic merges only on explicit request/)
   assert.match(content, /Preserve staged, unstaged, and untracked work/)
   assert.match(content, /Push only on request/)

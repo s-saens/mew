@@ -30,7 +30,7 @@ const reportSkills = 'Skip skill announcements unless required; if used, end wit
 const discovery = `Follow project rules, structure, owners, decisions; stay in-project; report missing refs. Read listed entries (skip root README.md unless listed or overview/setup needed).
 Select current sections by wiki path/description or path/heading/text; MOCs optional; no recursive docs/archive/history reads. Keep history; no secrets/temp logs in docs.`
 const intent = 'Record intent after required docs, before commit or uncommitted finish (skip outside Git/if unavailable): match diff; task-exclusive pending paths & actual checks only; no secrets, chat, summary-only comments.'
-const git = 'Git: check branch/status first; use existing main checkout (even elsewhere), else stop & explain. New branch/worktree/auto-merge only on request. Preserve branches, worktrees, dirty/untracked work; never auto-stash/reset/clean/overwrite/delete.'
+const git = 'Git: check branch/status first; proceed on current branch without asking, noting the branch name. New branch/worktree/auto-merge only on request. Preserve branches, worktrees, dirty/untracked work; never auto-stash/reset/clean/overwrite/delete.'
 const execution = 'Build/deploy only on current request (overrides saved rules; Command Button ok). Run applicable type, test, lint, doc checks.'
 
 export function routeDefaultProse(text: string, start: string[], changes: string[], finish: string[], isolated = false) {

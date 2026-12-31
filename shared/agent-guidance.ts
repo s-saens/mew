@@ -2,7 +2,7 @@ import type { AgentCapacityRetrySettings } from './agent-capacity-retry.ts'
 
 export const gitWorkingGuidance = `## Git workflow
 
-- Before editing, inspect the branch and Git status. For ordinary tasks, use main in its existing checkout, even in another folder. If main is unavailable or unsafe, report the specific blocker and stop.
+- Before editing, inspect the branch and Git status. Proceed directly on the current checked-out branch without asking for confirmation, and explicitly note the current branch name in your reply.
 - Create task branches or worktrees or perform automatic merges only on explicit request. Preserve staged, unstaged, and untracked work and existing branches and worktrees. Never automatically stash, reset, clean, overwrite, or delete existing work to switch folders.
 - Follow the separate commit preference. Push only on request. Apply these defaults in Git repositories, subject to explicit user requests and repository restrictions.`
 

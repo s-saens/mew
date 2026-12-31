@@ -38,7 +38,7 @@ Edit through `/api/fs/file` and external-file tabs. Compare supplied `expectedCo
 
 ### Git working behavior
 
-All accounts receive `gitWorkingGuidance` from `shared/agent-guidance.ts` at request time. Ordinary tasks use `main` in an existing working folder, without automatic task branches, worktrees, or merges. When `main` already has a checkout, use that folder. Preserve staged, unstaged, and untracked changes and existing branches/worktrees. Report an unavailable or unsafe checkout; do not create a replacement workflow. Explicit user requests and repository restrictions govern exceptions. Commit timing and language remain separate account preferences, and pushes require a user request.
+All accounts receive `gitWorkingGuidance` from `shared/agent-guidance.ts` at request time. Ordinary tasks inspect the branch and Git status, proceed directly on the current checked-out branch without asking for confirmation, and explicitly note the current branch name in the reply, without automatic task branches, worktrees, or merges. Preserve staged, unstaged, and untracked changes and existing branches/worktrees. Explicit user requests and repository restrictions govern exceptions. Commit timing and language remain separate account preferences, and pushes require a user request.
 
 `GuidanceSnapshot` no longer returns `branch`, and `PUT` with `key: 'branch'` returns 400 without writing. The UI removes strategy, automation, details, merge, and cleanup controls, and no longer disables the commit selector based on a retired automation choice.
 
@@ -133,7 +133,7 @@ At execution, `AgentSession.#run` combines the pinned project and Documents path
 
 - `compact-agent-rules.ts` shortens exact preset matches and known whole default passages at delivery. Preserve project text, custom wording and project-only selections. Keep ambiguous blocks together if the existing reader accepts them.
 - **Start (`Before work`)** — account prose, project rules, entrypoints, discovery, response format and execution limits. Auto-discovered entrypoints prefer `Documents/AGENT.md` over `Documents/README.md` when present and omit root `README.md` when any agent entrypoint (`AGENTS.md`, `Documents/AGENT.md`, `Documents/README.md`, or configured `entrypoints`) exists; agents read root `README.md` only when listed or when project overview/setup is needed.
-- **Edits (`Before edits`)** — check Git status and the existing main checkout, then apply documentation and record requirements. Read the `Code` or `Docs` range for the task.
+- **Edits (`Before edits`)** — check Git status and proceed on the current branch without asking (noting the branch name), then apply documentation and record requirements. Read the `Code` or `Docs` range for the task.
 - **Finish (`Before commit or edit completion`)** — commit preferences, change intent conditions and the recorder command. The [Skills range](skill-library.md#applying-the-current-inventory) supplies paths for enabled workflows.
 - Each turn gets a private file under `DATA_DIR/prompt-guidance/`. Retries share it. Mew removes it on completion, cancellation or failure. An abrupt process exit can leave a file behind. A write failure sends expanded instructions inline.
 - Sessions that receive the `mew-edit` server get one more line asking the agent to call `set_session_title` once per reply. The [session grid](agent-session-grid.md#titles) owns how that title is used.

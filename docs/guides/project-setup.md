@@ -137,9 +137,9 @@ For existing accounts, missing sections are also supplemented with defaults at r
 
 ## Git branch guidance
 
-Ordinary agent tasks use the repository's `main` branch in its existing working folder. Mew does not ask the agent to create feature branches, create worktrees, or merge after each task. The **Git** group contains only commit timing.
+Ordinary agent tasks work directly on the repository's current checked-out branch without asking for confirmation, and explicitly note the current branch name in the reply. Mew does not ask the agent to create feature branches, create worktrees, or merge after each task. The **Git** group contains only commit timing.
 
-The agent checks the branch and existing changes before editing. If `main` is already checked out elsewhere, it uses that existing checkout. Existing staged, unstaged, and untracked work stays intact. An unavailable or unsafe `main` checkout is reported rather than replaced with a new branch workflow. Explicit user instructions and repository restrictions still apply. Pushes require a user request.
+The agent checks the branch and existing changes before editing. Existing staged, unstaged, and untracked work stays intact. Explicit user instructions and repository restrictions still apply. Pushes require a user request.
 
 Previous account settings, including v1, v2, v3, and manually edited branch sections, remain in the saved file for reference but are omitted from new agent requests. They no longer grant permission to create branches, merge, clean up worktrees, or push. Existing branches and worktrees are retained; this change does not merge, move, or delete them. The [guidance contract](../../.mew/docs/development/agent-guidance.md#git-working-behavior) defines API compatibility and damaged-section handling; [ADR 0156](../../.mew/docs/decisions/0156-single-main-agent-workflow.md) records the decision.
 
