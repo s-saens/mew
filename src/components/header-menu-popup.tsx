@@ -3,7 +3,7 @@ import { ActionMenu, ActionMenuItem, HoverTipLayer } from '@mew/ui'
 import { Check, Minus, Plus, NavArrowRight, Settings, WarningTriangle, Xmark } from 'iconoir-react'
 import { useI18n } from '../i18n'
 import { uiText } from '@mew/ui/i18n-core'
-import { dismissMewcatNotice, openMewcatNotice, type MewcatNotice } from '../utils/mewcat-notifications'
+import { clearMewcatNotices, dismissMewcatNotice, openMewcatNotice, type MewcatNotice } from '../utils/mewcat-notifications'
 import { noticeText, orderMenuNotices } from './header-notifications'
 import type { HeaderMenuItem } from './HeaderMenu'
 import { loadWorkspaceZoom, setWorkspaceZoom, stepWorkspaceZoom } from '../utils/workspace-zoom'
@@ -106,6 +106,7 @@ function WorkspaceMenuSections({ items, account, notices, onViewNotifications, o
           <div className="mew-workspace-menu-heading"><span>{t('menu.notifications')}{notices.length > 0 && ` · ${notices.length}`}</span>
             <HoverTipLayer className="mew-workspace-menu-heading-actions">
               <ActionMenuItem data-workspace-row="view-all" onClick={onViewNotifications}>{t('menu.viewAll')}</ActionMenuItem>
+              <ActionMenuItem data-workspace-row="clear-all" closeOnSelect={false} disabled={!notices.length} onClick={() => clearMewcatNotices()}>{t('mewcat.clear')}</ActionMenuItem>
               {onOpenNotificationSettings && <ActionMenuItem data-workspace-row="notification-settings" aria-label={t('menu.notificationSettings')} data-tip={t('menu.notificationSettings')} onClick={onOpenNotificationSettings} icon={<Settings width={13} height={13} aria-hidden="true" />} />}
             </HoverTipLayer>
           </div>

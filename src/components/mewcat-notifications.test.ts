@@ -65,7 +65,7 @@ test('header receives actionable notices without a cat; cat channel and visual p
   const openHistory = async () => {
     await act(async () => trigger.click())
     const menu = document.querySelector('[role="menu"]')!
-    await act(async () => [...menu.querySelectorAll('button')].find(button => button.textContent === 'View all')!.click())
+    await act(async () => [...menu.querySelectorAll('button')].find(button => button.textContent === 'All')!.click())
     return document.querySelector('[role="dialog"]')!
   }
   assert.ok(trigger)

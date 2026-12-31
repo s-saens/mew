@@ -205,14 +205,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture /></I1
     const menu = page.locator('[data-workspace-menu]')
     await menu.waitFor()
 
-    // Gear icon button sits immediately to the right of "전체 보기" on the same heading row.
-    const viewAll = menu.getByRole('menuitem', { name: '전체 보기', exact: true })
+    // Gear icon button sits to the right of "전체" and "모두 확인" on the same heading row.
+    const viewAll = menu.getByRole('menuitem', { name: '전체', exact: true })
+    const clearAll = menu.getByRole('menuitem', { name: '모두 확인', exact: true })
     const gear = menu.getByRole('menuitem', { name: '알림 설정', exact: true })
     await gear.waitFor()
     const viewAllBox = (await viewAll.boundingBox())!
+    const clearAllBox = (await clearAll.boundingBox())!
     const gearBox = (await gear.boundingBox())!
-    assert.ok(gearBox.x >= viewAllBox.x + viewAllBox.width - 1, 'gear button sits to the right of View all')
-    assert.ok(Math.abs((gearBox.y + gearBox.height / 2) - (viewAllBox.y + viewAllBox.height / 2)) <= 3, 'gear aligns vertically with View all')
+    assert.ok(clearAllBox.x >= viewAllBox.x + viewAllBox.width - 1, 'clear all button sits to the right of All')
+    assert.ok(gearBox.x >= clearAllBox.x + clearAllBox.width - 1, 'gear button sits to the right of clear all')
+    assert.ok(Math.abs((gearBox.y + gearBox.height / 2) - (viewAllBox.y + viewAllBox.height / 2)) <= 3, 'gear aligns vertically with All')
 
     // Clicking the gear closes the menu and opens Settings straight on the Notifications section.
     await gear.click()
@@ -315,7 +318,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture /></I1
 
     // Also verify the gear button inside the full notification history dialog.
     await menuTrigger.click()
-    await menu.getByRole('menuitem', { name: '전체 보기', exact: true }).click()
+    await menu.getByRole('menuitem', { name: '전체', exact: true }).click()
     const historyDialog = page.getByRole('dialog', { name: '알림', exact: true })
     await historyDialog.waitFor()
     await historyDialog.getByRole('button', { name: '알림 설정', exact: true }).click()

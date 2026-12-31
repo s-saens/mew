@@ -40,7 +40,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const popup = page.getByRole('menu', { name: '메뉴', exact: true })
     const openHistory = async () => {
       await menu.click()
-      await popup.getByRole('menuitem', { name: '전체 보기', exact: true }).click()
+      await popup.getByRole('menuitem', { name: '전체', exact: true }).click()
     }
     assert.equal(await badge.count(), 0)
     await page.getByRole('button', { name: 'Send notice' }).click(); await badge.waitFor()

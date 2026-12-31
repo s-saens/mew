@@ -14,7 +14,7 @@ const messages = {
     'menu.userAccount': '사용자 및 계정',
     'menu.notifications': '알림',
     'menu.tools': '도구',
-    'menu.viewAll': '전체 보기',
+    'menu.viewAll': '전체',
     'menu.notificationSettings': '알림 설정',
     'menu.noNotifications': '새 알림이 없습니다',
 
@@ -643,7 +643,7 @@ const messages = {
     'menu.userAccount': 'User & Account',
     'menu.notifications': 'Notifications',
     'menu.tools': 'Tools',
-    'menu.viewAll': 'View all',
+    'menu.viewAll': 'All',
     'menu.notificationSettings': 'Notification settings',
     'menu.noNotifications': 'No new notifications',
 
@@ -1272,7 +1272,7 @@ const messages = {
     'menu.userAccount': '用户与账户',
     'menu.notifications': '通知',
     'menu.tools': '工具',
-    'menu.viewAll': '查看全部',
+    'menu.viewAll': '全部',
     'menu.notificationSettings': '通知设置',
     'menu.noNotifications': '暂无新通知',
 
@@ -1901,7 +1901,7 @@ const messages = {
     'menu.userAccount': 'ユーザーとアカウント',
     'menu.notifications': '通知',
     'menu.tools': 'ツール',
-    'menu.viewAll': 'すべて表示',
+    'menu.viewAll': 'すべて',
     'menu.notificationSettings': '通知設定',
     'menu.noNotifications': '新しい通知はありません',
 

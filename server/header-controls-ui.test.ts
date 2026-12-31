@@ -154,7 +154,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await menu.focus(); await menu.press('Enter')
       const popup = page.getByRole('menu', { name: '메뉴', exact: true })
       await popup.waitFor()
-      assert.equal(await popup.getByRole('menuitem', { name: '전체 보기', exact: true }).evaluate(element => element === element.ownerDocument.activeElement), true)
+      assert.equal(await popup.getByRole('menuitem', { name: '전체', exact: true }).evaluate(element => element === element.ownerDocument.activeElement), true)
       await page.keyboard.press('End')
       await page.keyboard.press('ArrowUp')
       assert.equal(await popup.getByRole('menuitem', { name: '설정', exact: true }).evaluate(element => element === element.ownerDocument.activeElement), true)
@@ -168,7 +168,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await menu.evaluate(element => element === element.ownerDocument.activeElement), true)
 
       await menu.click()
-      await popup.getByRole('menuitem', { name: '전체 보기', exact: true }).click()
+      await popup.getByRole('menuitem', { name: '전체', exact: true }).click()
       const notices = page.getByRole('dialog', { name: '알림', exact: true })
       await notices.waitFor()
       const noticeBounds = (await notices.boundingBox())!
