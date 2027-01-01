@@ -13,6 +13,8 @@ export interface SpeechStream {
   words(): RecognizedWords
 }
 interface Listener { stream: SpeechStream; startedAt: number; used: number }
+/** A finished passage for a second hearing. `end` is the length of the transcript up to its last word. */
+export interface Utterance { samples: Float32Array; end: number }
 
 /** When no words come for this long, the utterance has ended or its language has changed. */
 const PAUSE_SECONDS = 1
@@ -22,8 +24,12 @@ const WORD_SECONDS = 0.3
 const ONSET_SECONDS = 0.5
 /** During a longer pause, detection starts over this often. */
 const RENEW_SECONDS = 4
-/** Covers the pause and the model's delay. */
-const REMEMBERED_SECONDS = 3
+/** Covers the pause, the model's delay, and faint first words that no stream caught. */
+const REMEMBERED_SECONDS = 6
+/** Long enough to tell a gap between words from a consonant, short enough to fit into one. */
+const GAP_SECONDS = 0.1
+/** Speech without a pause is cut here: the second model hears 35 seconds, and half of them are added silence. */
+const LONGEST_SECONDS = 16
 /** The model looks ahead, so silence is what pushes the last words out. */
 const TAIL_SECONDS = 1
 
@@ -40,6 +46,9 @@ const OWN_LETTERS: Record<string, RegExp> = {
   hi: /\p{Script=Devanagari}/u,
 }
 
+/** Tokens that may start a passage. Chinese and Japanese put no spaces between words. */
+const WORD_START = /^[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+
 const silence = (seconds: number, sampleRate: number) => new Float32Array(Math.round(seconds * sampleRate))
 
 /** The latest audio, for streams that start late. Times are seconds since the recording began. */
@@ -47,25 +56,41 @@ class RecentAudio {
   private chunks: Float32Array[] = []
   private length = 0
   private heard = 0
+  /** Audio after this time stays, however old it gets. */
+  keepFrom = Infinity
   private readonly sampleRate: number
   constructor(sampleRate: number) { this.sampleRate = sampleRate }
 
   get end() { return this.heard / this.sampleRate }
+  get start() { return (this.heard - this.length) / this.sampleRate }
 
   add(samples: Float32Array) {
     this.chunks.push(samples)
     this.length += samples.length
     this.heard += samples.length
-    while (this.length - this.chunks[0].length >= REMEMBERED_SECONDS * this.sampleRate) this.length -= this.chunks.shift()!.length
+    const disposable = Math.min(this.heard - REMEMBERED_SECONDS * this.sampleRate, this.keepFrom * this.sampleRate)
+    while (this.heard - this.length + this.chunks[0].length <= disposable) this.length -= this.chunks.shift()!.length
   }
 
-  since(time: number) {
+  since(time: number, until = this.end) {
     const oldest = this.heard - this.length
-    const skip = Math.min(this.length, Math.max(0, Math.round(time * this.sampleRate) - oldest))
+    const at = (seconds: number) => Math.min(this.length, Math.max(0, Math.round(seconds * this.sampleRate) - oldest))
+    const skip = at(time)
     const samples = new Float32Array(this.length)
     let offset = 0
     for (const chunk of this.chunks) { samples.set(chunk, offset); offset += chunk.length }
-    return { samples: samples.subarray(skip), startedAt: (oldest + skip) / this.sampleRate }
+    return { samples: samples.subarray(skip, at(until)), startedAt: (oldest + skip) / this.sampleRate }
+  }
+
+  /** The first of the quietest moments between two times. */
+  quietest(from: number, until: number): number {
+    const { samples, startedAt } = this.since(from, until)
+    const size = Math.round(GAP_SECONDS * this.sampleRate), step = Math.max(1, size >> 1), levels: number[] = []
+    for (let start = 0; start + size <= samples.length; start += step) {
+      levels.push(samples.subarray(start, start + size).reduce((sum, sample) => sum + sample * sample, 0))
+    }
+    const limit = Math.min(...levels) * 2, index = levels.findIndex(level => level <= limit)
+    return index < 0 ? until : startedAt + (index * step + size / 2) / this.sampleRate
   }
 }
 
@@ -74,6 +99,12 @@ export class Transcriber {
   private transcript = ''
   /** When the last typed word was spoken. */
   private lastWord = 0
+  /** Passages that ended since the caller last emptied this list. */
+  readonly utterances: Utterance[] = []
+  /** Words typed since the last passage ended: when, after how much silence, and where in the transcript. */
+  private words: { time: number; gap: number; at: number }[] = []
+  /** When the last passage ended. */
+  private cut = 0
   /** Fixed to the preferred language. Closed while another stream is typed. */
   private home: Listener | null
   /** The stream that took over before this pause. The same language may go on. */
@@ -99,8 +130,12 @@ export class Transcriber {
   hear(samples: Float32Array): string {
     this.accept(samples)
     if (!this.fresh) this.type((this.rival ?? this.home)!)
-    if (!this.fresh && this.recent.end - this.lastWord > PAUSE_SECONDS) this.compareAgain()
+    if (!this.fresh && this.recent.end - this.lastWord > PAUSE_SECONDS) {
+      this.endUtterance(this.lastWord, this.recent.end)
+      this.compareAgain()
+    }
     if (this.fresh) this.choose()
+    if (this.words.length && this.recent.end - Math.max(this.cut, this.recent.start) > LONGEST_SECONDS) this.divide()
     return this.transcript
   }
 
@@ -111,7 +146,29 @@ export class Transcriber {
     // The last words may be in another language than the ones before them.
     if (!this.fresh && end - this.lastWord > 2 * WORD_SECONDS) this.compareAgain()
     if (this.fresh) this.choose(true)
+    this.endUtterance(this.recent.end, this.recent.end)
     return this.transcript
+  }
+
+  /**
+   * Close the passage between these times, with its first `count` words. The model reports words up
+   * to half a second late, so only the sound shows where one ends and the next begins.
+   */
+  private endUtterance(from: number, until: number, count = this.words.length) {
+    if (!count) return
+    const time = this.recent.quietest(from, until)
+    this.utterances.push({ samples: this.recent.since(this.cut, time).samples, end: this.words[count]?.at ?? this.transcript.length })
+    this.words.splice(0, count)
+    this.cut = time
+    this.recent.keepFrom = this.words.length ? time : Infinity
+  }
+
+  /** Close a passage without a pause at the longest gap between its later words. */
+  private divide() {
+    const earliest = Math.max(this.cut, this.recent.start) + LONGEST_SECONDS / 3
+    let best = 0
+    this.words.forEach(({ time, gap }, index) => { if (index && time > earliest && gap > (best ? this.words[best].gap : 0)) best = index })
+    if (best) this.endUtterance(this.words[best].time - this.words[best].gap, this.words[best].time, best)
   }
 
   private accept(samples: Float32Array) {
@@ -185,8 +242,13 @@ export class Transcriber {
   private type(listener: Listener) {
     const { tokens, times } = this.unused(listener)
     if (!tokens.length) return
-    this.transcript += tokens.join('')
-    this.lastWord = times.at(-1)!
+    tokens.forEach((token, index) => {
+      const time = times[index]
+      if (!this.words.length) this.recent.keepFrom = this.cut
+      if (!this.words.length || WORD_START.test(token)) this.words.push({ time, gap: time - this.lastWord, at: this.transcript.length })
+      this.transcript += token
+      this.lastWord = time
+    })
     listener.used += tokens.length
   }
 }

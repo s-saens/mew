@@ -1,5 +1,7 @@
 // Stands in for server/dictation-worker.ts: reports each stream's byte count, rate, and language instead of speech.
 // A question mark after the language means that any language may be spoken.
+import path from 'node:path'
+
 const streams = new Map()
 process.on('message', message => {
   if (message.type === 'start') streams.set(message.id, { bytes: 0, rate: message.sampleRate, language: message.language + (message.detect ? '?' : '') })
@@ -11,6 +13,8 @@ process.on('message', message => {
   } else {
     const { bytes, rate, language } = streams.get(message.id)
     process.send({ type: 'text', id: message.id, text: ` ${bytes}@${rate} ${language}` })
+    // The second argument is the correction model.
+    if (process.argv[3]) process.send({ type: 'revise', id: message.id, before: `${bytes}`, after: path.basename(process.argv[3]) })
     process.send({ type: 'done', id: message.id })
   }
 })

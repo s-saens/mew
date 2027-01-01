@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { correctedText, correctionLanguage, paddedSeconds, worthCorrecting } from './dictation-corrector.ts'
+
+test('a correction replaces typed text only when it is usable', () => {
+  const heard = (text: string, tokens = 3) => ({ text, tokens: Array<string>(tokens).fill('') })
+  assert.equal(correctedText('인상문서 Hát témára', heard('음, 음성 인식이 잘 되고 있어.', 11), 9), '음성 인식이 잘 되고 있어.')
+  assert.equal(correctedText('네', heard(' 네 '), 3), null, 'nothing to change')
+  assert.equal(correctedText('커밋해 줘', heard(''), 5), null, 'heard nothing')
+  assert.equal(correctedText('훅이 두 번 실행되는 문제를 고쳐 줘', heard('훅이 두 번 실행', 24), 4), null, 'the model was stopped before the end')
+})
+
+test('silence leaves room for the words of fast speech within what the model hears', () => {
+  assert.equal(paddedSeconds(4), 9)
+  assert.equal(paddedSeconds(30), 35)
+})
+
+test('languages and passages that the model cannot hear are left alone', () => {
+  assert.equal(correctionLanguage('ko-KR'), 'ko')
+  assert.equal(correctionLanguage('ru-RU'), null)
+  assert.equal(worthCorrecting('이 함수를', 3), true)
+  assert.equal(worthCorrecting('Добрый день', 3), false)
+  assert.equal(worthCorrecting('이 함수를', 40), false)
+  assert.equal(worthCorrecting('', 3), false)
+})

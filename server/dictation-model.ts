@@ -25,6 +25,22 @@ export const DICTATION_MODEL: DictationModel = {
   ],
 }
 
+/**
+ * Cohere Transcribe 2.0 Nano (Apache-2.0), int8 ONNX for sherpa-onnx. It hears finished speech again
+ * and corrects it (ADR 0307). This export also runs on arm64, where the one it derives from wrote garbage.
+ */
+export const CORRECTION_MODEL: DictationModel = {
+  name: 'cohere-transcribe-2.0-nano-int8',
+  url: 'https://huggingface.co/MerriWit/sherpa-onnx-cohere-transcribe-2.0-nano-int8-android/resolve/8c220d855c79aeeab664f04d56c0ad803c4d4521/',
+  files: [
+    { name: 'tokens.txt', size: 207_432, sha256: '21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899' },
+    { name: 'decoder.onnx', size: 451_734, sha256: '8a06b5a608fefb47ad60c8d7e9371dbae1b4d4fa76b747b5b900e24aac676db6' },
+    { name: 'encoder.onnx', size: 2_434_985, sha256: 'c4ef6ee9a3f15c99b3ee709de848e1336fc1cc4d64480ab2edae7abecf9bf76c' },
+    { name: 'decoder.onnx.data', size: 180_408_320, sha256: 'c5dbd23efecabbb828ccdedecb9da6d466f8057f4533dbde5c9635010f7deab4' },
+    { name: 'encoder.onnx.data', size: 371_791_872, sha256: '3598ea22525ec29c7a4f59b13833fd98c68efb9df9cb84702de1c848307ddece' },
+  ],
+}
+
 export const dictationModelInstalled = (directory: string, model = DICTATION_MODEL) => existsSync(path.join(directory, model.name))
 
 /** The final folder appears only after every file matches its hash. */

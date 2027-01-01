@@ -31,7 +31,7 @@ test('tidying a growing transcript only ever appends', () => {
   assert.equal(previous, tidyTranscript(full, true))
 })
 
-async function fixture(t: TestContext, { corrupt = false, authorize }: { corrupt?: boolean; authorize?: () => boolean } = {}) {
+async function fixture(t: TestContext, { corrupt = false, authorize, correct = false }: { corrupt?: boolean; authorize?: () => boolean; correct?: boolean } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-dictation-'))
   const files = { 'tokens.txt': Buffer.from('tokens'), 'encoder.onnx': Buffer.alloc(200_000, 7) }
   let downloads = 0
@@ -45,7 +45,8 @@ async function fixture(t: TestContext, { corrupt = false, authorize }: { corrupt
     files: Object.entries(files).map(([name, data]) => ({ name, size: data.length, sha256: createHash('sha256').update(data).digest('hex') })),
   }
   const server = http.createServer()
-  attachDictationWebSocket(server, { directory, model, authorize, workerUrl: new URL('./fixtures/dictation-worker.mjs', import.meta.url) })
+  const correctionModel = correct ? { ...model, name: 'correction' } : null
+  attachDictationWebSocket(server, { directory, model, correctionModel, authorize, workerUrl: new URL('./fixtures/dictation-worker.mjs', import.meta.url) })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = `ws://127.0.0.1:${(server.address() as { port: number }).port}${DICTATION_WS_PATH}`
@@ -110,6 +111,17 @@ test('streams stay separate, stop flushes the last text, and a dead process is r
   next.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); next.ws.send(JSON.stringify({ type: 'stop' }))
   await next.closed
   assert.equal(text(next.frames), ' 0@16000 ko-KR')
+})
+
+test('the correction model arrives in the background, and its corrections reach the client', async t => {
+  const { directory, open, install } = await fixture(t, { correct: true })
+  await install()
+  assert.deepEqual(await fs.readdir(directory), ['fixture'], 'the first use waits for the live model only')
+  const client = await open()
+  client.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); client.ws.send(JSON.stringify({ type: 'stop' }))
+  await client.closed
+  assert.deepEqual(client.frames, [{ type: 'text', text: ' 0@16000 ko-KR' }, { type: 'revise', before: '0', after: 'correction' }, { type: 'done' }])
+  while (!(await fs.readdir(directory)).includes('correction')) await new Promise(resolve => setTimeout(resolve, 10))
 })
 
 test('a fourth speaker is refused and invalid requests are closed', async t => {

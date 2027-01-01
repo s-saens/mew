@@ -7,6 +7,7 @@ status: "accepted"
 applicationStatus: "Implemented and verified locally; production build and server restart remain separate."
 partiallySupersededBy:
   - "0305-language-settings-in-one-place.md"
+  - "0307-second-hearing-corrects-dictation.md"
 ---
 
 ## Context
@@ -50,5 +51,5 @@ Over 100 sentences Nemotron scored 8.1%. These runs fixed the language to Korean
 ## Consequences
 
 - Dictation costs 683 MB of disk and about 1 GB of memory while in use and for five minutes after.
-- A second pass with Qwen3-ASR after Stop could correct technical terms and numbers. It would add about 1 GB of disk and over 2 GB of memory, and would rewrite text the user may already have edited, so it is not included.
+- A second pass with Qwen3-ASR after Stop could correct technical terms and numbers. It would add about 1 GB of disk and over 2 GB of memory, and would rewrite text the user may already have edited, so it is not included. [ADR 0307](0307-second-hearing-corrects-dictation.md) later added a second pass with a smaller model that leaves edited text alone.
 - `sherpa-onnx-node` is an optional dependency. Platforms without a prebuilt package install Mew normally and lack dictation.

@@ -53,9 +53,11 @@ export function useDictation({ openSocket, inputRef, target, visible, onFailure 
         const input = inputRef.current
         if (!input) return
         const before = input.value?.[input.selectionStart - 1]
+        if (!typed) input.markRevisable?.()
         input.insertText?.(!typed && before && !/\s/.test(before) ? ` ${text}` : text)
         typed = true
       },
+      onRevise: (before, after) => inputRef.current?.reviseText?.(before, after),
       onEnd: ({ failure }) => {
         if (active === current) active = null
         session.current = null

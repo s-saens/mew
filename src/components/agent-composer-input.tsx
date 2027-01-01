@@ -20,6 +20,10 @@ export interface MentionInputHandle {
   readonly element?: HTMLElement
   isOnVisualBoundary?(direction: 'up' | 'down'): boolean
   insertText?(text: string): void
+  /** From here on, `reviseText` may replace passages. */
+  markRevisable?(): void
+  /** Replace the next passage that still reads `before`. One that the user has edited stays. */
+  reviseText?(before: string, after: string): void
   replaceAttachment?(token: string, replacement: string, occurrence?: number): boolean
 }
 
@@ -69,6 +73,8 @@ export function AgentComposerInput(props: {
       latest.current.onFilesPasted(files)
       return true
     }
+    // ponytail: text dictated after the caret moved above this point stays unrevised; track a start per passage if that matters.
+    let revisableFrom = 0
     const view = new EditorView({
       parent: host,
       dispatchTransactions(transactions, view) {
@@ -124,6 +130,7 @@ export function AgentComposerInput(props: {
           })),
           inputPlaceholder(latest.current.placeholder ?? ''),
           EditorView.updateListener.of(update => {
+            if (update.docChanged) revisableFrom = update.changes.mapPos(revisableFrom, -1)
             if (update.docChanged || update.selectionSet) {
               const text = update.state.doc.toString()
               document.remember(text)
@@ -157,6 +164,13 @@ export function AgentComposerInput(props: {
       },
       insertText(text) {
         view.dispatch(view.state.replaceSelection(document.editor(text)), { scrollIntoView: true, userEvent: 'input', annotations: isolateHistory.of('full') })
+      },
+      markRevisable() { revisableFrom = view.state.selection.main.from },
+      reviseText(before, after) {
+        const from = view.state.doc.toString().indexOf(before, revisableFrom)
+        if (from < 0) return
+        view.dispatch({ changes: { from, to: from + before.length, insert: after }, userEvent: 'input', annotations: isolateHistory.of('full') })
+        revisableFrom = from + after.length
       },
       replaceAttachment(token, replacement, occurrence = 0) {
         const range = findComposerAttachmentRange(

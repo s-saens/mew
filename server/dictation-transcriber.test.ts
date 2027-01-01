@@ -34,6 +34,15 @@ function record(speech: Record<number, Word>, spoken: SpokenLanguage = { languag
   let clock = 0, text = ''
   return {
     opened,
+    /** The passages that ended so far: what was typed for each, and which words its audio holds. */
+    passages() {
+      let from = 0
+      return transcriber.utterances.map(({ samples, end }) => {
+        const typed = text.slice(from, end).trim()
+        from = end
+        return [typed, [...samples].filter(Boolean).map(sample => Object.values(words[sample - 1].heard)[0][0]).join('').trim()]
+      })
+    },
     /** Record until this second and return everything typed so far. */
     until(second: number) {
       for (; clock < Math.round(second * RATE); clock++) {
@@ -46,6 +55,7 @@ function record(speech: Record<number, Word>, spoken: SpokenLanguage = { languag
     stop() {
       const next = transcriber.finish()
       assert.ok(next.startsWith(text), `${text} -> ${next}`)
+      text = next
       return next.replace(/\s+/g, ' ').trim()
     },
   }
@@ -146,4 +156,63 @@ test('stopping decides about the last short words', () => {
   const recording = record({ 1: korean(' 좋아요'), 1.7: english(' thank'), 2: english(' you') })
   assert.equal(recording.until(2.4), '좋아요')
   assert.equal(recording.stop(), '좋아요 thank you')
+})
+
+test('each pause closes a passage that holds the audio of exactly the words typed for it', () => {
+  const recording = record({ 9: korean(' 이'), 9.4: korean(' 함수'), 9.7: korean('를'), 12: korean(' 고쳐'), 12.8: korean(' 줘') })
+  recording.until(9.9)
+  assert.deepEqual(recording.passages(), [], 'the passage is still going on')
+  recording.until(11.5)
+  assert.deepEqual(recording.passages(), [['이 함수를', '이 함수를']])
+  recording.until(13)
+  recording.stop()
+  assert.deepEqual(recording.passages(), [['이 함수를', '이 함수를'], ['고쳐 줘', '고쳐 줘']])
+})
+
+test('a passage keeps faint words that were not typed, and silence makes none', () => {
+  const faint: Word = { detectedAs: 'none', heard: { ko: [' 오늘날', 0] } }
+  const recording = record({ 20: faint, 21: korean(' 날개'), 21.5: korean('를') })
+  recording.until(19)
+  assert.deepEqual(recording.passages(), [])
+  recording.until(23)
+  assert.deepEqual(recording.passages(), [['날개를', '오늘날 날개를']])
+})
+
+test('speech without a pause is divided at its longest gap, between words', () => {
+  // A word of two tokens every 0.8 seconds, with a longer wait inside one word and before another.
+  const speech: Record<number, Word> = {}
+  let at = 1
+  for (let index = 0; index < 60; index++) {
+    speech[at] = korean(` 말${index}`)
+    speech[at + (index === 12 ? 0.9 : 0.3)] = korean('은')
+    at += index === 12 ? 1.4 : index === 15 ? 1.1 : 0.8
+  }
+  const recording = record(speech)
+  recording.until(at)
+  recording.stop()
+  const passages = recording.passages()
+  assert.ok(passages.length >= 3)
+  assert.ok(passages[0][0].endsWith('말15은'), passages[0][0])
+  assert.equal(passages.map(([typed]) => typed).join(' '), Array.from({ length: 60 }, (_, index) => `말${index}은`).join(' '))
+  for (const [typed, heard] of passages) assert.equal(heard, typed)
+})
+
+test('a word that is recognized late stays out of the passage before it', () => {
+  // Five samples per word. The second word starts soon after the first but is reported over a second later.
+  const spoken = (at: number, word: number) => (at >= 10 && at < 15 ? 1 : at >= 18 && at < 23 ? 2 : 0) === word
+  const transcriber = new Transcriber({ language: 'ko-KR' }, RATE, () => {
+    const result = { tokens: [] as string[], times: [] as number[], scores: [] as number[] }
+    let heard = 0
+    return {
+      words: () => result,
+      hear: samples => samples.forEach(sample => {
+        if (sample === 1 && !result.tokens.length) { result.tokens.push(' 하나'); result.times.push(1.2); result.scores.push(0) }
+        if (sample === 2 && !heard) heard = 1
+        if (heard && ++heard === 9) { result.tokens.push(' 둘'); result.times.push(2.3); result.scores.push(0) }
+      }),
+    }
+  })
+  for (let tick = 0; tick < 50; tick++) transcriber.hear(Float32Array.of(spoken(tick, 1) ? 1 : spoken(tick, 2) ? 2 : 0))
+  transcriber.finish()
+  assert.deepEqual(transcriber.utterances.map(({ samples }) => [...new Set(samples)].filter(Boolean)), [[1], [2]])
 })

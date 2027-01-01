@@ -21,11 +21,15 @@ export interface SpokenLanguage { language: DictationLanguage; detect?: boolean 
 /** The client sends `start`, then mono 16-bit little-endian PCM frames, then `stop`. */
 export type DictationRequest = { type: 'start'; sampleRate: number } & SpokenLanguage | { type: 'stop' }
 
-/** `text` carries only newly recognized characters, so the client can type them at the caret. */
+/**
+ * `text` carries only newly recognized characters, so the client can type them at the caret.
+ * `revise` replaces a passage typed earlier with what a more accurate model heard, in spoken order.
+ */
 export type DictationMessage =
   | { type: 'download'; percent: number }
   | { type: 'installed' }
   | { type: 'text'; text: string }
+  | { type: 'revise'; before: string; after: string }
   | { type: 'done' }
   | { type: 'error'; code: DictationErrorCode }
 

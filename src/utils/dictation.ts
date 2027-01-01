@@ -6,6 +6,8 @@ export type DictationState = 'starting' | 'recording' | 'finishing' | { download
 export interface DictationEvents {
   onState(state: DictationState): void
   onText(text: string): void
+  /** A more accurate reading of a passage that `onText` delivered before. */
+  onRevise(before: string, after: string): void
   /** Input loudness from 0 (room silence) to 1 (loud speech), about 20 times a second. */
   onLevel(level: number): void
   /** Called exactly once, when the microphone and the connection are both released. */
@@ -18,8 +20,8 @@ export interface Dictation {
   cancel(): void
 }
 
-/** The last words normally take well under a second. */
-const FINISH_TIMEOUT_MS = 10_000
+/** The last words and their correction normally take about a second. The server gives up on a correction after five. */
+const SILENCE_TIMEOUT_MS = 10_000
 
 export function soundLevel(pcm: ArrayBuffer): number {
   const samples = new Int16Array(pcm)
@@ -70,8 +72,10 @@ export function startDictation(openSocket: (url: string) => WebSocket, spoken: S
     socket.onopen = () => { for (const data of waiting.splice(0)) socket!.send(data) }
     socket.onmessage = event => {
       if (ended) return
+      if (stopping) expectMore()
       const message = JSON.parse(event.data) as DictationMessage
       if (message.type === 'text') events.onText(message.text)
+      else if (message.type === 'revise') events.onRevise(message.before, message.after)
       else if (message.type === 'download') { releaseMicrophone(); events.onState({ downloading: message.percent }) }
       else if (message.type === 'installed') end({ installed: true })
       else if (message.type === 'done') end()
@@ -108,11 +112,16 @@ export function startDictation(openSocket: (url: string) => WebSocket, spoken: S
       end({ failure: (error as DOMException)?.name === 'NotAllowedError' ? 'permission' : 'microphone' })
     }
   }
+  /** After Stop, the connection counts as lost when nothing arrives for a while. A busy server may need longer in total. */
+  function expectMore() {
+    clearTimeout(finishTimer)
+    finishTimer = setTimeout(() => end({ failure: 'connection' }), SILENCE_TIMEOUT_MS)
+  }
   function finish() {
     releaseMicrophone()
     request({ type: 'stop' })
     events.onState('finishing')
-    finishTimer = setTimeout(() => end({ failure: 'connection' }), FINISH_TIMEOUT_MS)
+    expectMore()
   }
   function stop() {
     if (ended || stopping) return
