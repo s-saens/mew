@@ -469,6 +469,47 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.close()
     }
 
+    // Waiting cannot fix a full disk: say so, stop asking, and keep the message until the user decides.
+    for (const choice of ['다시 시도', '기본 폴더에서 보내기']) {
+      const options = { tabs: [tab('main-tab'), tab('blocked')], acquire: { status: 507, json: { error: 'full', code: 'no_space' } as object } }
+      const { page, errors, acquireBodies } = await open(options)
+      await page.locator('[data-agent-session-card="blocked"] [data-agent-session-open]').press('Enter')
+      const editor = page.locator('[data-agent-session-host]:is([data-agent-session-host="chat"],[data-agent-session-host="composer"]) [data-agent-composer] [contenteditable="true"]')
+      await editor.focus()
+      await page.keyboard.type('Kept message')
+      await page.keyboard.press('Control+Enter')
+      const notice = page.locator('[data-slot-wait="stopped"]')
+      await notice.getByText('디스크 공간이 부족해', { exact: false }).waitFor()
+      await page.waitForTimeout(1500)
+      assert.equal(acquireBodies.length, 1, 'no automatic retry')
+      assert.equal(await page.evaluate('window.messages.some(m=>m.type==="prompt")'), false)
+      options.acquire = { status: 200, json: moved }
+      await notice.getByRole('button', { name: choice }).click()
+      await page.waitForFunction('window.messages.some(m=>m.type==="prompt")')
+      assert.deepEqual(await page.evaluate('window.messages.filter(m=>m.type==="prompt").map(m=>[m.text,m.cwd])'), [['Kept message', choice === '다시 시도' ? SLOT : '/workspace']])
+      assert.deepEqual(errors, [])
+      await page.close()
+    }
+
+    // Shared files alone stay quiet. Edits that would not merge are shown while both sessions still run.
+    {
+      const overlapping = (conflicts?: string[]) => ({ slots: [{ ...slot('slot-1', 'in_use'), autoLand: true, overlappingSlots: [{ slotId: 'slot-2', files: ['src/left.ts'], conflicts }] }] })
+      for (const conflicts of [undefined, ['src/left.ts']]) {
+        const { page, errors } = await open({ tabs: [tab('main-tab'), { ...tab('editing', SLOT), worktreeSlot: 'slot-1' }], pool: overlapping(conflicts) })
+        const badge = page.locator('[data-agent-session-card="editing"] [data-worktree-slot-badge]')
+        if (conflicts) {
+          await badge.waitFor()
+          assert.match((await badge.textContent())!, /충돌 가능/)
+          assert.match((await badge.getAttribute('aria-label'))!, /src\/left\.ts/)
+        } else {
+          await page.waitForTimeout(300)
+          assert.equal(await badge.count(), 0)
+        }
+        assert.deepEqual(errors, [])
+        await page.close()
+      }
+    }
+
     // A slot whose session was closed sits on the grid, not in the picker. The picker does not recommend a slot that would miss uncommitted changes.
     const empty = { ...slot('slot-3', 'in_use'), changedFiles: [] }
     const { page, errors } = await open({ tabs: [tab('main-tab')], pool: { primaryDirtyFiles: ['src/wip.ts'], slots: [slot('slot-2', 'in_use'), empty] } })

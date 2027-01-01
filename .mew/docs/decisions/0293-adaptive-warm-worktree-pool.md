@@ -7,6 +7,7 @@ status: "accepted"
 extendedBy:
   - 0296-automatic-worktree-landing.md
   - 0315-isolate-agent-prompts-by-default.md
+  - 0316-worktree-upkeep-without-user-action.md
 applicationStatus: "Implemented and tested locally on 2026-12-26; not committed or released."
 extends:
   - 0054-internal-worktrees.md
@@ -61,7 +62,7 @@ A plain worktree also leaves the rest to the user: picking the files to land, ch
 ## Consequences
 
 - A slot starts from the last commit. The picker shows how many uncommitted changes the slot will not contain, and a moved conversation tells the agent that they are missing.
-- Every active slot takes disk space and file watchers, and nothing stops the number from growing with the number of sessions.
+- Every active slot takes disk space and file watchers. The number grows with the number of sessions until free space runs low ([ADR 0316](0316-worktree-upkeep-without-user-action.md)).
 - The picker adds `/.worktrees/` to `.gitignore` when the rule is missing. That edit is itself an uncommitted change on `main`, so sessions are not moved automatically until it is committed.
 - Linked packages are still the packages of `main`. `npm rebuild`, or any tool that writes into an installed package, changes them for both. Native Windows has no install guard.
 - A shell that builds its own `PATH` can put the real package manager first again. Claude Code keeps the order it was started with; other runtimes were not checked.

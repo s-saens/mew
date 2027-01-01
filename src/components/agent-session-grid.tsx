@@ -130,10 +130,14 @@ function sessionState(items: readonly Item[], info?: AgentTabInfo): BubbleState 
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
+const likelyConflicts = (slot: WorktreeSlotStatus) => [...new Set(slot.overlappingSlots.flatMap(item => item.conflicts ?? []))]
+
 export function slotNotice(slot: WorktreeSlotStatus): string {
   if (slot.landing) return landingLabel(slot.landing)
   if (slot.blocked?.reason === 'main_changes') return uiText('main에서 같은 부분을 수정 중입니다. 커밋하면 자동으로 합칩니다')
   if (slot.blocked?.reason === 'conflict') return uiText('main과 충돌해 확인이 필요합니다')
+  const conflicts = likelyConflicts(slot)
+  if (conflicts.length > 0) return uiText('다른 작업과 같은 부분을 수정 중입니다: {p0}', { p0: conflicts.join(', ') })
   return uiText('아직 main에 합치지 않은 작업')
 }
 
@@ -145,7 +149,10 @@ export function WorktreeSlotBadge({ slotId, slot, orphan = false, onClick }: {
   onClick?: () => void
 }) {
   // A server started before automatic landing does not send `autoLand`. Its slots still need the button.
-  if (!slot || !slot.landing && slot.autoLand && !orphan && (!slot.blocked || slot.blocked.reason === 'main_busy')) return null
+  if (!slot) return null
+  const settled = !slot.landing && !orphan && (!slot.blocked || slot.blocked.reason === 'main_busy')
+  const conflicting = settled && likelyConflicts(slot).length > 0
+  if (settled && slot.autoLand && !conflicting) return null
   const label = slotNotice(slot)
   return (
     <button
@@ -153,6 +160,7 @@ export function WorktreeSlotBadge({ slotId, slot, orphan = false, onClick }: {
       data-worktree-slot-badge={slotId}
       data-worktree-landing={slot.landing?.phase}
       data-worktree-blocked={slot.blocked?.reason}
+      data-worktree-conflicting={conflicting || undefined}
       aria-label={label}
       data-tip={label}
       onClick={event => { event.stopPropagation(); onClick?.() }}
@@ -161,7 +169,7 @@ export function WorktreeSlotBadge({ slotId, slot, orphan = false, onClick }: {
         : 'bg-amber-500/15 text-amber-700 dark:text-amber-500 hover:bg-amber-500/25'}`}
     >
       <GitBranch width={11} height={11} aria-hidden="true" />
-      <span>{slot.landing ? label : uiText('합치기 대기')}</span>
+      <span>{slot.landing ? label : conflicting ? uiText('충돌 가능') : uiText('합치기 대기')}</span>
       {slot.changedFiles.length > 0 && <span className="tabular-nums">{slot.changedFiles.length}</span>}
     </button>
   )

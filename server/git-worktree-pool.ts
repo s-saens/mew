@@ -24,6 +24,7 @@ import type {
   WorktreeSlotBlock,
   WorktreeSlotDiff,
   WorktreeSlotDiffFile,
+  WorktreeSlotFailure,
   WorktreeSlotOverlap,
   WorktreeSlotStatus,
   WorktreeTouchOverlap,
@@ -34,10 +35,21 @@ const execFileAsync = promisify(execFile)
 
 export class WorktreePoolError extends Error {
   status: number
-  constructor(message: string, status = 400) {
+  code?: WorktreeSlotFailure
+  constructor(message: string, status = 400, code?: WorktreeSlotFailure) {
     super(message)
     this.status = status
+    this.code = code
   }
+}
+
+/** Name the failures that waiting cannot fix, so a queued message stops retrying and says why. */
+export function classifySlotFailure(error: unknown): unknown {
+  if (error instanceof WorktreePoolError && error.code) return error
+  const text = `${(error as NodeJS.ErrnoException)?.code ?? ''} ${error instanceof Error ? error.message : ''}`
+  if (/ENOSPC|EDQUOT|No space left on device|Disk quota exceeded/i.test(text)) return new WorktreePoolError('격리 슬롯을 만들 디스크 공간이 부족합니다', 507, 'no_space')
+  if (/EACCES|EPERM|EROFS|Permission denied|Read-only file system/i.test(text)) return new WorktreePoolError('격리 슬롯 폴더에 쓸 권한이 없습니다', 403, 'no_permission')
+  return error
 }
 
 const POOL_DIR_NAME = '_pool'
@@ -50,6 +62,12 @@ const DEFAULT_MAX_SLOTS = Number.MAX_SAFE_INTEGER
 const MAX_WARM_SLOTS = 4
 const DEFAULT_KEEP_WARM_SLOTS = 2
 const DEFAULT_IDLE_PRUNE_MS = 60 * 60_000
+/** Free space that a new slot has to leave for everything else on the disk. */
+const SLOT_RESERVE_BYTES = 1024 ** 3
+/** Below this, unused slots are given back early instead of being kept warm. */
+const LOW_DISK_BYTES = 5 * 1024 ** 3
+const LOW_DISK_IDLE_MS = 10 * 60_000
+const MAX_INCOMING_FILES = 200
 const MAX_DIFF_CHARS = 180_000
 const MAX_OUTPUT_TAIL_CHARS = 6_000
 const MAX_CONFLICT_SNIPPET_CHARS = 6_000
@@ -116,6 +134,13 @@ export type PersistedSlotRecord = {
   blocked?: WorktreeSlotBlock
   /** Repair turns already requested for the work being landed. */
   repairs?: number
+  /** Files that other work changed under this session since its agent was last told. */
+  incoming?: string[]
+}
+
+export function addIncoming(record: PersistedSlotRecord, files: string[]): string[] | undefined {
+  const all = [...new Set([...record.incoming ?? [], ...files])].slice(0, MAX_INCOMING_FILES)
+  return all.length > 0 ? all : undefined
 }
 
 /** A slot showing `files` on disk with HEAD at `head`; the difference is uncommitted work. */
@@ -981,6 +1006,22 @@ export async function inspectWorktreePool(directory: string, options: { maxSlots
   }
 }
 
+function freeBytes(directory: string): number {
+  try {
+    const { bavail, bsize } = fs.statfsSync(directory)
+    return bavail * bsize
+  } catch { return Number.POSITIVE_INFINITY } // Unknown file system: let the checkout itself report a full disk.
+}
+
+/** Refuse before the checkout starts, because a full disk would also break the primary checkout and running agents. */
+async function requireSlotSpace(primaryRoot: string, commit: string, reserve = SLOT_RESERVE_BYTES): Promise<void> {
+  const free = freeBytes(primaryRoot)
+  // ponytail: tracked files only. Count copied `.worktreeinclude` directories too if projects list large ones.
+  const tree = free === Number.POSITIVE_INFINITY ? '' : await runGit(primaryRoot, ['ls-tree', '-r', '-l', commit])
+  const size = tree.split('\n').reduce((total, line) => total + (Number(line.split('\t')[0].trim().split(/\s+/)[3]) || 0), 0)
+  if (free < size + reserve) throw new WorktreePoolError('격리 슬롯을 만들 디스크 공간이 부족합니다', 507, 'no_space')
+}
+
 /** Pre-warm N idle slots so future isolated sessions acquire in tens of milliseconds. */
 export async function warmWorktreePool(
   directory: string,
@@ -1014,6 +1055,7 @@ export async function warmWorktreePool(
       while (state.slots[`slot-${nextIndex}`]) nextIndex++
       const slotId = `slot-${nextIndex}`
       const slotPath = slotPathOf(primaryRoot, nextIndex)
+      await requireSlotSpace(primaryRoot, headCommit)
       const reused = await resetSlotCheckout(primaryRoot, slotPath, headCommit, [])
       const boot = await bootstrapSlot(primaryRoot, slotPath, undefined, reused)
       state.slots[slotId] = {
@@ -1043,7 +1085,7 @@ export async function warmWorktreePool(
 export async function acquireWorktreeSlot(
   directory: string,
   request: WorktreeAcquireRequest = {},
-  context: { account?: string; maxSlots?: number; ownerKind?: 'team' | 'tab' | 'schedule'; teamRun?: string } = {},
+  context: { account?: string; maxSlots?: number; minFreeBytes?: number; ownerKind?: 'team' | 'tab' | 'schedule'; teamRun?: string } = {},
 ): Promise<WorktreeAcquireResult> {
   const started = performance.now()
   const resolved = await resolvePrimaryCheckout(directory)
@@ -1065,7 +1107,7 @@ export async function acquireWorktreeSlot(
   return withRepoLock(primaryRoot, async () => {
     if (!isWorktreesIgnored(primaryRoot)) {
       if (!verified && request.ensureGitignore) ensureWorktreesIgnored(primaryRoot)
-      else throw new WorktreePoolError('기본 체크아웃의 .gitignore에 /.worktrees/ 규칙이 필요합니다', 409)
+      else throw new WorktreePoolError('기본 체크아웃의 .gitignore에 /.worktrees/ 규칙이 필요합니다', 409, 'setup')
     }
 
     if (verified && (!request.tabId || !context.account || !mayVerify(context.account) || request.baseRef)) throw new WorktreePoolError('Verified work requires a tab and account on the current branch', 409)
@@ -1128,12 +1170,13 @@ export async function acquireWorktreeSlot(
     } else {
       const usedIndices = new Set(Object.values(state.slots).map(item => item.slotIndex))
       if (usedIndices.size >= state.maxSlots) {
-        throw new WorktreePoolError(`활성 격리 슬롯 한도(${state.maxSlots}개)에 도달했습니다. 완료된 슬롯을 반영하거나 초기화하세요.`, 409)
+        throw new WorktreePoolError(`활성 격리 슬롯 한도(${state.maxSlots}개)에 도달했습니다. 완료된 슬롯을 반영하거나 초기화하세요.`, 409, 'pool_full')
       }
       let slotIndex = 1
       while (usedIndices.has(slotIndex)) slotIndex++
       const slotId = `slot-${slotIndex}`
       const slotPath = slotPathOf(primaryRoot, slotIndex)
+      await requireSlotSpace(primaryRoot, baseCommit, context.minFreeBytes)
       const reused = await resetSlotCheckout(primaryRoot, slotPath, baseCommit, [], false)
       const boot = await bootstrapSlot(primaryRoot, slotPath, undefined, reused)
       record = {
@@ -1259,6 +1302,7 @@ export async function releaseWorktreeSlot(
       ownerKind: undefined,
       blocked: undefined,
       repairs: undefined,
+      incoming: undefined,
       acquiredAt: undefined,
       idleSince: Date.now(),
       baseRef: defaultBranch || 'HEAD',
@@ -1325,6 +1369,12 @@ export async function pruneIdleWorktreeSlots(
     const { pruned, keptWarm: kept } = await pruneIdleRecordsLocked(resolved.primaryRoot, state, keepWarm, maxIdleMs)
     return { pruned, keptWarm: kept, durationMs: Number((performance.now() - started).toFixed(2)) }
   })
+}
+
+/** Periodic cleanup. Slots in use are never touched; a nearly full disk only shortens how long unused ones are kept. */
+export async function pruneUnusedSlots(primaryRoot: string, free = freeBytes(primaryRoot)): Promise<string[]> {
+  if (!Object.values(readPoolState(primaryRoot).slots).some(slot => slot.state === 'idle')) return []
+  return (await pruneIdleWorktreeSlots(primaryRoot, free < LOW_DISK_BYTES ? { keepWarm: 0, maxIdleMs: LOW_DISK_IDLE_MS } : {})).pruned
 }
 
 /** Older team runs only stored a synthetic owner ID. They have no interactive tab to consult. */
@@ -1714,6 +1764,7 @@ export async function integrateWorktreeSlot(
       ownerAccount: undefined,
       blocked: undefined,
       repairs: undefined,
+      incoming: undefined,
       acquiredAt: undefined,
       idleSince: Date.now(),
       baseRef: defaultBranch || 'HEAD',

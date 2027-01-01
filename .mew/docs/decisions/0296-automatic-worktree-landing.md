@@ -2,11 +2,13 @@
 title: "Automatic landing of isolated agent work"
 description: "Finished turns in isolated worktree slots land on the primary branch without user action: object-database merges, uncommitted main edits, conflict repair, blocked states, closed tabs, and hidden slot UI."
 created: "2026-12-26"
-updated: "2026-12-26"
+updated: "2027-01-02"
 status: "accepted"
 applicationStatus: "Implemented and tested locally on 2026-12-26. A running server needs a restart to load it."
 extends:
   - 0293-adaptive-warm-worktree-pool.md
+extendedBy:
+  - 0316-worktree-upkeep-without-user-action.md
 ---
 
 ## Context

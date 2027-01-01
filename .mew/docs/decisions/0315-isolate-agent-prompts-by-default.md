@@ -4,6 +4,8 @@ description: "Reserve a worktree on first submission from the primary checkout, 
 created: "2027-01-02"
 updated: "2027-01-02"
 status: accepted
+extendedBy:
+  - 0316-worktree-upkeep-without-user-action.md
 ---
 
 ## Context

@@ -4,13 +4,17 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { WorktreeSlotBlock } from '../shared/worktree-pool.ts'
+import { jobFor } from './worktree-landing-store.ts'
 import {
+  addIncoming,
   changedBetween,
   classifyRiskySlotFile,
   collectChangedFiles,
   headOf,
   isAncestor,
   isBootstrapPath,
+  isManagedWorktreeSlotPath,
+  isTeamSlot,
   loadPoolState,
   parsePorcelainStatus,
   resolveGitIdentityEnv,
@@ -199,6 +203,72 @@ export async function primaryOperationInProgress(primaryRoot: string): Promise<b
     .some(name => fs.existsSync(path.join(gitDir, name)))
 }
 
+/** Uncommitted files that count as the session's work, without temporary files and copies made during setup. */
+async function workFiles(slotPath: string, uncommitted: string[], linked: string[]): Promise<string[]> {
+  const untracked = new Set((await runGit(slotPath, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0'))
+  return uncommitted.filter(file => !file.endsWith('/') && !isBootstrapPath(file, linked)
+    && !(untracked.has(file) && classifyRiskySlotFile(file)))
+}
+
+/** Move a slot without work to the primary HEAD. Not forced: Git refuses rather than overwrite anything. */
+async function followPrimary(slotPath: string, head: string, primaryHead: string): Promise<boolean> {
+  return head === primaryHead || !unfinishedOperation(slotPath) && await isAncestor(slotPath, head, primaryHead)
+    && (await runGitStatus(slotPath, ['checkout', '--quiet', '--detach', primaryHead])).ok
+}
+
+/**
+ * Bring an idle session's slot up to date right before its next prompt. Returns the files that other work changed since
+ * the agent was last told. Unfinished work stays on its own base. A landing that holds the lock for long is not waited for.
+ */
+export async function syncSlotForPrompt(cwd: string, options: { takeNotice?: boolean; waitMs?: number } = {}): Promise<string[]> {
+  const managed = isManagedWorktreeSlotPath(cwd)
+  if (!managed) return []
+  let started = false
+  let expired = false
+  let timer: NodeJS.Timeout | undefined
+  const sync = withRepoLock(managed.primaryRoot, async () => {
+    // Once the prompt has gone out, the agent may be reading these files.
+    if (expired) return []
+    started = true
+    const primary = await resolvePrimaryCheckout(managed.primaryRoot)
+    const state = await loadPoolState(managed.primaryRoot)
+    const record = state.slots[managed.slotId]
+    if (!primary || !record || record.state !== 'in_use' || isTeamSlot(record) || !slotGitAdminDir(record.path)) return []
+    const job = jobFor(managed.primaryRoot, record)
+    const next = { ...record }
+    if (record.baseRef === primary.defaultBranch && (!job || job.phase === 'integrated')) {
+      const info = await collectChangedFiles(managed.primaryRoot, record.path, { ...record, primaryHead: primary.headCommit })
+      if (info.headCommit !== primary.headCommit && info.aheadCommits === 0
+        && (await workFiles(record.path, info.uncommitted, record.bootstrapLinked)).length === 0
+        && await followPrimary(record.path, info.headCommit, primary.headCommit)) {
+        next.baseCommit = primary.headCommit
+        next.incoming = addIncoming(record, await changedBetween(record.path, info.headCommit, primary.headCommit))
+      }
+    }
+    const incoming = options.takeNotice === false ? [] : next.incoming ?? []
+    if (incoming.length > 0) next.incoming = undefined
+    if (JSON.stringify(next) !== JSON.stringify(record)) {
+      state.slots[managed.slotId] = next
+      writePoolState(managed.primaryRoot, state)
+    }
+    return incoming
+  })
+  const timeout = new Promise<string[]>((resolve, reject) => {
+    timer = setTimeout(() => {
+      if (started) { sync.then(resolve, reject); return }
+      expired = true
+      resolve([])
+    }, options.waitMs ?? 3_000)
+  })
+  try { return await Promise.race([sync, timeout]) } finally { clearTimeout(timer) }
+}
+
+/** Short enough to cost little on every prompt that follows other sessions' landings. */
+export function incomingNotice(files: string[]): string {
+  const shown = files.slice(0, 20)
+  return `Other work has landed in this checkout since your last turn. Reread these files before relying on earlier contents: ${shown.join(', ')}${files.length > shown.length ? ` and ${files.length - shown.length} more` : ''}`
+}
+
 /**
  * Land one slot's finished work on the primary checkout's branch. Everything is merged in the object database first,
  * so an agent or editor working in either checkout never sees a half-applied state, and a refusal changes no file.
@@ -234,15 +304,16 @@ export async function autoLandWorktreeSlot(
 
     const primaryHead = await headOf(primaryRoot)
     const info = await collectChangedFiles(primaryRoot, slotPath, { ...record, primaryHead })
-    const untracked = new Set((await runGit(slotPath, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0'))
-    const selected = info.uncommitted.filter(file => !file.endsWith('/') && !isBootstrapPath(file, record.bootstrapLinked)
-      && !(untracked.has(file) && classifyRiskySlotFile(file)))
+    const selected = await workFiles(slotPath, info.uncommitted, record.bootstrapLinked)
     if (selected.length === 0 && info.aheadCommits === 0) {
-      // Keep a waiting session on current code. Not forced: Git refuses rather than overwrite anything.
-      let head = info.headCommit
-      if (options.finished && head !== primaryHead && !unfinishedOperation(slotPath) && await isAncestor(slotPath, head, primaryHead)
-        && (await runGitStatus(slotPath, ['checkout', '--quiet', '--detach', primaryHead])).ok) head = primaryHead
-      save({ blocked: undefined, repairs: undefined, ...(head === primaryHead ? { baseCommit: head } : {}) })
+      // Keep a waiting session on current code.
+      const head = info.headCommit
+      const current = head === primaryHead || options.finished && await followPrimary(slotPath, head, primaryHead)
+      save({
+        blocked: undefined, repairs: undefined,
+        ...(current ? { baseCommit: primaryHead } : {}),
+        ...(current && head !== primaryHead ? { incoming: addIncoming(record, await changedBetween(slotPath, head, primaryHead)) } : {}),
+      })
       return { status: 'clean' }
     }
     if (!options.finished && !record.blocked && selected.length > 0) return { status: 'unfinished' }
@@ -265,7 +336,9 @@ export async function autoLandWorktreeSlot(
       // The slot's files already match `work`, so only its HEAD and index move. Later edits stay uncommitted.
       if (work !== info.headCommit) await runGit(slotPath, ['reset', '--quiet', work])
       const followed = work === tip || (await runGitStatus(slotPath, ['checkout', '--quiet', '--detach', tip])).ok
-      save({ baseCommit: followed ? tip : work, blocked: undefined, repairs: undefined })
+      const incoming = followed && info.base !== primaryHead && await isAncestor(slotPath, info.base, primaryHead)
+        ? addIncoming(record, await changedBetween(slotPath, info.base, primaryHead)) : record.incoming
+      save({ baseCommit: followed ? tip : work, blocked: undefined, repairs: undefined, incoming })
       return files.length > 0 ? { status: 'landed', commit: tip, files } : { status: 'clean' }
     } catch (error) {
       // An unexpected Git refusal is retried like the others, and the dialog still offers a manual landing.

@@ -13,6 +13,7 @@ import {
   inspectWorktreePool,
   isManagedWorktreeSlotPath,
   isTeamSlot,
+  pruneUnusedSlots,
   readPoolState, withRepoLock, writePoolState,
   releaseWorktreeSlot,
   resolvePrimaryCheckout,
@@ -206,7 +207,11 @@ export function startWorktreeAutoLand(): { onAgentNotice: (cwd: string | undefin
   const land = (root: string) => { void landFinishedSlots(root).catch(error => console.error('[mew:worktree] Automatic landing failed:', error)) }
   const sweep = () => {
     try {
-      for (const root of new Set([path.resolve(workspacePaths.root), ...roots, ...landingRoots()])) land(root)
+      for (const root of new Set([path.resolve(workspacePaths.root), ...roots, ...landingRoots()])) {
+        land(root)
+        void Promise.resolve().then(() => pruneUnusedSlots(root)).then(pruned => { if (pruned.length > 0) broadcastWorktreePool(root) })
+          .catch(error => console.error('[mew:worktree] Could not remove unused slots:', error))
+      }
     } catch (error) { console.error('[mew:landing] Cannot read policy:', error) }
   }
   try { for (const root of landingRoots()) land(root) } catch (error) { console.error('[mew:landing]', error) }

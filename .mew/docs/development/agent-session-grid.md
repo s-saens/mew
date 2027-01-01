@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid, list, and tab views, including the floating Back button, title clicks, long-press editing, popup recovery during project switches and popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers the centered grid/list view toggle and the open session's project name in the top bar, compact borderless single-line list rows, file mentions scoped to that project, automatic expansion of the current project even when it has no sessions, project groups with an accent-colored divider for the current project, session cards with single-line previews and card footers showing working folders and line counts, default worktree reservation on prompt submission, team ownership, verified automatic landing, and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that open the conversation popup on click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid, list, and tab views, including the floating Back button, title clicks, long-press editing, popup recovery during project switches and popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers the centered grid/list view toggle and the open session's project name in the top bar, compact borderless single-line list rows, file mentions scoped to that project, automatic expansion of the current project even when it has no sessions, project groups with an accent-colored divider for the current project, session cards with single-line previews and card footers showing working folders and line counts, default worktree reservation on prompt submission, slot updates before prompts, reservation failures and conflict badges, team ownership, verified automatic landing, and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that open the conversation popup on click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2027-01-02"
 상위파일: "ui-contracts.md"
@@ -104,6 +104,12 @@ The composer enables **Worktree isolation** by default for agent conversations a
 
 `POST /api/git/worktree-pool/acquire` with `mode: "isolated"` reserves a detached checkout at the latest committed revision. Retries from the same account and tab reuse its reservation. A busy primary checkout also requires isolation for legacy lazy requests, even with uncommitted changes. The server serializes acquisition with landing.
 
+While a reservation is pending, the composer shows a status line (`data-slot-wait`). Temporary failures retry with backoff, and sooner when the pool changes. The codes `no_space`, `no_permission`, and `setup` stop the retries and offer **Retry** and, unless the project enforces isolation, **Send from main folder**. The message stays queued throughout.
+
+### Keeping a slot current
+
+Before an idle session's prompt reaches the agent, `syncSlotForPrompt` moves a slot without work to current `main` ([ADR 0316](../decisions/0316-worktree-upkeep-without-user-action.md)). The agent is told once which files others changed. Mew leaves that note out before slash commands and delivers it with the next ordinary message. Unfinished work keeps its base.
+
 Use the composer toggle to work with uncommitted primary edits. Turning isolation off before sending opts that tab out until reload. Turning it off in a clean slot releases the slot. Pending changes open the review dialog. Verified projects lock isolation on. Other working folders and repositories without commits keep their current location.
 
 ### Automatic landing
@@ -120,7 +126,7 @@ Use the composer toggle to work with uncommitted primary edits. Turning isolatio
 
 ### Work that could not land
 
-`WorktreeSlotBadge` (`data-worktree-slot-badge`) renders nothing for a slot that lands by itself. It shows **Waiting to merge** on the card, conversation toolbar, and panel bar only while a landing is blocked. Slots that hold work but lost their session appear at the right end of their project's divider (`data-agent-project-orphans`), or above the cards when the grid has no dividers. An embedded panel without a grid shows them in the picker. Slots from a server without `autoLand` always show the badge.
+`WorktreeSlotBadge` (`data-worktree-slot-badge`) renders nothing for a slot that lands by itself. It shows **Waiting to merge** on the card, conversation toolbar, and panel bar only while a landing is blocked. It shows **Conflict likely** (`data-worktree-conflicting`) while two checkouts hold edits that would not merge; `server/worktree-overlap.ts` decides this for the pool status. Slots that hold work but lost their session appear at the right end of their project's divider (`data-agent-project-orphans`), or above the cards when the grid has no dividers. An embedded panel without a grid shows them in the picker. Slots from a server without `autoLand` always show the badge.
 
 Closing a session in a slot first calls `POST /api/git/worktree-pool/land`, which lands finished work and returns what is left. If changes remain, a confirmation states why they could not land and how many files stay behind. After five seconds without an answer, the last known pool status decides.
 
@@ -128,7 +134,7 @@ Active slots are watched by `server/worktree-pool-watcher.ts`, which sends `work
 
 - **Apply to `main`:** lands the selected files by hand. After a conflict or failed verification, `main` is unchanged and **Ask agent to repair** sends the relevant hunk or error to the session.
 - **Save PR branch:** creates a local branch at the slot's `HEAD`. A blank name generates `work/<slotId>-<YYYYMMDD>-<hex4>`.
-- **Reset:** discards the slot's work after confirmation and returns the slot to the pool. Idle slots beyond two are removed after one hour.
+- **Reset:** discards the slot's work after confirmation and returns the slot to the pool. Idle slots beyond two are removed after one hour, and all of them after ten minutes when less than 5 GiB is free.
 
 ### Verified automatic landing (enrolled projects)
 
@@ -188,6 +194,7 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 - `server/agent-teams.test.ts` and `server/agent-teams-ui.test.ts` cover Agent Team storage (icons, roles, multi-turn `tabId` sessions, live activity tracking, and session clearing), sequential pipelines with approval resume, coordinator `mew-team` MCP dispatch and guardrails, the split `Agent` / `Agent Team` `+` cell, the panel-internal Team Picker, the visual topology editor, unified Team Session cards and multi-turn conversation popups with floating composer mode, and the Agent Teams tab in Agent Settings at 1100px and 390px.
 - `server/agent-history-preview-ui.test.ts` covers history search, claims, and read-only restoration.
 - `server/theme-workspace-ui.test.ts` covers gradient themes.
+- `server/worktree-prompt-sync.test.ts` covers slot updates, message order, and a closed window between sending and delivery.
 - `server/git-worktree-pool.test.ts` and `server/worktree-pool-ui.test.ts` cover concurrent reservations, queued retries, warm slot reuse, `.gitignore` gating, Touch-Zone overlap detection, the Local Merge Train, on-demand branch publishing, HTTP API routes, and desktop/mobile slot dialog controls.
 - `server/agent-edit-mcp.test.ts` and `server/agent-edit-permission.test.ts` cover the title tool and `titleOnly` managed slot bindings.
 - These checks use Chromium with simulated agents. No real provider session, build, server restart, or deployment was part of this change.

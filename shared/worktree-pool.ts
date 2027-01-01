@@ -17,7 +17,12 @@ export type LandingSummary = {
 export type WorktreeSlotOverlap = {
   slotId: string
   files: string[]
+  /** The shared files whose edits would not merge cleanly as they are now. */
+  conflicts?: string[]
 }
+
+/** Why no slot could be reserved. Only `pool_full` can pass by waiting. */
+export type WorktreeSlotFailure = 'no_space' | 'no_permission' | 'setup' | 'pool_full'
 
 /** Why finished work is still waiting outside the primary checkout. It is retried until it lands. */
 export type WorktreeSlotBlock = {

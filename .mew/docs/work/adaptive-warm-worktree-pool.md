@@ -1,6 +1,6 @@
 ---
 title: "Worktree slots: implementation, measurements, and checks"
-description: "Implementation and verification of default prompt isolation under ADR 0315, the worktree slots of ADR 0293, slot capacity on demand, start times against a plain worktree with linked packages, the defects found and fixed on 2026-12-26 with their regression tests, the checks that ran, what was not checked, and the later automatic landing."
+description: "Implementation and verification of default prompt isolation under ADR 0315, the worktree slots of ADR 0293, slot capacity on demand, unattended upkeep under ADR 0316, start times against a plain worktree with linked packages, the defects found and fixed on 2026-12-26 with their regression tests, the checks that ran, what was not checked, and the later automatic landing."
 created: "2026-12-26"
 updated: "2027-01-02"
 상위파일: "_work.md"
@@ -17,6 +17,15 @@ This is the work record for [ADR 0293](../decisions/0293-adaptive-warm-worktree-
 Local checks used temporary Git repositories and isolated Chromium sessions. All 50 tests across `git-worktree-pool`, `worktree-auto-land`, `worktree-slot-landing`, and `verified-landing` passed. Three simultaneous writers landed once each with an unrelated local edit intact. Browser checks covered first submission before discovery, a busy session finishing, retries, explicit opt-out, message ordering, and a second project's scoped checkout. Both TypeScript targets passed. Lint completed with warnings.
 
 The expanded browser run reported 17 failures, including the parent task-session test and its three viewport cases. The same failures reproduced on a separate export of commit `1cf71c2b`. The cross-project test also timed out selecting a nested mention in a later run. Waiting for the first menu to close and refocusing the editor allowed the test to complete. Build and deployment were off. The running server and live sessions were left in place.
+
+## Unattended upkeep (2027-01-02)
+
+[ADR 0316](../decisions/0316-worktree-upkeep-without-user-action.md) adds the space check, slot updates before prompts, conflict badges, reservation failures that stop, and the log of resent conversations.
+
+- All tests in `git-worktree-pool`, `worktree-slot-landing`, `worktree-auto-land`, `verified-landing`, `worktree-prompt-sync`, `agentWs`, `agentAcp`, and `agentTranscript` passed, using temporary repositories and stub agents. `worktree-pool-ui` passed in Chromium.
+- In a clone of Mew, the update before a prompt took a median of 15 ms for a current slot and 37 ms for a slot one commit behind (15 runs each, WSL2, ext4).
+- `agent-runtime-switch-ui` and `history-search-rust` fail. Both also fail on an export of commit `9607da56`.
+- Not tested: a disk that is really full, a live agent, macOS, and native Windows. Build and deployment were off, and the running server was not restarted.
 
 ## Where the code is
 

@@ -1381,6 +1381,15 @@ function NewAgentToolbar({ cwd, workspacePath, projectName, onOpenGuidanceFile, 
   </div>
 }
 
+const SLOT_WAIT_NOTICE = '격리 슬롯을 기다리는 중입니다. 메시지를 보관하고 다시 시도합니다.'
+const SLOT_FULL_NOTICE = '슬롯이 모두 사용 중이라 기다리는 중입니다. 메시지는 보관되어 있습니다.'
+/** Failures that stay until someone acts, by server code. */
+const SLOT_STOP_NOTICES: Partial<Record<string, Parameters<typeof uiText>[0]>> = {
+  no_space: '디스크 공간이 부족해 격리 슬롯을 만들지 못했습니다. 메시지는 보관되어 있습니다.',
+  no_permission: '격리 슬롯 폴더에 쓸 권한이 없습니다. 메시지는 보관되어 있습니다.',
+  setup: '.gitignore에 /.worktrees/ 규칙을 추가하고 커밋해야 합니다. 메시지는 보관되어 있습니다.',
+}
+
 /** Changes that exist only in the slot. */
 const holdsWork = (slot: WorktreeSlotStatus) => slot.state === 'in_use' && (slot.changedFiles.length > 0 || slot.aheadCommits > 0 || !!slot.landing && slot.landing.phase !== 'integrated')
 const slotsById = (pool: WorktreePoolSummary | null | undefined): Record<string, WorktreeSlotStatus> => Object.fromEntries(pool?.slots.map(slot => [slot.slotId, slot]) ?? [])
@@ -2793,6 +2802,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       refreshPool()
       return true
     } catch (err) {
+      // A waiting message decides by the reason whether another try can help.
+      if (startup) throw err
       console.error(err)
       return false
     } finally {
@@ -5622,21 +5633,44 @@ function AgentSessionView({
   reserve.current = onRequireSlot
   const needsSlot = !!onRequireSlot && (startupPrompts.length > 0 || !!initialPrompt && !initialPromptSent.current)
   const readyToMove = sessionIdle && connected && !pending && !loadingSession && !pendingChoice
-  const [slotWaiting, setSlotWaiting] = useState(false)
+  const [slotWait, setSlotWait] = useState<{ notice: string; stopped: boolean } | null>(null)
+  const [slotAttempt, setSlotAttempt] = useState(0)
   useEffect(() => {
     if (!needsSlot || !readyToMove) return
     let live = true
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | undefined
     let delay = 1000
+    let triedAt = 0
+    let trying = false
+    let stopped = false
     const acquire = async () => {
-      if (!live || !reserve.current || await reserve.current() || !live) return
-      setSlotWaiting(true)
+      if (!live || trying || !reserve.current) return
+      trying = true
+      triedAt = Date.now()
+      let code: string | undefined
+      try {
+        if (await reserve.current()) return
+      } catch (error) {
+        console.error(error)
+        code = error instanceof ApiResponseError ? error.code : undefined
+      } finally { trying = false }
+      if (!live) return
+      stopped = code !== undefined && code in SLOT_STOP_NOTICES
+      setSlotWait({ notice: uiText(SLOT_STOP_NOTICES[code ?? ''] ?? (code === 'pool_full' ? SLOT_FULL_NOTICE : SLOT_WAIT_NOTICE)), stopped })
+      if (stopped) return
       timer = setTimeout(acquire, delay)
       delay = Math.min(15000, delay * 2)
     }
+    // A returned slot can free both a place and disk space. File edits send the same signal, so keep a distance.
+    const onPoolChanged = () => {
+      if (trying) return
+      clearTimeout(timer)
+      timer = setTimeout(acquire, Math.max(0, triedAt + (stopped ? 15000 : 1000) - Date.now()))
+    }
+    window.addEventListener('mew:worktree-pool-changed', onPoolChanged)
     void acquire()
-    return () => { live = false; clearTimeout(timer) }
-  }, [needsSlot, readyToMove])
+    return () => { live = false; clearTimeout(timer); window.removeEventListener('mew:worktree-pool-changed', onPoolChanged) }
+  }, [needsSlot, readyToMove, slotAttempt])
   useEffect(() => {
     if (onRequireSlot || pendingChoice || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     let first = true
@@ -6082,7 +6116,13 @@ function AgentSessionView({
 
       {!historyPreview && connected && meta?.capacityRetry && <AgentCapacityRetryNotice state={meta.capacityRetry} now={now} onCancel={() => send({ type: 'cancel' })} />}
       <AgentBackgroundTasks tasks={backgroundTasks} now={now} busy={Boolean(meta?.busy)} />
-      {slotWaiting && needsSlot && <div role="status" className="px-3 py-1 text-xs text-ink-secondary">{uiText('격리 슬롯을 기다리는 중입니다. 메시지를 보관하고 다시 시도합니다.')}</div>}
+      {slotWait && needsSlot && <div role="status" data-slot-wait={slotWait.stopped ? 'stopped' : 'waiting'} className="flex flex-wrap items-center gap-x-2 px-3 py-1 text-xs text-ink-secondary">
+        <span>{slotWait.notice}</span>
+        {slotWait.stopped && <>
+          <button type="button" onClick={() => { setSlotWait(null); setSlotAttempt(count => count + 1) }} className="rounded px-1 text-accent hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent">{uiText('다시 시도')}</button>
+          {worktree?.reservedOnSend && !worktree.automatic && <button type="button" onClick={() => void worktree.onToggle()} className="rounded px-1 text-accent hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent">{uiText('기본 폴더에서 보내기')}</button>}
+        </>}
+      </div>}
       <AgentStartupQueueView entries={startupPrompts} runtime={runtime} onCancel={cancelStartupPrompt} />
       {(queued.length > 0 || visibleScheduled.length > 0) && (
         <div data-agent-queue className="agent-tray max-h-[109px] space-y-1 overflow-y-auto overscroll-contain px-2 py-1.5">

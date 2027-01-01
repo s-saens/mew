@@ -23,18 +23,22 @@ import {
   acquireWorktreeSlot,
   buildSharedExplorationBrief,
   classifyRiskySlotFile,
+  classifySlotFailure,
   formatDiffReviewPrompt,
   inspectWorktreePool,
   integrateWorktreeSlot,
   isManagedWorktreeSlotPath,
   pruneIdleWorktreeSlots,
+  pruneUnusedSlots,
   publishWorktreeSlotBranch,
+  readPoolState,
   readWorktreeSlotDiff,
   recycleCleanSlotForTab,
   releaseWorktreeSlot,
   slotRuntimeEnvForCwd,
   warmWorktreePool,
   WorktreePoolError,
+  writePoolState,
 } from './git-worktree-pool.ts'
 
 function git(cwd: string, ...args: string[]): string {
@@ -741,4 +745,35 @@ test('legacy pools grow beyond four active slots while idle prewarming stays bou
   const pool = await inspectWorktreePool(repo)
   assert.equal(pool.slots.filter(slot => slot.state === 'in_use').length, 6)
   assert.equal(pool.slots.filter(slot => slot.state === 'idle').length, 4)
+})
+
+test('a new slot is refused before it fills the disk, while an idle one is still reused', async t => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mew-pool-space-')))
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }))
+  const run = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.test', ...args], { encoding: 'utf8', stdio: 'pipe' })
+  run('init', '-b', 'main')
+  fs.writeFileSync(path.join(repo, '.gitignore'), '/.worktrees/\n')
+  run('add', '.'); run('commit', '-m', 'Initial')
+  const full = { minFreeBytes: Number.MAX_SAFE_INTEGER }
+  await assert.rejects(acquireWorktreeSlot(repo, { mode: 'isolated', tabId: 'a' }, full), { status: 507, code: 'no_space' })
+  assert.equal(fs.existsSync(path.join(repo, '.worktrees/_pool/slot-1')), false)
+  const { slot } = await acquireWorktreeSlot(repo, { mode: 'isolated', tabId: 'a' })
+  await releaseWorktreeSlot(repo, slot!.slotId)
+  assert.equal((await acquireWorktreeSlot(repo, { mode: 'isolated', tabId: 'b' }, full)).slot!.slotId, slot!.slotId)
+
+  // Cleanup spares slots in use and recently used ones, and shortens the wait only when space is short.
+  const other = (await acquireWorktreeSlot(repo, { mode: 'isolated', tabId: 'c' })).slot!
+  await releaseWorktreeSlot(repo, other.slotId)
+  assert.deepEqual(await pruneUnusedSlots(repo, 0), [])
+  const state = readPoolState(repo)
+  state.slots[other.slotId].idleSince = Date.now() - 11 * 60_000
+  writePoolState(repo, state)
+  assert.deepEqual(await pruneUnusedSlots(repo, Number.MAX_SAFE_INTEGER), [])
+  assert.deepEqual(await pruneUnusedSlots(repo, 0), [other.slotId])
+  assert.equal(fs.existsSync(slot!.path), true)
+
+  assert.equal((classifySlotFailure(new Error('fatal: write error: No space left on device')) as WorktreePoolError).code, 'no_space')
+  assert.equal((classifySlotFailure(Object.assign(new Error('mkdir'), { code: 'EACCES' })) as WorktreePoolError).code, 'no_permission')
+  const unknown = new Error('index.lock exists')
+  assert.equal(classifySlotFailure(unknown), unknown)
 })

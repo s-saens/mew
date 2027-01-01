@@ -33,6 +33,8 @@ import { resolveAgentCwd } from './agentCwd.ts'
 import { bindAgentEdit } from './agent-edit-mcp.ts'
 import { SlotWriter } from './worktree-writer.ts'
 import { isManagedWorktreeSlotPath } from './git-worktree-pool.ts'
+import { incomingNotice, syncSlotForPrompt } from './worktree-slot-landing.ts'
+import { contextBlock } from './project-context-text.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 
 export const AGENT_WS_PATH = '/api/agent/ws'
@@ -226,8 +228,33 @@ async function handleConnection(
   let detach = () => {}
   let previewReads = 0
   let targetReads = 0
+  const inSlot = !assistant && isManagedWorktreeSlotPath(cwd) !== null
+  /** Known to be waiting for a prompt. Files must not change under a running turn. */
+  let idle = false
+  const watchIdle = (events: AgentEvent[]) => {
+    for (const event of events) if (event.type === 'meta') {
+      idle = !event.meta.busy && event.meta.queued.length === 0 && !event.meta.backgroundTasks?.length
+    }
+  }
+  /** Messages that arrived while the slot was being brought up to date; they follow the prompt that waits for it. */
+  let held: ClientMessage[] | null = null
 
-  const handle = (msg: ClientMessage) => {
+  const syncThenPrompt = (msg: Extract<ClientMessage, { type: 'prompt' }>) => {
+    held = []
+    // Text after a slash command would become its argument.
+    void syncSlotForPrompt(cwd, { takeNotice: !msg.text.trimStart().startsWith('/') })
+      .catch(error => { console.error('[mew:worktree] Could not update the slot before a prompt:', error); return [] as string[] })
+      .then(files => {
+        const rest = held ?? []
+        held = null
+        idle = false
+        handle(msg, files)
+        for (const next of rest) handle(next)
+        if (ws.readyState !== ws.OPEN && !held) session?.close()
+      })
+  }
+
+  const handle = (msg: ClientMessage, incoming?: string[]) => {
     if (accessChecks.get(ws)?.() === false) { ws.terminate(); return }
     if (msg.type === 'ping') {
       if (validAgentConnectionProbeId(msg.id)) send(ws, { type: 'pong', id: msg.id })
@@ -288,6 +315,8 @@ async function handleConnection(
       early.push(msg)
       return
     }
+    if (held) { held.push(msg); return }
+    if (msg.type === 'prompt' && inSlot && idle && !incoming && typeof msg.text === 'string') { syncThenPrompt(msg); return }
     const live = session
     try {
       if (msg.type === 'history') {
@@ -321,10 +350,11 @@ async function handleConnection(
         const reply = validAgentReply(msg.reply)
         const settings = validSettings(msg.settings)
         const skipMewInstructions = runtime === 'antigravity' && settings?.disableMewInstructions === true
+        const notice = incoming?.length && !skipMewInstructions ? `\n\n${contextBlock(incomingNotice(incoming))}` : ''
         live.send({
           type: 'prompt',
           text: displayText,
-          promptText: assistant ? assistant.prompt(prompt) : skipMewInstructions ? prompt : promptForRuntime(runtime, cwd, prompt, msg.skills),
+          promptText: assistant ? assistant.prompt(prompt) : skipMewInstructions ? prompt : promptForRuntime(runtime, cwd, prompt, msg.skills) + notice,
           images,
           imageRefs,
           settings,
@@ -408,15 +438,24 @@ async function handleConnection(
     }
     started = await connectAgentHost(runtime, tab, cwd, {
       history,
-      onHistory: (page, restoreFailure) => send(ws, { type: 'history', page, ...(restoreFailure ? { restoreFailure } : {}) }),
+      onHistory: (page, restoreFailure) => {
+        watchIdle(page.controls)
+        send(ws, { type: 'history', page, ...(restoreFailure ? { restoreFailure } : {}) })
+      },
       onHistoryPreview: (preview) => send(ws, { type: 'history_preview', preview }),
-      onReplay: (events, restored, restoreFailure) => send(ws, {
-        type: 'replay',
-        events,
-        ...(restored ? { restored: true } : {}),
-        ...(restoreFailure ? { restoreFailure } : {}),
-      }),
-      onEvent: (event, _replayed, position) => send(ws, position ? { type: 'history_event', event, position } : event),
+      onReplay: (events, restored, restoreFailure) => {
+        watchIdle(events)
+        send(ws, {
+          type: 'replay',
+          events,
+          ...(restored ? { restored: true } : {}),
+          ...(restoreFailure ? { restoreFailure } : {}),
+        })
+      },
+      onEvent: (event, _replayed, position) => {
+        watchIdle([event])
+        send(ws, position ? { type: 'history_event', event, position } : event)
+      },
       onFatal: (message) => {
         send(ws, { type: 'fatal', message })
         ws.close()
@@ -443,11 +482,12 @@ async function handleConnection(
   // 준비 중 받은 프롬프트는 창이 그 사이 닫혔어도 감독에 먼저 인계한다. 프론트 종료가 이미 수락한
   // 작업을 취소하는 신호가 되어서는 안 된다.
   for (const msg of early.splice(0)) handle(msg)
+  // A prompt that waits for its slot is already accepted. syncThenPrompt closes the connection after handing it over.
+  detach = () => { if (!held) session?.close() }
   if (ws.readyState !== ws.OPEN) {
-    started.close()
+    detach()
     return
   }
-  detach = () => session?.close()
   ws.on('close', detach)
 }
 

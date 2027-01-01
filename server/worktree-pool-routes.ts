@@ -7,10 +7,12 @@ import { gitConnections, gitIdentityEnv } from './git-connections.ts'
 import { landingPolicy, mayVerify } from './worktree-landing-store.ts'
 import { broadcastWorktreePool } from './presence.ts'
 import { landFinishedSlots } from './worktree-auto-land.ts'
+import { markLikelyConflicts } from './worktree-overlap.ts'
 import { syncActiveWorktreeSlotWatchers } from './worktree-pool-watcher.ts'
 import {
   acquireWorktreeSlot,
   buildSharedExplorationBrief,
+  classifySlotFailure,
   inspectWorktreePool,
   integrateWorktreeSlot,
   pruneIdleWorktreeSlots,
@@ -83,7 +85,7 @@ export function createWorktreePoolRouter(handleError: (res: express.Response, er
           broadcastWorktreePool(summary.primaryRoot)
         })
       }
-      res.json(visiblePool(summary, req))
+      res.json(await markLikelyConflicts(visiblePool(summary, req)))
     } catch (err) {
       handleError(res, err)
     }
@@ -136,7 +138,7 @@ export function createWorktreePoolRouter(handleError: (res: express.Response, er
       if (result.isolated) void syncWatchersAndNotify(workspacePaths.root, true).catch(() => {})
       res.json(result)
     } catch (err) {
-      handleError(res, err)
+      handleError(res, classifySlotFailure(err))
     }
   })
 
