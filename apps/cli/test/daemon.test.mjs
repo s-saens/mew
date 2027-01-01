@@ -50,8 +50,8 @@ test('background start waits for readiness, detaches the pinned CLI, and keeps l
     assert.deepEqual(args, ['/installed/cli/bin/mew.mjs', ...serviceArguments(options)])
     assert.equal(spawnOptions.detached, true)
     assert.equal(spawnOptions.stdio[3], 'ipc')
-    assert.equal(spawnOptions.env.MEW_AGENT_OWNER, undefined)
-    assert.equal(spawnOptions.env.PATH, process.env.PATH)
+    // Whole-object comparison: Windows names the search path `Path`, and a copied environment is case sensitive.
+    assert.deepEqual(spawnOptions.env, { ...process.env, MEW_AGENT_OWNER: undefined })
     queueMicrotask(() => child.emit('message', { type: 'mew-ready', url }))
     return child
   } })
