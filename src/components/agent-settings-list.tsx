@@ -69,7 +69,7 @@ export function SettingsGroup({ label, icon: GroupIcon, meta, toggle, actions, r
 }
 
 export function SettingsList({ children }: { children: ReactNode }) {
-  return <ul className={`divide-y divide-edge overflow-hidden text-xs ${popupBox}`}>{children}</ul>
+  return <ul className={`shrink-0 divide-y divide-edge overflow-hidden text-xs ${popupBox}`}>{children}</ul>
 }
 
 /** Row opened by pressing anywhere on it, with separate controls at its end. */

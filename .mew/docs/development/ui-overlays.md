@@ -2,7 +2,7 @@
 title: "UI overlays, selection controls, and menus"
 description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance and entries, notification settings shortcut and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, agent settings popups, deferred dialogs, and input and focus boundaries."
 created: "2026-11-03"
-updated: "2026-12-31"
+updated: "2027-01-01"
 상위파일: "ui-contracts.md"
 ---
 
@@ -116,7 +116,7 @@ Each settings category has an icon, and panels separate groups with a divider un
 
 Agent guidance, Skills, MCP, and external connections are app popups under the [popup standard](ui-style.md#popups): a container on desktop and the full screen on phones. `src/components/agent-settings-list.tsx` provides their scrim and container classes, pill tabs, search field, group headings, rows, and switches. Agent guidance uses `DialogFrame` with the shared `popupFrame` size and includes an **Agent Teams** (`teams`) tab (`AgentTeamManager` / `AgentTeamEditor`) alongside Global and Project instructions. Containers are `80vh` high.
 
-- Lists are one column up to 576px wide. Rows sit in a translucent bordered group per section; there is no card grid.
+- Lists are one column up to 576px wide. Rows sit in a translucent bordered group per section; there is no card grid. `SettingsList` keeps its full height (`shrink-0`) so the surrounding area scrolls to the last row instead of clipping it.
 - Pressing anywhere on a Skills or MCP row opens its details; its switch and quick action stay separate controls. MCP rows show saved readiness with a colored dot and text, and rows that are off are dimmed. Row icons stay neutral.
 - Opening details keeps the list beside them on desktop and replaces the list on mobile. The back button closes details on both.
 - Pressing the scrim outside the container closes the popup, subject to the unsaved-draft confirmation.

@@ -191,6 +191,19 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
       await page.keyboard.press('Escape')
       assert.equal(await page.getByRole('dialog').count(), 0)
       assert.equal(await opener.evaluate(el => el === el.ownerDocument.activeElement), true)
+      inventory.items.push(...Array.from({ length: 12 }, (_, index) => makeItem(`extra-${index}`)))
+      inventory.warnings = ['/home/test/.codex/skills/broken/SKILL.md', '/home/test/.agents/skills/broken/SKILL.md']
+      await opener.click()
+      await page.getByRole('button', { name: 'extra-11', exact: true }).waitFor()
+      const list = page.getByLabel('내 스킬', { exact: true }).filter({ has: page.getByRole('listitem') })
+      await list.evaluate(el => { el.scrollTop = el.scrollHeight })
+      const [listBox, lastBox] = [(await list.boundingBox())!, (await rows.last().boundingBox())!]
+      assert.ok(lastBox.y >= listBox.y && lastBox.y + lastBox.height <= listBox.y + listBox.height + 1, `last skill scrolls fully into view at ${width}px`)
+      assert.equal(await list.getByRole('list').evaluate(el => el.scrollHeight <= el.clientHeight + 1), true, 'the list box does not clip its rows')
+      const warnings = page.locator('details')
+      const warningsSize = await warnings.evaluate(el => [el.scrollHeight, el.clientHeight])
+      assert.ok(warningsSize[0] <= warningsSize[1], `closed warnings need no scrollbar at ${width}px: ${warningsSize}`)
+      await page.screenshot({ path: `/tmp/mew-skill-library-review/long-${width}.png` })
       assert.deepEqual(errors, [])
       await page.close()
     }
