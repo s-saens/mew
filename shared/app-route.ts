@@ -1,3 +1,5 @@
+import { isDirectPreviewEntry } from './port-preview.ts'
+
 export function parsePublicSharePath(path: string): { type: 'f' | 'd'; id: string } | null {
   const match = /^\/share\/(f|d)\/([A-Za-z0-9_-]{43})\/?$/.exec(path)
   return match ? { type: match[1] as 'f' | 'd', id: match[2]! } : null
@@ -26,7 +28,7 @@ export function publicPageAddress(key: string, path = ''): string {
 }
 
 export function appRoute(path: string, basePath = '/'): 'workspace' | 'share' | 'page' | 'not-found' {
-  if (path === basePath || basePath === '/' && path === '/index.html') return 'workspace'
+  if (path === basePath || basePath === '/' && (path === '/index.html' || isDirectPreviewEntry(path))) return 'workspace'
   if (parsePublicSharePath(path)) return 'share'
   return basePath === '/' && parsePublicPagePath(path) ? 'page' : 'not-found'
 }

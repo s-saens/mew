@@ -1,10 +1,12 @@
 import { canAutoFocusInput } from '@mew/ui/input-focus'
+import { globalSessionStorage } from '@mew/ui/browser-storage-scope'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 import { uiText } from '@mew/ui/i18n-core'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Xmark } from 'iconoir-react'
 import { useOverlayDismiss } from '@mew/ui/overlay-dismiss'
 import type { MewlinkAccessStatus } from '../../shared/mewlink-identity.ts'
+import { isDirectPreviewEntry } from '../../shared/port-preview.ts'
 import { changePassword, fetchAuthStatus, login, verifyLoginMfa, type AuthStatus } from '../api/auth'
 import { useI18n } from '../i18n'
 import { requestMewlinkLogin } from '../utils/remote-app.ts'
@@ -75,11 +77,29 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
 }
 
 const DIRECT_LOGIN_HASH = 'mewlink-login='
+const PREVIEW_RETURN_KEY = 'mew:direct-preview-return'
+
+function directLoginToken() {
+  if (isDirectPreviewEntry(location.pathname)) return ''
+  return location.hash.startsWith(`#${DIRECT_LOGIN_HASH}`) ? location.hash.slice(DIRECT_LOGIN_HASH.length + 1) : ''
+}
+
+// Central sign-in returns to the origin root. Only resume a preview in this tab.
+function takePreviewReturn(): string | null {
+  try {
+    const storage = globalSessionStorage()
+    const saved = storage.getItem(PREVIEW_RETURN_KEY)
+    storage.removeItem(PREVIEW_RETURN_KEY)
+    if (!saved?.startsWith('/') || saved.startsWith('//')) return null
+    const url = new URL(saved, location.origin)
+    return url.origin === location.origin && isDirectPreviewEntry(url.pathname) ? url.href : null
+  } catch { return null }
+}
 
 /** Direct browser access signs in through the central page, which returns a one-time assertion in the fragment. */
 function DirectMewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
   const [available, setAvailable] = useState(false)
-  const [busy, setBusy] = useState(() => location.hash.startsWith(`#${DIRECT_LOGIN_HASH}`))
+  const [busy, setBusy] = useState(() => !!directLoginToken())
   const [error, setError] = useState('')
   const finish = useEffectEvent((status: AuthStatus) => onSuccess(status))
 
@@ -92,10 +112,15 @@ function DirectMewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
 
   useEffect(() => {
     let active = true
-    const token = location.hash.startsWith(`#${DIRECT_LOGIN_HASH}`) ? location.hash.slice(DIRECT_LOGIN_HASH.length + 1) : ''
+    const token = directLoginToken()
     if (token) {
       history.replaceState(null, '', location.pathname + location.search)
-      void post('/complete', { token }).then(() => fetchAuthStatus()).then(status => { if (active) finish(status) }).catch(reason => {
+      const preview = takePreviewReturn()
+      void post('/complete', { token }).then(() => fetchAuthStatus()).then(status => {
+        if (!active) return
+        if (preview && status.authenticated) location.replace(preview)
+        else finish(status)
+      }).catch(reason => {
         if (active) { setError(reason instanceof Error ? reason.message : uiText('로그인하지 못했습니다. 다시 시도하세요.')); setBusy(false) }
       })
     }
@@ -110,7 +135,14 @@ function DirectMewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
     {available && <button type="button" disabled={busy} onClick={() => {
       setBusy(true)
       setError('')
-      void post('').then(result => location.assign(result.url)).catch(reason => {
+      void post('').then(result => {
+        try {
+          const storage = globalSessionStorage()
+          if (isDirectPreviewEntry(location.pathname)) storage.setItem(PREVIEW_RETURN_KEY, location.pathname + location.search + location.hash)
+          else storage.removeItem(PREVIEW_RETURN_KEY)
+        } catch { /* Sign-in still works when tab storage is unavailable. */ }
+        location.assign(result.url)
+      }).catch(reason => {
         setError(reason instanceof Error ? reason.message : uiText('로그인 페이지를 열지 못했습니다'))
         setBusy(false)
       })

@@ -149,6 +149,70 @@ test('workspace grouping preserves every deferred module gate in the actual sour
   t.diagnostic(JSON.stringify({ deferredEdges, callerReadyLinks, deferredTools: tools.filter(target => !baseline.criticalModules.has(target)).length, existingSharedTools: tools.filter(target => baseline.criticalModules.has(target)).length, chunks: [baseline.chunks.length, grouped.chunks.length], criticalChunks: [baseline.critical.size, grouped.critical.size] }))
 })
 
+test('a direct app link signs in on the requested URL before contacting localhost', { timeout: 25_000 }, async t => {
+  await import('../server/test-isolated-data.ts')
+  const { default: express } = await import('express')
+  const { createPortPreviewMiddleware } = await import('../server/port-preview.ts')
+  const { createAuthRouter, checkOrigin } = await import('../server/authRoutes.ts')
+  const { securityHeaders } = await import('../server/security-headers.ts')
+  const { hashPassword, upsertUser } = await import('../server/auth.ts')
+  const { connectTestBrowser } = await import('../server/test-browser.ts')
+  const email = 'preview@example.test', password = 'fixture-pass-123'
+  upsertUser(email, { role: 'owner', hash: hashPassword(password), mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
+  const bundle = await startupBundle(startupCodeSplitting)
+  const chunks = bundle.output.filter(item => item.type === 'chunk')
+  const entry = chunks.find(item => item.isEntry)!
+  const scripts = new Map(chunks.map(item => ['/' + item.fileName, item.code]))
+  const app = express()
+  app.use(securityHeaders)
+  app.use(createPortPreviewMiddleware())
+  app.use(checkOrigin)
+  app.use('/api/auth', createAuthRouter())
+  app.use((req, res) => {
+    if (scripts.has(req.path)) res.type('js').send(scripts.get(req.path))
+    else res.type('html').send(`<div id="root"></div><script type="module" src="/${entry.fileName}"></script>`)
+  })
+  const visits: string[] = []
+  const upstream = http.createServer((req, res) => {
+    visits.push(req.url!)
+    res.end('Preview loaded')
+  })
+  async function listen(server: http.Server) {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => { server.closeAllConnections(); server.close() })
+    return (server.address() as { port: number }).port
+  }
+  const origin = 'http://127.0.0.1:' + await listen(http.createServer(app))
+  const port = await listen(upstream)
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ locale: 'ko-KR' })
+  page.setDefaultTimeout(5000)
+  const address = origin + '/p:' + port + '/docs?url=%2Ftest&handoff=x#setup=app'
+  await page.goto(address)
+  const login = page.getByRole('main', { name: '로그인' })
+  await login.waitFor()
+  assert.equal(page.url(), address)
+  assert.deepEqual(visits, [])
+  await login.getByPlaceholder('이메일').fill(email)
+  await login.getByPlaceholder('비밀번호', { exact: true }).fill('wrong-password')
+  await login.getByRole('button', { name: '로그인', exact: true }).click()
+  await login.getByRole('alert').waitFor()
+  assert.deepEqual(visits, [])
+  await login.getByPlaceholder('비밀번호', { exact: true }).fill(password)
+  await login.getByRole('button', { name: '로그인', exact: true }).click()
+  await page.frameLocator('iframe').getByText('Preview loaded').waitFor()
+  assert.equal(page.url(), address)
+  assert.deepEqual(visits, ['/docs?url=%2Ftest&handoff=x'])
+  await page.context().clearCookies()
+  await page.reload()
+  await login.waitFor()
+  await page.goto(origin + '/__mew_app?url=' + encodeURIComponent('http://localhost:' + port))
+  await login.waitFor()
+  assert.equal(visits.length, 1)
+})
+
 test('cold startup requires authentication before loading the workspace on direct and remote entry', { skip: !domBrowserExecutable(), timeout: 25_000 }, async t => {
   const bundle = await startupBundle(startupCodeSplitting)
   const chunks = bundle.output.filter(item => item.type === 'chunk')

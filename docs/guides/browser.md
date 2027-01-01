@@ -11,7 +11,9 @@ updated: "2027-01-01"
 
 ## Open a running project
 
-If you know the port, sign in to Mew and append `/p:4321` to your Mew address. For example, `https://mew.example/p:4321` opens `http://localhost:4321/` on the Mew host. Replace `4321` with your app's HTTP port. You can bookmark a specific page such as `/p:4321/docs`. The shortcut requires terminal access and stops working when you sign out.
+If you know the port, append `/p:4321` to your Mew address. For example, `https://mew.example/p:4321` opens `http://localhost:4321/` on the Mew host. Replace `4321` with your app's HTTP port. You can bookmark a specific page such as `/p:4321/docs`.
+
+If you're signed out, Mew shows the login screen. After you sign in, the requested page opens automatically in the same tab. You need terminal access. Signing out ends access to the app.
 
 On Mewlink, append the shortcut to the device address. If the launcher doesn't support the shortcut, use **Found servers**.
 

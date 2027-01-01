@@ -15,6 +15,10 @@ export class PreviewError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
+export class PreviewLoginRequired extends PreviewError {
+  constructor() { super(403, 'Mew에 로그인한 후 앱을 다시 열어 주세요.') }
+}
+
 type Listener = Server | Http2SecureServer
 const listeners = new Set<Listener>()
 export function registerPreviewListener(server: Listener) {
@@ -62,7 +66,8 @@ accessChanges.on('change', sweep)
 
 export function openPreview(req: IncomingMessage, raw: unknown): { session: PreviewSession; target: URL } {
   const auth = resolveAuth(req)
-  if (!auth.email || auth.mustChangePassword || !canUse(auth, 'terminal')) throw new PreviewError(403, 'Mew에 로그인한 후 앱을 다시 열어 주세요.')
+  if (!auth.email || auth.mustChangePassword) throw new PreviewLoginRequired()
+  if (!canUse(auth, 'terminal')) throw new PreviewError(403, '앱 연결 권한이 없습니다.')
   let target: URL
   try { target = localAppTarget(raw) } catch { throw new PreviewError(400, '호스트의 로컬 HTTP(S) 앱 주소가 필요합니다.') }
   if (!allowedPort(target, req.socket.localPort)) throw new PreviewError(403, 'Mew 자체 포트는 열 수 없습니다.')

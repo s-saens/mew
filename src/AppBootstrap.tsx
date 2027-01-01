@@ -12,13 +12,17 @@ import { getAppRuntime } from './runtime/app-runtime'
 import { WorkspaceErrorScreen } from './components/app-error-boundary'
 import { FirstOwnerSetup } from './components/FirstOwnerSetup'
 import { deferredDialog } from './components/deferred-dialog'
+import { isDirectPreviewEntry } from '../shared/port-preview.ts'
 
 type WorkspaceComponent = typeof import('./App.tsx')['default']
 const RemoteAppPreview = lazy(() => import('./components/RemoteAppPreview.tsx'))
 const startupScreen = <StartupScreen />
 const FirstRunAgentSetup = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => uiText('에이전트 설정'), className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 const FirstRunRemoteAccess = deferredDialog(async () => ({ default: (await import('./components/remote-access-settings')).RemoteAccessModal }), { title: () => 'Mewlink', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
+const directPreview = isDirectPreviewEntry(location.pathname)
+
 function consumeHashParam(name: string): string | null {
+  if (directPreview) return null
   const fragment = new URLSearchParams(window.location.hash.slice(1))
   const value = fragment.get(name)
   if (value === null) return null
@@ -109,6 +113,8 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
   // A normal state update avoids delaying the entire workspace on a lazy retry lane.
   useEffect(() => {
     if (!workspaceAllowed || preview || Workspace) return
+    // The server rechecks the new session and serves the isolated app at this URL.
+    if (directPreview) { location.reload(); return }
     let active = true
     void import('./App.tsx').then(module => {
       if (active) setWorkspace(() => module.default)

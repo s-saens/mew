@@ -1,6 +1,6 @@
 ---
 title: "Project apps in browser tabs"
-description: "How /p:PORT shortcuts and command links open host-loopback apps through a single Mew port or Mewlink, including authorization, browser isolation, WebSockets, and OAuth limitations."
+description: "How /p:PORT shortcuts and command links resume after login and open host-loopback apps through a single Mew port or Mewlink, including authorization, browser isolation, WebSockets, and OAuth limitations."
 created: "2026-12-01"
 updated: "2027-01-01"
 ---
@@ -11,7 +11,11 @@ Found servers in the command menu, configured web results, and explicit clicks o
 
 ## Direct and tunneled connections
 
-`GET /p:4321` opens `http://localhost:4321/` in the current tab. The shortcut accepts decimal ports 1–65535 without leading zeros. It preserves the app path and query, including parameters named `url` or `handoff`. The wrapper adds the browser fragment when it loads the frame. The shortcut always checks the current Mew login. Signed-out requests get HTTP 403. [User guide](../../../docs/guides/browser.md) · [ADR 0309](../decisions/0309-port-shortcuts.md).
+`GET /p:4321` opens `http://localhost:4321/` in the current tab. The shortcut accepts decimal ports 1–65535 without leading zeros. It preserves the app path and query, including parameters named `url` or `handoff`. The wrapper adds the browser fragment when it loads the frame. [User guide](../../../docs/guides/browser.md) · [ADR 0309](../decisions/0309-port-shortcuts.md).
+
+For HTML navigation to a shortcut or a command link, the host serves the [workspace login screen](browser-startup.md#runtime-authentication-and-storage-scope) at the requested URL when the owner needs to sign in or change a temporary password. Once the owner completes authentication, the browser reloads that URL. App fragments remain available to the app. For direct Mewlink sign-in, the tab saves the path, query and fragment in session storage before leaving for the central page. On return it consumes the saved value once and accepts only a same-origin preview entry. Without tab storage, the central flow returns to the workspace.
+
+Non-HTML requests still receive HTTP 403 when signed out. Denied terminal access, protected ports, expired preview resources and invalid handoff tickets also retain their error responses.
 
 The workspace opens `/__mew_app?url=…` on its current origin. The host validates the Mew login, terminal access, target scheme, loopback address, and port. It refuses the Mew listener and protected ports. A random session token identifies one upstream origin. The host connects to that origin on behalf of the tab, including same-origin WebSocket upgrades. A tunnel that already carries Mew HTTP and WebSocket traffic can carry these requests on the same port.
 

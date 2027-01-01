@@ -1,8 +1,8 @@
 ---
 title: "Browser startup and deferred loading"
-description: "Browser routes and startup contracts for parallel local authentication, required full-screen login, storage scope, single-use initial workspace handoff, compressed direct assets, deferred modules, failure handling, and chunk boundaries. Separates verification contracts from historical isolated measurements."
+description: "Browser routes and startup contracts for parallel local authentication, full-screen login and preview resumption, storage scope, single-use initial workspace handoff, compressed direct assets, deferred modules, failure handling, and chunk boundaries. Separates verification contracts from historical isolated measurements."
 created: "2026-11-03"
-updated: "2026-11-28"
+updated: "2027-01-01"
 ---
 
 ## Application routes and missing pages
@@ -33,7 +33,7 @@ Keep asynchronous startup work inside `startApp()` in `main.tsx`, without module
 | --- | --- |
 | Signed out on direct or Mewlink workspace entry | Show only the login page. Defer the workspace download until sign-in succeeds. |
 | Authenticated with a temporary password that requires a change | Keep the password-change form on screen until the change succeeds. |
-| Authenticated `?preview=<port>` | Lazy-load `PortPreviewPage` for [Port Preview](port-preview.md), without the full workspace |
+| Direct `/p:PORT` or `/__mew_app` entry that needs authentication | Show the login or password-change form at the original URL. After authentication, reload the [app preview](app-preview.md#direct-and-tunneled-connections) without loading the workspace. |
 
 P2P account changes restart the app frame. Lazy loading never bypasses server authentication or permission checks.
 

@@ -10,6 +10,11 @@ export function portPreviewShortcut(path: string): string | null {
   return 'http://localhost:' + match[1] + (match[2] ?? '/') + (match[3] ?? '')
 }
 
+/** Direct browser entries can fall through to the workspace login screen. */
+export function isDirectPreviewEntry(pathname: string): boolean {
+  return pathname === PORT_PREVIEW_ENTRY || pathname === PORT_PREVIEW_ENTRY + '/' || portPreviewShortcut(pathname) !== null
+}
+
 /** A preview represents one HTTP origin on the Mew host. */
 export function localAppTarget(raw: unknown): URL {
   if (typeof raw !== 'string' || raw.length > 8192 || /[\\\s]/.test(raw)) throw new Error('잘못된 로컬 앱 주소입니다')

@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
-import { PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX, portPreviewShortcut } from '../shared/port-preview.ts'
+import { isDirectPreviewEntry, PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX, portPreviewShortcut } from '../shared/port-preview.ts'
 import { directResponseHeaders, frameCors, proxyAppHttp } from './port-preview/http.ts'
-import { closeDirectPreview, closePreview, consumePreviewHandoff, createPreviewHandoff, openPreview, pathOnOrigin, PreviewError, requirePreview, type PreviewSession } from './port-preview/session.ts'
+import { closeDirectPreview, closePreview, consumePreviewHandoff, createPreviewHandoff, openPreview, pathOnOrigin, PreviewError, PreviewLoginRequired, requirePreview, type PreviewSession } from './port-preview/session.ts'
 export { attachPortPreviewWebSocket } from './port-preview/websocket.ts'
 
 function previewError(error: unknown, _req: Request, res: Response, _next: NextFunction) {
@@ -21,7 +21,7 @@ const pathWithToken = (session: PreviewSession, target: URL) => PORT_PREVIEW_PRE
 export function createPortPreviewMiddleware(): express.Router {
   const app = express.Router()
   const shortcutPath = /^\/p:.*$/
-  app.get([PORT_PREVIEW_ENTRY, shortcutPath], (req, res) => {
+  app.get([PORT_PREVIEW_ENTRY, shortcutPath], (req: Request, res: Response) => {
     if (req.method !== 'GET') { res.sendStatus(405); return }
     const shortcut = shortcutPath.test(req.path)
     const { session, target } = !shortcut && req.query.handoff !== undefined
@@ -41,6 +41,13 @@ export function createPortPreviewMiddleware(): express.Router {
       addEventListener('pagehide', event => {
         if (!event.persisted) fetch('${PORT_PREVIEW_PREFIX}/control/${session.token}', {method: 'DELETE', keepalive: true}).catch(() => {})
       })</script></body></html>`)
+  }, (error: unknown, req: Request, res: Response, next: NextFunction) => {
+    // Let the normal SPA handle sign-in at the original URL. API and resource
+    // requests must keep their error responses, as must permission failures.
+    if (error instanceof PreviewLoginRequired && isDirectPreviewEntry(req.path) && req.headers.accept?.includes('text/html')) {
+      res.set('Referrer-Policy', 'no-referrer')
+      next()
+    } else next(error)
   })
   app.options(PORT_PREVIEW_PREFIX + '/{*resource}', (req, res, next) => {
     if (!req.headers['access-control-request-method']) { next(); return }

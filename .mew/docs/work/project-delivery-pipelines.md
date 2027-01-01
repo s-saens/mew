@@ -1,6 +1,6 @@
 ---
 title: "Project delivery pipelines implementation"
-description: "Records delivery pipelines, command-menu results, app tabs and /p:PORT shortcuts, retirement of the host browser, and the scope of local verification."
+description: "Records delivery pipelines, command-menu results, app tabs, login and automatic return to /p:PORT shortcuts, retirement of the host browser, and local verification."
 created: "2026-11-11"
 updated: "2027-01-01"
 ---
@@ -58,3 +58,9 @@ Owners who know the port can bookmark `/p:4321` without first running a command 
 All 24 focused tests passed. Direct fixtures covered signed-out requests, permission checks, invalid and protected ports, and logout. Chromium loaded a nested page through a TLS tunnel with its query and fragment, module imports, POST and WebSocket traffic. A simulated Mewlink launcher passed both root and nested shortcuts to the installed app separately from anonymous shares.
 
 TypeScript, documentation checks and diff checks passed. Repository lint passed with warnings outside the changed files. The central launcher source was unavailable in this checkout. No production build, deployment, server restart or live Mewlink test took place.
+
+### Login at the requested app URL
+
+Direct browser visits previously ended with a plain HTTP 403 when signed out. The [preview entry](../development/app-preview.md#direct-and-tunneled-connections) now shows the standard login screen and resumes after sign-in. Chromium exercised the real password form and session cookie against an isolated host. A wrong password sent no request to the local app. Successful login opened the requested page with its query and fragment. Clearing cookies and reloading brought back the login screen. A separate test simulated a direct Mewlink callback and verified the return URL.
+
+Thirty of 31 focused tests passed. The startup grouping test reported eager loading of `shared/agent-notification-rules.ts`. An isolated copy of the previous commit, `0ee88d2e`, reproduced the same failure. TypeScript and lint passed with existing lint warnings. No production build, deployment, restart or live central login was performed.

@@ -112,7 +112,7 @@ test('port shortcuts require a live login and only open the selected localhost a
     assert.equal((await fetch(mew + '/p:' + port, { headers })).status, 403)
   }
   setFeature(owner.email, 'terminal', false)
-  try { assert.equal((await fetch(shortcut, { headers })).status, 403) }
+  try { assert.equal((await fetch(shortcut, { headers: { cookie, accept: 'text/html' } })).status, 403) }
   finally { setFeature(owner.email, 'terminal', null) }
   const entry = await fetch(shortcut, { headers })
   assert.equal(entry.status, 200)

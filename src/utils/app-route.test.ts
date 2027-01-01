@@ -3,7 +3,8 @@ import test from 'node:test'
 import { appRoute, parsePublicPagePath, parsePublicSharePath, publicPageAddress } from '../../shared/app-route.ts'
 
 test('application routes distinguish workspace, public shares and missing pages', () => {
-  for (const path of ['/', '/index.html']) assert.equal(appRoute(path), 'workspace')
+  for (const path of ['/', '/index.html', '/p:4321', '/p:4321/docs', '/__mew_app']) assert.equal(appRoute(path), 'workspace')
+  assert.equal(appRoute('/p:4321', '/demo/'), 'not-found')
   for (const type of ['f', 'd']) for (const suffix of ['', '/']) {
     const path = `/share/${type}/${'a'.repeat(43)}${suffix}`
     assert.equal(appRoute(path), 'share')
