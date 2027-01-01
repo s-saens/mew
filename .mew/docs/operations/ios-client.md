@@ -2,7 +2,7 @@
 title: "Build and verify the iOS client"
 description: "Build prerequisites and verification procedure for the standalone Mew iOS project, saved direct/Mewlink endpoints, native UI storage, and notification checks. Distinguishes source checks from signing, physical-device acceptance, central application, and remote push."
 created: "2026-11-10"
-updated: "2026-11-10"
+updated: "2027-01-02"
 ---
 
 # Build and verify the iOS client
@@ -31,7 +31,7 @@ xcodebuild test -project apps/ios/Mew.xcodeproj -scheme Mew \
   -destination 'platform=iOS Simulator,id=<available-simulator-UUID>' CODE_SIGNING_ALLOWED=NO
 ```
 
-The [iOS verification workflow](../../../.github/workflows/ios-client.yml) selects an available iPhone simulator on a macOS runner and runs the same build/tests. It runs on matching pull requests or manual dispatch after publication of the commit. Adding this workflow locally does not mean it has executed; inspect its actual result before claiming native acceptance.
+The [iOS verification workflow](../../../.github/workflows/ios-client.yml) uses Xcode 26.3 and the newest available iPhone simulator on a macOS runner and runs the same build/tests. It runs on matching pull requests or manual dispatch after publication of the commit. Adding this workflow locally does not mean it has executed; inspect its actual result before claiming native acceptance.
 
 ## Connect and inspect retained code
 

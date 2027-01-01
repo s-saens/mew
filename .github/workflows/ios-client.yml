@@ -14,12 +14,15 @@ jobs:
   simulator:
     runs-on: macos-15
     timeout-minutes: 25
+    env:
+      # The default Xcode 16.4 simulator lacks libswiftWebKit.dylib, so the app stops before its tests start.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - name: Select an available iPhone simulator
         id: simulator
         run: |
-          device_id="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for k,v in d["devices"].items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"
+          device_id="$(xcrun simctl list devices available --json | python3 -c 'import json,re,sys; d=json.load(sys.stdin); print(next(x["udid"] for k,v in sorted(d["devices"].items(), key=lambda e: [int(n) for n in re.findall(r"\d+", e[0])], reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"
           echo "destination=platform=iOS Simulator,id=$device_id" >> "$GITHUB_OUTPUT"
       - name: Build and run native tests
         run: |
