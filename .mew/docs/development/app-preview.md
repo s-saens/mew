@@ -1,8 +1,8 @@
 ---
 title: "Project apps in browser tabs"
-description: "How command links open host-loopback apps through a single Mew port or Mewlink, including authorization, network boundaries, browser isolation, WebSockets, and OAuth limitations."
+description: "How /p:PORT shortcuts and command links open host-loopback apps through a single Mew port or Mewlink, including authorization, browser isolation, WebSockets, and OAuth limitations."
 created: "2026-12-01"
-updated: "2026-12-01"
+updated: "2027-01-01"
 ---
 
 ## From the workspace to the app
@@ -11,6 +11,8 @@ Found servers in the command menu, configured web results, and explicit clicks o
 
 ## Direct and tunneled connections
 
+`GET /p:4321` opens `http://localhost:4321/` in the current tab. The shortcut accepts decimal ports 1–65535 without leading zeros. It preserves the app path and query, including parameters named `url` or `handoff`. The wrapper adds the browser fragment when it loads the frame. The shortcut always checks the current Mew login. Signed-out requests get HTTP 403. [User guide](../../../docs/guides/browser.md) · [ADR 0309](../decisions/0309-port-shortcuts.md).
+
 The workspace opens `/__mew_app?url=…` on its current origin. The host validates the Mew login, terminal access, target scheme, loopback address, and port. It refuses the Mew listener and protected ports. A random session token identifies one upstream origin. The host connects to that origin on behalf of the tab, including same-origin WebSocket upgrades. A tunnel that already carries Mew HTTP and WebSocket traffic can carry these requests on the same port.
 
 For native iOS direct connections, the authenticated URLSession can request a single-use link for the selected app. The system browser redeems it within 60 seconds and receives the same isolated frame. The handoff carries no Mew login cookie. [iOS direct connection](ios-client.md#direct-connection-flow).
@@ -18,6 +20,8 @@ For native iOS direct connections, the authenticated URLSession can request a si
 The tab embeds the app in a sandbox with an opaque origin. The host rewrites local document, asset and module URLs, including computed dynamic imports used by Vite hot updates, and a client runtime maps common navigation, history, storage, and network calls to the app session. App cookies use a session-specific jar. The app cannot read the workspace document or its cookies. Browser rendering, layout, and input run on the viewing device. The compatibility layer supports common development apps. Sites that require their original browser origin, service workers, or a particular cross-origin authentication flow can behave differently.
 
 ## Mewlink
+
+The shared launcher router selects the connection page for `/<owner>/<device>/p:4321`. When a launcher forwards the device path as `sharePath`, the installed app recognizes the shortcut before public page routing and opens it through the workspace login check. The path carries no query or fragment. An explicit `previewTarget` takes precedence. The central launcher must admit the device URL, pass the target or path and supply the preview domain. Its source and rollout are separate from the host.
 
 The click opens the public device URL with the path `/<owner>/<device>/__mew_app`. The target URL travels in the fragment. The device launcher connects to the selected host and the installed UI requests an app session. A dedicated preview origin runs the app and its service worker. When HTML, CSS or module source contains an absolute address on the selected app origin, Mew maps that asset to the corresponding path on the preview origin. Large or partial stylesheet and script responses are streamed unchanged. HTTP requests and WebSocket traffic return to the same host through the scoped device connection. Keeping the app on a separate origin protects the workspace and central account session. The Mewlink operator configures the preview domain, wildcard DNS, routing, and TLS. Opening an app requires no additional setup from the workspace user. [Remote transport](remote-access.md).
 

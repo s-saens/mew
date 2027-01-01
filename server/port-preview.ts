@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
-import { PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX } from '../shared/port-preview.ts'
+import { PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX, portPreviewShortcut } from '../shared/port-preview.ts'
 import { directResponseHeaders, frameCors, proxyAppHttp } from './port-preview/http.ts'
 import { closeDirectPreview, closePreview, consumePreviewHandoff, createPreviewHandoff, openPreview, pathOnOrigin, PreviewError, requirePreview, type PreviewSession } from './port-preview/session.ts'
 export { attachPortPreviewWebSocket } from './port-preview/websocket.ts'
@@ -20,17 +20,25 @@ const pathWithToken = (session: PreviewSession, target: URL) => PORT_PREVIEW_PRE
 /** Mounted before the ordinary Origin check: the isolated app frame has an opaque origin. */
 export function createPortPreviewMiddleware(): express.Router {
   const app = express.Router()
-  app.get(PORT_PREVIEW_ENTRY, (req, res) => {
+  const shortcutPath = /^\/p:.*$/
+  app.get([PORT_PREVIEW_ENTRY, shortcutPath], (req, res) => {
     if (req.method !== 'GET') { res.sendStatus(405); return }
-    const { session, target } = req.query.handoff === undefined ? openPreview(req, req.query.url) : consumePreviewHandoff(req, req.query.handoff)
+    const shortcut = shortcutPath.test(req.path)
+    const { session, target } = !shortcut && req.query.handoff !== undefined
+      ? consumePreviewHandoff(req, req.query.handoff)
+      : openPreview(req, shortcut ? portPreviewShortcut(req.url) : req.query.url)
     const url = pathWithToken(session, target).replaceAll('&', '&amp;').replaceAll('"', '&quot;')
     const nonce = randomBytes(16).toString('base64')
     res.set('Content-Security-Policy', `default-src 'none'; frame-src 'self'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`)
     res.set('Cache-Control', 'private, no-store').set('Referrer-Policy', 'no-referrer')
     res.type('html').send('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
       target.host + '</title><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}body{overflow:hidden}</style></head><body>' +
-      '<iframe title="' + target.host + '" sandbox="allow-scripts allow-forms allow-modals allow-downloads" referrerpolicy="no-referrer" src="' + url + '"></iframe>' +
-      `<script nonce="${nonce}">addEventListener('pagehide', event => {
+      '<iframe title="' + target.host + '" sandbox="allow-scripts allow-forms allow-modals allow-downloads" referrerpolicy="no-referrer" ' +
+      (shortcut ? 'data-src' : 'src') + '="' + url + '"></iframe>' +
+      `<script nonce="${nonce}">
+      const frame = document.querySelector('iframe')
+      if (frame.dataset.src) frame.src = frame.dataset.src + location.hash
+      addEventListener('pagehide', event => {
         if (!event.persisted) fetch('${PORT_PREVIEW_PREFIX}/control/${session.token}', {method: 'DELETE', keepalive: true}).catch(() => {})
       })</script></body></html>`)
   })
@@ -68,7 +76,7 @@ export function createPortPreviewMiddleware(): express.Router {
     const session = requirePreview(req, req.params.token, false)
     await proxyAppHttp(req, res, session, pathOnOrigin(session, req.url), false)
   })
-  app.use([PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX], previewError)
+  app.use([PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX, shortcutPath], previewError)
   return app
 }
 

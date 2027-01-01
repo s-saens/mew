@@ -1,4 +1,4 @@
-import { localAppTarget } from '../../shared/port-preview.ts'
+import { localAppTarget, portPreviewShortcut } from '../../shared/port-preview.ts'
 import type { RemoteAppPreview } from './port-preview-remote.ts'
 import { configurePortPreviewBaseUrl } from './port-preview-url.ts'
 import { setBrowserStorageScope } from '@mew/ui/browser-storage-scope'
@@ -52,10 +52,14 @@ export async function initializeRemoteApp() {
     parent.postMessage({ type: 'mew-app-ready', token }, location.origin, [channel.port2])
   })
   configurePortPreviewBaseUrl(context.previewBaseUrl ?? null)
-  preview = context.previewTarget === undefined ? undefined : { url: localAppTarget(context.previewTarget).href, domain: context.previewDomain ?? '' }
-  if (typeof context.sharePath === 'string' && context.sharePath.length <= 4096 && !/[?#\\]/.test(context.sharePath) && (/^\/share\/[fd]\/[A-Za-z0-9_-]{43}$/.test(context.sharePath) || parsePublicPagePath(context.sharePath))) {
+  // Launchers can pass the typed device path in sharePath. Route a port through
+  // the workspace login gate before considering anonymous page navigation.
+  const path = typeof context.sharePath === 'string' && context.sharePath.length <= 4096 && !/[?#\\]/.test(context.sharePath) ? context.sharePath : undefined
+  const target = context.previewTarget ?? (path ? portPreviewShortcut(path) : null)
+  preview = target === null ? undefined : { url: localAppTarget(target).href, domain: context.previewDomain ?? '' }
+  if (!preview && path && (/^\/share\/[fd]\/[A-Za-z0-9_-]{43}$/.test(path) || parsePublicPagePath(path))) {
     const address = new URL(location.href)
-    address.searchParams.set('sharePath', context.sharePath)
+    address.searchParams.set('sharePath', path)
     history.replaceState(null, '', address)
   }
   appPort = channel.port1

@@ -93,6 +93,38 @@ test('launch requires current command access, protects the Mew listener and inva
   assert.equal((await fetch(mew + session.url)).status, 403)
 })
 
+test('port shortcuts require a live login and only open the selected localhost app', async t => {
+  upsertUser(owner.email, owner.user)
+  const login = createSession(owner.email), cookie = 'mew_session=' + login
+  const mew = await listen(previewServer().server, t)
+  const upstream = await listen(http.createServer((req, res) => {
+    assert.equal(req.headers.cookie, undefined)
+    res.end(req.url)
+  }), t)
+  const shortcut = mew + '/p:' + new URL(upstream).port
+  const headers = { cookie }
+  assert.equal((await fetch(shortcut)).status, 403)
+  assert.equal((await fetch(shortcut, { headers, method: 'HEAD' })).status, 405)
+  for (const port of ['0', '65536', '4321x', '4321@other.test', '4321//other.test']) {
+    assert.equal((await fetch(mew + '/p:' + port, { headers })).status, 400, port)
+  }
+  for (const port of [new URL(mew).port, '4999', process.env.MEW_TEAM_PORT || '5000']) {
+    assert.equal((await fetch(mew + '/p:' + port, { headers })).status, 403)
+  }
+  setFeature(owner.email, 'terminal', false)
+  try { assert.equal((await fetch(shortcut, { headers })).status, 403) }
+  finally { setFeature(owner.email, 'terminal', null) }
+  const entry = await fetch(shortcut, { headers })
+  assert.equal(entry.status, 200)
+  assert.match(entry.headers.get('cache-control')!, /no-store/)
+  const frame = /src="(\/__mew_port_preview\/[^"]+)"/.exec(await entry.text())?.[1]
+  assert.ok(frame)
+  assert.equal(await (await fetch(mew + frame)).text(), '/')
+  destroySession(login)
+  assert.equal((await fetch(mew + frame)).status, 403)
+  assert.equal((await fetch(shortcut, { headers })).status, 403)
+})
+
 test('the Mewlink port-only bridge preserves raw request bytes and cannot move a session to another origin or transport', async t => {
   const content = Buffer.from([0, 250, 13, 10, 200])
   const upstream = await listen(http.createServer(async (req, res) => {
@@ -288,6 +320,10 @@ test('a new tab through a single TLS tunnel to Mew runs modules, POST, WebSocket
   await frame.getByText('module native hmr /deep/start ?q=one #two true', { exact: true }).waitFor({ timeout: 6500 })
   await frame.getByRole('button').click()
   await frame.getByText('/next?q=updated#done', { exact: true }).waitFor()
+  const shortcut = tunnel + '/p:' + new URL(upstream).port + '/deep/start?handoff=x&url=%2Ftest#two'
+  await tab.goto(shortcut)
+  await frame.getByText('module native hmr /deep/start ?handoff=x&url=%2Ftest #two true', { exact: true }).waitFor({ timeout: 6500 })
+  assert.equal(tab.url(), shortcut)
   assert.ok(headers.every(header => !header.cookie && !header['x-forwarded-for'] && !header['x-tunnel-identity'] && header.authorization !== 'Bearer tunnel-only'))
   assert.ok(headers.some(header => header.authorization === 'Bearer app-request' && header['x-app-revision'] === 'three'))
 })

@@ -3,6 +3,13 @@ export const PORT_PREVIEW_PREFIX = '/__mew_port_preview'
 export const PORT_PREVIEW_WS_PREFIX = '/__mew_port_preview_ws'
 export const PORT_PREVIEW_API = '/api/port-preview'
 
+/** A typed shortcut selects only the port. Keep the app path and query intact. */
+export function portPreviewShortcut(path: string): string | null {
+  const match = /^\/p:([1-9]\d{0,4})(\/(?!\/)[^?#\\\s]*)?(\?[^#\\\s]*)?$/.exec(path)
+  if (!match || Number(match[1]) > 65535) return null
+  return 'http://localhost:' + match[1] + (match[2] ?? '/') + (match[3] ?? '')
+}
+
 /** A preview represents one HTTP origin on the Mew host. */
 export function localAppTarget(raw: unknown): URL {
   if (typeof raw !== 'string' || raw.length > 8192 || /[\\\s]/.test(raw)) throw new Error('잘못된 로컬 앱 주소입니다')

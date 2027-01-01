@@ -1,8 +1,8 @@
 ---
 title: "Project delivery pipelines implementation"
-description: "Records delivery pipelines, command-menu results and app tabs, retirement of the host browser, and the scope of local verification."
+description: "Records delivery pipelines, command-menu results, app tabs and /p:PORT shortcuts, retirement of the host browser, and the scope of local verification."
 created: "2026-11-11"
-updated: "2026-12-01"
+updated: "2027-01-01"
 ---
 
 ## Purpose and resulting behavior
@@ -50,3 +50,11 @@ Local Chromium integration tests exercised a direct TLS tunnel exposing only the
 The Mew and Mewlink builds and the Mew lint command passed locally. All 283 Mewlink Worker tests passed. Local browser tests also loaded absolute HTML asset URLs, module imports, and CSS imports through Mewlink. The documentation check validated 809 descriptions and reported the same 37 missing links as the pre-change checkout. The full UI-copy audit reported 525 entries both before and after the change. The frozen demo integration could not load its recorded Git revision in this checkout. Its menu was verified separately in Chromium at 390 px and 1440 px. Native iOS XCTest requires Xcode and was not run here.
 
 This work did not deploy the central Worker, apply wildcard DNS or TLS, restart Mew, or exercise a real provider login. A provider redirect to a literal localhost callback still depends on the viewing device. Project apps that need their original origin can require application-specific configuration.
+
+## 2027-01-01 — Open an app by port
+
+Owners who know the port can bookmark `/p:4321` without first running a command in Mew. The [shortcut decision](../decisions/0309-port-shortcuts.md) and [preview contract](../development/app-preview.md) describe the login requirement and device routing.
+
+All 24 focused tests passed. Direct fixtures covered signed-out requests, permission checks, invalid and protected ports, and logout. Chromium loaded a nested page through a TLS tunnel with its query and fragment, module imports, POST and WebSocket traffic. A simulated Mewlink launcher passed both root and nested shortcuts to the installed app separately from anonymous shares.
+
+TypeScript, documentation checks and diff checks passed. Repository lint passed with warnings outside the changed files. The central launcher source was unavailable in this checkout. No production build, deployment, server restart or live Mewlink test took place.

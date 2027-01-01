@@ -1,8 +1,8 @@
 ---
 title: "Open project apps in a new tab"
-description: "How to open command-reported apps and build results in a new tab through direct access, a single-port tunnel, or Mewlink, and how localhost OAuth callbacks behave."
+description: "How to open a running app by port or command link, use a tunnel or Mewlink, and handle localhost OAuth callbacks."
 created: "2026-09-04"
-updated: "2026-12-01"
+updated: "2027-01-01"
 ---
 
 <a id="open-host-localhost-apps"></a>
@@ -10,6 +10,10 @@ updated: "2026-12-01"
 <a id="browse-with-host-chrome"></a>
 
 ## Open a running project
+
+If you know the port, sign in to Mew and append `/p:4321` to your Mew address. For example, `https://mew.example/p:4321` opens `http://localhost:4321/` on the Mew host. Replace `4321` with your app's HTTP port. You can bookmark a specific page such as `/p:4321/docs`. The shortcut requires terminal access and stops working when you sign out.
+
+On Mewlink, append the shortcut to the device address. If the launcher doesn't support the shortcut, use **Found servers**.
 
 Open the project's **▶ Command Button**. Under **Found servers**, select the address printed by the running command. For example, if the command prints `http://localhost:5173`, the app opens in a new browser tab on your device. You can also open a configured result from **Build**, **Deploy**, or **Results & release**, or click a local app link in the terminal. [Command buttons and results](commands.md).
 
