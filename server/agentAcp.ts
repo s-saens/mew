@@ -72,7 +72,7 @@ import { workspacePaths } from './paths.ts'
 import { UsageReader, type Usage } from './agentUsage.ts'
 import { isNodeAdapter, withNodeHeapLimit } from './adapter-heap.ts'
 import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, transcriptKey, writeAgentTranscript } from './agentTranscript.ts'
-import { carriedContext, carryTranscript } from './agentRuntimeCarry.ts'
+import { carriedContext, carryTranscript, recordCarry } from './agentRuntimeCarry.ts'
 import { isManagedWorktreeSlotPath, slotRuntimeEnvForCwd } from './git-worktree-pool.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
@@ -1662,7 +1662,10 @@ export class AgentSession {
       context += '\n' + contextBlock('Mew assigned this isolated checkout. Work and commit only here. The server handles integration. Do not switch to or edit the primary checkout.')
     }
     const earlier = carriedContext(this.#events, slot ? `It may refer to files under ${slot.primaryRoot}. You now work in ${this.cwd}, a separate worktree of the same repository without the uncommitted changes in the first folder. Edit files only in the worktree.` : '')
-    if (earlier) context = [context, contextBlock(earlier)].filter(Boolean).join('\n\n')
+    if (earlier) {
+      recordCarry(this.runtime, slot ? 'worktree' : 'session', earlier.length)
+      context = [context, contextBlock(earlier)].filter(Boolean).join('\n\n')
+    }
     if (reply) {
       const range = !omitMewInstructions && reply.sessionId === this.#sessionId ? this.#history.bubbleRange(reply.targetId) : null
       promptText = agentReplyPrompt(promptText, reply, agentReplySource(this.#events, range, reply))

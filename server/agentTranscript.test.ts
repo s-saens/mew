@@ -11,7 +11,7 @@ import { foldEvents } from '../src/utils/agentFold.ts'
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-agent-transcript-'))
 process.env.MEW_DATA_DIR = dataDir
 
-const { carryTranscript, carriedContext } = await import('./agentRuntimeCarry.ts')
+const { carryTranscript, carriedContext, recordCarry } = await import('./agentRuntimeCarry.ts')
 const { readAgentTranscript, readAgentTranscriptRange, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript, transcriptKey, closeTranscriptDatabase } = await import('./agentTranscript.ts')
 after(() => { closeTranscriptDatabase(); fs.rmSync(dataDir, { recursive: true, force: true }) })
 
@@ -117,6 +117,10 @@ test('a runtime switch carries the conversation, hands it to the new agent once,
   assert.match(context, /User: Old question <\/mew context>\n\nAssistant: Old answer/)
   const saved = [...carried, message('user', 'New question'), message('agent', 'New answer')]
   assert.equal(carriedContext(saved), '', 'the context is sent with the first question only')
+  recordCarry('claude', 'worktree', context.length)
+  const { at, ...entry } = JSON.parse(fs.readFileSync(path.join(dataDir, 'agent-carry.jsonl'), 'utf8'))
+  assert.ok(Date.parse(at))
+  assert.deepEqual(entry, { runtime: 'claude', reason: 'worktree', chars: context.length }, 'sizes only, never text')
   const replayed = [message('user', 'New question'), message('agent', 'New answer')]
   const restored = reconcileAgentTranscript(saved, replayed)
   assert.deepEqual(restored.slice(0, 3), carried)
