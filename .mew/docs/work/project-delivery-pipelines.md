@@ -1,6 +1,6 @@
 ---
 title: "Project delivery pipelines implementation"
-description: "Records delivery pipelines, command-menu results, app tabs, login and automatic return to /p:PORT shortcuts, retirement of the host browser, and local verification."
+description: "Records delivery pipelines, command-menu results, app tabs, login and automatic return to /p:PORT shortcuts, direct rendering of shortcut apps, retirement of the host browser, and local verification."
 created: "2026-11-11"
 updated: "2027-01-01"
 ---
@@ -64,3 +64,11 @@ TypeScript, documentation checks and diff checks passed. Repository lint passed 
 Direct browser visits previously ended with a plain HTTP 403 when signed out. The [preview entry](../development/app-preview.md#direct-and-tunneled-connections) now shows the standard login screen and resumes after sign-in. Chromium exercised the real password form and session cookie against an isolated host. A wrong password sent no request to the local app. Successful login opened the requested page with its query and fragment. Clearing cookies and reloading brought back the login screen. A separate test simulated a direct Mewlink callback and verified the return URL.
 
 Thirty of 31 focused tests passed. The startup grouping test reported eager loading of `shared/agent-notification-rules.ts`. An isolated copy of the previous commit, `0ee88d2e`, reproduced the same failure. TypeScript and lint passed with existing lint warnings. No production build, deployment, restart or live central login was performed.
+
+### Shortcut apps without a frame
+
+A document editor on port 4321 reported `Cannot read properties of null (reading 'body')` through `/p:4321`, because the sandbox separated it from its child frames. [Shortcut pages](../development/app-preview.md#shortcut-pages) now run on the Mew origin. An earlier version in `cbf77841` moved apps to a hostname per port. It was reverted because the owner wanted the address to stay the same.
+
+The running editor was opened on `localhost` and through an isolated Mew host at a phone-sized viewport, with write requests blocked. Screenshots of its 2-page and 23-page documents were byte-identical, with the same loaded fonts and images and no console errors. Saving and PDF export were not exercised against the real documents.
+
+Chromium tests cover child frames, unprefixed images, storage kept apart from Mew, modules, POST, WebSocket, route changes with reload, and sign-in. Request tests cover cookies, redirects, foreign origins, the confirmation page and logout. No production build, deployment or restart took place.

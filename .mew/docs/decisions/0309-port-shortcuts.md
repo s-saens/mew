@@ -2,7 +2,9 @@
 title: "0309 — Open a running localhost app by port"
 description: "Adds the authenticated /p:PORT address to the project app preview and separates device shortcuts from public page navigation."
 created: "2027-01-01"
-status: accepted
+status: partially-superseded
+partiallySupersededBy:
+  - 0310-shortcut-apps-on-mew-origin.md
 ---
 
 ## Context
@@ -15,4 +17,4 @@ Extend [ADR 0230](0230-project-app-tabs.md) with a typed address that fixes the 
 
 ## Alternatives and consequences
 
-Requiring a command link would exclude apps started elsewhere. Serving app scripts directly on the workspace origin would give them access to the workspace. Reusing the isolated preview keeps its browser compatibility limits. The shortcut needs no listener discovery or extra exposed port. Mewlink depends on the central launcher forwarding the device path or target.
+Requiring a command link would exclude apps started elsewhere. Serving app scripts directly on the workspace origin would give them access to the workspace. Reusing the isolated preview keeps its browser compatibility limits. [ADR 0310](0310-shortcut-apps-on-mew-origin.md) replaces this isolation for direct connections. The shortcut needs no listener discovery or extra exposed port. Mewlink depends on the central launcher forwarding the device path or target.

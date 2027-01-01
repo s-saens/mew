@@ -4,7 +4,7 @@ import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from 'p
 import { PORT_PREVIEW_PREFIX, PORT_PREVIEW_WS_PREFIX } from '../../shared/port-preview.ts'
 import { rewritePreviewLocation, previewLocationRuntime } from './location.ts'
 import { directPreviewRuntime } from './direct-runtime.ts'
-import type { PreviewSession } from './session.ts'
+import { previewBase, type PreviewSession } from './session.ts'
 
 // Port preview is optional: load the lexer and its wasm on the first previewed document (docs: process-memory).
 let lexer: Promise<typeof Lexer> | null = null
@@ -20,7 +20,7 @@ const urlAttributes = new Set(['action', 'background', 'cite', 'data', 'formacti
 const jsTypes = new Set(['', 'module', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'])
 
 function resourceUrl(raw: string, target: URL, session: PreviewSession): string {
-  if (!raw || raw.startsWith('#') || raw.startsWith(PORT_PREVIEW_PREFIX + '/')) return raw
+  if (!raw || raw.startsWith('#') || raw.startsWith(previewBase(session) + '/')) return raw
   // The remote tab already lives at the app's path on its own origin.
   if (session.remote && !/^(?:https?:)?\/\//i.test(raw.trimStart())) return raw
   try {
@@ -28,7 +28,7 @@ function resourceUrl(raw: string, target: URL, session: PreviewSession): string 
     if (url.origin !== session.origin || url.username || url.password) return raw
     const path = url.pathname + url.search + url.hash
     if (session.remote) return path.startsWith('//') ? '/.' + path : path
-    return PORT_PREVIEW_PREFIX + '/' + session.token + path
+    return previewBase(session) + path
   } catch { return raw }
 }
 
@@ -72,9 +72,10 @@ async function embedRuntime(target: URL, session: PreviewSession, base?: URL) {
   const cookies = (await session.cookies.getCookies(target.href)).filter(cookie => !cookie.httpOnly)
   const config = JSON.stringify({
     virtualUrl: target.href, resourceBase: base?.href,
-    basePath: PORT_PREVIEW_PREFIX + '/' + session.token,
+    basePath: previewBase(session),
     socketPath: PORT_PREVIEW_WS_PREFIX + '/' + session.token,
     controlPath: PORT_PREVIEW_PREFIX + '/control/' + session.token,
+    storagePrefix: session.shortcut ? 'mew-app:' + session.origin + ':' : undefined,
     storage: { local: [...session.storage.local], session: [...session.storage.session] },
     cookies: cookies.map(cookie => [cookie.key, cookie.value]),
   }).replaceAll('<', '\\u003c')
@@ -96,7 +97,7 @@ async function htmlDocument(source: string, target: URL, session: PreviewSession
     if ('tagName' in node) {
       const equiv = node.attrs.find(attribute => attribute.name === 'http-equiv')?.value.toLowerCase()
       if (!session.remote) {
-        // Rewritten scripts are confined by the direct proxy's sandbox and CSP response header.
+        // Rewriting invalidates hashes, and a nonce policy would block the injected runtime.
         node.attrs = node.attrs.filter(attribute => attribute.name !== 'integrity' && attribute.name !== 'nonce')
         if (node.tagName === 'meta' && equiv === 'content-security-policy') node.attrs = []
       }

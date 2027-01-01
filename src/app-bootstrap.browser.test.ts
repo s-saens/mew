@@ -174,7 +174,8 @@ test('a direct app link signs in on the requested URL before contacting localhos
   })
   const visits: string[] = []
   const upstream = http.createServer((req, res) => {
-    visits.push(req.url!)
+    // The browser also asks the app for its tab icon, at a time of its own choosing.
+    if (req.url !== '/favicon.ico') visits.push(req.url!)
     res.end('Preview loaded')
   })
   async function listen(server: http.Server) {
@@ -202,7 +203,7 @@ test('a direct app link signs in on the requested URL before contacting localhos
   assert.deepEqual(visits, [])
   await login.getByPlaceholder('비밀번호', { exact: true }).fill(password)
   await login.getByRole('button', { name: '로그인', exact: true }).click()
-  await page.frameLocator('iframe').getByText('Preview loaded').waitFor()
+  await page.getByText('Preview loaded').waitFor()
   assert.equal(page.url(), address)
   assert.deepEqual(visits, ['/docs?url=%2Ftest&handoff=x'])
   await page.context().clearCookies()

@@ -97,14 +97,21 @@ test('port shortcuts require a live login and only open the selected localhost a
   upsertUser(owner.email, owner.user)
   const login = createSession(owner.email), cookie = 'mew_session=' + login
   const mew = await listen(previewServer().server, t)
+  const requests: string[] = []
   const upstream = await listen(http.createServer((req, res) => {
-    assert.equal(req.headers.cookie, undefined)
-    res.end(req.url)
+    assert.ok(!req.headers.cookie?.includes('mew_session'))
+    requests.push(req.method + ' ' + req.url + ' ' + (req.headers.origin ?? ''))
+    if (req.url === '/inside' || req.url === '/outside') {
+      res.writeHead(302, { Location: req.url === '/inside' ? '/next?q=1' : 'https://example.test/login' }); res.end(); return
+    }
+    res.setHeader('Set-Cookie', 'app=one')
+    res.end(req.url + ' ' + (req.headers.cookie ?? ''))
   }), t)
+  const local = 'http://localhost:' + new URL(upstream).port
   const shortcut = mew + '/p:' + new URL(upstream).port
   const headers = { cookie }
   assert.equal((await fetch(shortcut)).status, 403)
-  assert.equal((await fetch(shortcut, { headers, method: 'HEAD' })).status, 405)
+  assert.equal((await fetch(shortcut + '/')).status, 403)
   for (const port of ['0', '65536', '4321x', '4321@other.test', '4321//other.test']) {
     assert.equal((await fetch(mew + '/p:' + port, { headers })).status, 400, port)
   }
@@ -114,15 +121,38 @@ test('port shortcuts require a live login and only open the selected localhost a
   setFeature(owner.email, 'terminal', false)
   try { assert.equal((await fetch(shortcut, { headers: { cookie, accept: 'text/html' } })).status, 403) }
   finally { setFeature(owner.email, 'terminal', null) }
-  const entry = await fetch(shortcut, { headers })
-  assert.equal(entry.status, 200)
+  assert.deepEqual(requests, [])
+  const get = (path: string, extra: Record<string, string> = {}, init: RequestInit = {}) => fetch(path.startsWith('http') ? path : mew + path, { redirect: 'manual', ...init, headers: { ...headers, ...extra } })
+  const base = new URL(shortcut).pathname
+  assert.equal((await get(shortcut + '?q=1')).headers.get('location'), base + '/?q=1')
+  const entry = await get(shortcut + '/')
+  assert.equal(await entry.text(), '/ ')
   assert.match(entry.headers.get('cache-control')!, /no-store/)
-  const frame = /src="(\/__mew_port_preview\/[^"]+)"/.exec(await entry.text())?.[1]
-  assert.ok(frame)
-  assert.equal(await (await fetch(mew + frame)).text(), '/')
+  assert.equal(entry.headers.get('set-cookie'), null)
+  assert.equal(entry.headers.get('content-security-policy'), "frame-ancestors 'self'")
+  assert.equal(await (await get(shortcut + '/')).text(), '/ app=one')
+  assert.equal((await get(shortcut + '/inside')).headers.get('location'), base + '/next?q=1')
+  assert.equal((await get(shortcut + '/outside')).headers.get('location'), 'https://example.test/login')
+
+  // Addresses without the prefix return to the app whose page used them.
+  const lost = await get('/api/doc?q=1', { referer: shortcut + '/docs' }, { method: 'PUT' })
+  assert.equal(lost.status, 307)
+  assert.equal(lost.headers.get('location'), base + '/api/doc?q=1')
+  assert.equal((await get('/api/doc', { referer: 'https://other.test' + base + '/' })).status, 404)
+
+  const count = requests.length
+  assert.equal((await get(shortcut + '/save', { origin: 'https://other.test' }, { method: 'POST' })).status, 403)
+  for (const site of ['cross-site', 'same-site']) {
+    const confirm = await get(shortcut + '/docs?q="<b>', { 'sec-fetch-site': site })
+    assert.equal(confirm.status, 403)
+    assert.match(await confirm.text(), new RegExp('<a href="' + base + '/docs\\?q=%22%3Cb%3E">'))
+  }
+  assert.equal(requests.length, count)
+  await get(shortcut + '/save', { origin: mew, 'sec-fetch-site': 'same-origin' }, { method: 'POST', body: 'x' })
+  assert.equal(requests.at(-1), 'POST /save ' + local)
+
   destroySession(login)
-  assert.equal((await fetch(mew + frame)).status, 403)
-  assert.equal((await fetch(shortcut, { headers })).status, 403)
+  assert.equal((await get(shortcut + '/')).status, 403)
 })
 
 test('the Mewlink port-only bridge preserves raw request bytes and cannot move a session to another origin or transport', async t => {
@@ -322,8 +352,12 @@ test('a new tab through a single TLS tunnel to Mew runs modules, POST, WebSocket
   await frame.getByText('/next?q=updated#done', { exact: true }).waitFor()
   const shortcut = tunnel + '/p:' + new URL(upstream).port + '/deep/start?handoff=x&url=%2Ftest#two'
   await tab.goto(shortcut)
-  await frame.getByText('module native hmr /deep/start ?handoff=x&url=%2Ftest #two true', { exact: true }).waitFor({ timeout: 6500 })
+  await tab.getByText('module native hmr /deep/start ?handoff=x&url=%2Ftest #two false', { exact: true }).waitFor({ timeout: 6500 })
   assert.equal(tab.url(), shortcut)
+  await tab.getByRole('button').click()
+  await tab.getByText('/next?q=updated#done', { exact: true }).waitFor()
+  await tab.reload()
+  await tab.getByText('module native hmr /next ?q=updated #done false', { exact: true }).waitFor({ timeout: 6500 })
   assert.ok(headers.every(header => !header.cookie && !header['x-forwarded-for'] && !header['x-tunnel-identity'] && header.authorization !== 'Bearer tunnel-only'))
   assert.ok(headers.some(header => header.authorization === 'Bearer app-request' && header['x-app-revision'] === 'three'))
 })
@@ -360,4 +394,43 @@ test('Vite updates a running project in the same preview frame through a TLS tun
   await frame.getByText('original', { exact: true }).waitFor({ timeout: 5000 })
   await writeFile(source, "export const value = 'changed'")
   await frame.getByText('updated: changed', { exact: true }).waitFor({ timeout: 5000 })
+})
+
+test('an app at /p:PORT scripts its own frames and keeps its storage apart from Mew', { timeout: 20_000 }, async t => {
+  upsertUser(owner.email, owner.user)
+  const assets: string[] = []
+  const upstream = await listen(http.createServer((req, res) => {
+    if (req.url === '/child') { res.setHeader('content-type', 'text/html'); res.end('<p>loaded</p>'); return }
+    if (req.url === '/logo.svg') { assets.push(req.url); res.setHeader('content-type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>'); return }
+    res.setHeader('content-type', 'text/html')
+    res.end(`<output></output><iframe id="written"></iframe><iframe id="loaded"></iframe><script type="module">
+      const load = (frame, key, value) => new Promise(resolve => { frame.onload = () => resolve(frame.contentDocument); frame[key] = value })
+      const written = await load(document.querySelector('#written'), 'srcdoc', '<img src="/logo.svg"><p>written</p>')
+      const loaded = await load(document.querySelector('#loaded'), 'src', '/child')
+      const visits = Number(localStorage.visits ?? 0) + 1
+      localStorage.clear()
+      localStorage.visits = visits
+      localStorage.setItem('other', 'x')
+      document.querySelector('output').textContent = [written.body.textContent, written.images[0].naturalWidth, loaded.body.textContent, visits, localStorage.getItem('visits'), Object.keys(localStorage).sort(), location.href].join(' ')
+    </script>`)
+  }), t)
+  const { app, server } = previewServer()
+  app.get('/', (_req, res) => { res.type('html').send('Mew') })
+  const mew = await listen(server, t)
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.context().addCookies([{ name: 'mew_session', value: createSession(owner.email), url: mew, httpOnly: true, sameSite: 'Lax' }])
+  await page.goto(mew)
+  await page.locator('body').evaluate(body => { body.ownerDocument.defaultView!.localStorage.setItem('visits', 'mew') })
+  const port = new URL(upstream).port, address = mew + '/p:' + port
+  await page.goto(address + '#two')
+  const result = (visits: number) => page.getByText(`written 7 loaded ${visits} ${visits} other,visits http://localhost:${port}/#two`, { exact: true }).waitFor({ timeout: 5000 })
+  await result(1)
+  assert.equal(page.url(), address + '/#two')
+  await page.reload()
+  await result(2)
+  assert.deepEqual(assets, ['/logo.svg', '/logo.svg'])
+  await page.goto(mew)
+  assert.equal(await page.locator('body').evaluate(body => body.ownerDocument.defaultView!.localStorage.getItem('visits')), 'mew')
 })

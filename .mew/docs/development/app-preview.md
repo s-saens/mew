@@ -1,6 +1,6 @@
 ---
 title: "Project apps in browser tabs"
-description: "How /p:PORT shortcuts and command links resume after login and open host-loopback apps through a single Mew port or Mewlink, including authorization, browser isolation, WebSockets, and OAuth limitations."
+description: "How /p:PORT runs a host-loopback app directly on the Mew origin, how command links open apps in an isolated frame or through Mewlink, and how login, authorization, WebSockets, and OAuth limitations apply."
 created: "2026-12-01"
 updated: "2027-01-01"
 ---
@@ -11,17 +11,30 @@ Found servers in the command menu, configured web results, and explicit clicks o
 
 ## Direct and tunneled connections
 
-`GET /p:4321` opens `http://localhost:4321/` in the current tab. The shortcut accepts decimal ports 1–65535 without leading zeros. It preserves the app path and query, including parameters named `url` or `handoff`. The wrapper adds the browser fragment when it loads the frame. [User guide](../../../docs/guides/browser.md) · [ADR 0309](../decisions/0309-port-shortcuts.md).
+`GET /p:4321` opens `http://localhost:4321/` in the current tab. The shortcut accepts decimal ports 1–65535 without leading zeros. It preserves the app path, query and fragment, including parameters named `url` or `handoff`. [User guide](../../../docs/guides/browser.md) · [ADR 0309](../decisions/0309-port-shortcuts.md).
+
+### Shortcut pages
+
+The app is the top-level page under `/p:4321/`, without a frame or sandbox. It shares Mew's browser origin, so its scripts hold the signed-in owner's authority over Mew. [ADR 0310](../decisions/0310-shortcut-apps-on-mew-origin.md) records this choice. The source rewriting and client runtime described below map the app's root to the prefix and report the localhost address to app code.
+
+- **Authorization:** Every request passes the launch checks with the Mew login cookie. Writes also need an `Origin` that matches `Host`. Requests from one login share a session per app, which holds the app's cookies until the login ends or the host restarts.
+- **Missed addresses:** An address built at run time can lack the prefix, such as an image in a `srcdoc` frame. When the referring page is a shortcut, the host answers 307 to the same path under that prefix. Shortcut pages therefore use the `same-origin` referrer policy, and the sign-in screen sends no referrer.
+- **Storage:** `localStorage` and `sessionStorage` keys carry a prefix for the app's origin. `clear()` affects only that app. IndexedDB is shared with Mew. Service worker registration at the app's root fails because browsers reject the redirect.
+- **Links from other sites:** A request that the browser marks as `cross-site` or `same-site` receives a confirmation page. The app is contacted only after the owner follows its link. An OAuth callback from a provider shows this page too. Other sites cannot frame the app.
+
+### Login
 
 For HTML navigation to a shortcut or a command link, the host serves the [workspace login screen](browser-startup.md#runtime-authentication-and-storage-scope) at the requested URL when the owner needs to sign in or change a temporary password. Once the owner completes authentication, the browser reloads that URL. App fragments remain available to the app. For direct Mewlink sign-in, the tab saves the path, query and fragment in session storage before leaving for the central page. On return it consumes the saved value once and accepts only a same-origin preview entry. Without tab storage, the central flow returns to the workspace.
 
 Non-HTML requests still receive HTTP 403 when signed out. Denied terminal access, protected ports, expired preview resources and invalid handoff tickets also retain their error responses.
 
+### Isolated frame for command links
+
 The workspace opens `/__mew_app?url=…` on its current origin. The host validates the Mew login, terminal access, target scheme, loopback address, and port. It refuses the Mew listener and protected ports. A random session token identifies one upstream origin. The host connects to that origin on behalf of the tab, including same-origin WebSocket upgrades. A tunnel that already carries Mew HTTP and WebSocket traffic can carry these requests on the same port.
 
 For native iOS direct connections, the authenticated URLSession can request a single-use link for the selected app. The system browser redeems it within 60 seconds and receives the same isolated frame. The handoff carries no Mew login cookie. [iOS direct connection](ios-client.md#direct-connection-flow).
 
-The tab embeds the app in a sandbox with an opaque origin. The host rewrites local document, asset and module URLs, including computed dynamic imports used by Vite hot updates, and a client runtime maps common navigation, history, storage, and network calls to the app session. App cookies use a session-specific jar. The app cannot read the workspace document or its cookies. Browser rendering, layout, and input run on the viewing device. The compatibility layer supports common development apps. Sites that require their original browser origin, service workers, or a particular cross-origin authentication flow can behave differently.
+The tab embeds the app in a sandbox with an opaque origin. The host rewrites local document, asset and module URLs, including computed dynamic imports used by Vite hot updates, and a client runtime maps common navigation, history, storage, and network calls to the app session. App cookies use a session-specific jar. The app cannot read the workspace document or its cookies. Browser rendering, layout, and input run on the viewing device. The opaque origin also separates the app from its own child frames, so an app that scripts them must use its shortcut. The compatibility layer supports common development apps. Sites that require their original browser origin, service workers, or a particular cross-origin authentication flow can behave differently.
 
 ## Mewlink
 

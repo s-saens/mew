@@ -3,7 +3,7 @@ import type { IncomingMessage, Server } from 'node:http'
 import type { Http2SecureServer } from 'node:http2'
 import { createRequire } from 'node:module'
 import type { CookieJar } from 'tough-cookie'
-import { localAppTarget } from '../../shared/port-preview.ts'
+import { localAppTarget, PORT_PREVIEW_PREFIX } from '../../shared/port-preview.ts'
 import { accessChanges, canUse } from '../access-policy.ts'
 import { getSession } from '../auth.ts'
 import { resolveAuth } from '../reqAuth.ts'
@@ -43,6 +43,10 @@ export interface PreviewSession {
   expires: number
   active(): boolean
   account: string
+  /** The Mew login that opened a direct session. */
+  login: string | null
+  /** Served at /p:PORT on the Mew origin, outside the isolated frame. */
+  shortcut?: boolean
   handoff?: { key: string; target: URL; expires: number }
   cookies: CookieJar
   storage: { local: Map<string, string>; session: Map<string, string> }
@@ -75,7 +79,7 @@ export function openPreview(req: IncomingMessage, raw: unknown): { session: Prev
   const sessionId = remote ? null : sessionTokenFromRequest(req)
   const account = auth.email
   const session: PreviewSession = {
-    token: 'v1.' + randomBytes(32).toString('base64url'), account, origin: target.origin,
+    token: 'v1.' + randomBytes(32).toString('base64url'), account, login: sessionId, origin: target.origin,
     remote: !!remote, expires: Date.now() + TTL_MS, cookies: new (createRequire(import.meta.url)('tough-cookie') as typeof import('tough-cookie')).CookieJar(),
     storage: { local: new Map(), session: new Map() },
     active() {
@@ -88,6 +92,27 @@ export function openPreview(req: IncomingMessage, raw: unknown): { session: Prev
   if (sessions.size >= MAX_SESSIONS) throw new PreviewError(429, '열린 앱이 너무 많습니다. 다른 앱 탭을 닫아 주세요.')
   sessions.set(session.token, session)
   return { session, target }
+}
+
+/**
+ * /p:PORT carries no token, so every request passes the full launch check. Requests
+ * from one login share a session per app, which keeps the app's cookies until sign-out.
+ */
+export function openShortcut(req: IncomingMessage, raw: unknown): { session: PreviewSession; target: URL } {
+  const { session: opened, target } = openPreview(req, raw)
+  for (const session of sessions.values()) {
+    if (!session.shortcut || session.login !== opened.login || session.origin !== opened.origin || !activeSession(session)) continue
+    sessions.delete(opened.token)
+    return { session, target }
+  }
+  opened.shortcut = true
+  opened.expires = Infinity
+  return { session: opened, target }
+}
+
+/** The path on the Mew origin that stands for the root of the app. */
+export function previewBase(session: PreviewSession): string {
+  return session.shortcut ? '/p:' + (new URL(session.origin).port || 80) : PORT_PREVIEW_PREFIX + '/' + session.token
 }
 
 export function requirePreview(req: IncomingMessage, token: unknown, remote: boolean): PreviewSession {

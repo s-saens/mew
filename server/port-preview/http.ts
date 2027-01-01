@@ -2,10 +2,9 @@ import type { Request, Response as HttpResponse } from 'express'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { IncomingMessage } from 'node:http'
-import { PORT_PREVIEW_PREFIX } from '../../shared/port-preview.ts'
 import { previewHeaderAllowed } from '../../shared/remote-access.ts'
 import { previewDocument } from './documents.ts'
-import { PreviewError, previewAlive, type PreviewSession } from './session.ts'
+import { PreviewError, previewAlive, previewBase, type PreviewSession } from './session.ts'
 
 const REQUEST_HEADERS = ['accept', 'accept-language', 'content-type', 'if-modified-since', 'if-unmodified-since', 'if-match', 'if-none-match', 'range', 'last-event-id', 'user-agent']
 const RESPONSE_HEADERS = ['content-type', 'content-language', 'content-range', 'accept-ranges', 'content-disposition', 'last-modified']
@@ -62,6 +61,15 @@ export function directResponseHeaders(req: Request, res: HttpResponse) {
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
 }
 
+/** An app at /p:PORT is an ordinary page. Only other sites are kept from framing it. */
+function shortcutResponseHeaders(res: HttpResponse) {
+  res.removeHeader('Permissions-Policy')
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'")
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+  // The path lets the host return unprefixed requests to the app.
+  res.setHeader('Referrer-Policy', 'same-origin')
+}
+
 async function boundedBody(response: Response, passthrough?: { res: HttpResponse; signal: AbortSignal }) {
   const reader = Readable.fromWeb(response.body!)[Symbol.asyncIterator]()
   const parts: Uint8Array[] = []
@@ -106,12 +114,14 @@ export async function proxyAppHttp(req: Request, res: HttpResponse, session: Pre
       // Remote bytes are served only through the scoped channel on its separate app origin.
       res.removeHeader('Content-Security-Policy')
       res.removeHeader('X-Frame-Options')
-    } else directResponseHeaders(req, res)
+    } else if (session.shortcut) shortcutResponseHeaders(res)
+    else directResponseHeaders(req, res)
     const location = response.headers.get('location')
     if (location && response.status >= 300 && response.status < 400) {
       const next = new URL(location, target)
-      if (next.origin !== session.origin || next.username || next.password) throw new PreviewError(403, '다른 주소로의 프록시 리디렉션은 지원하지 않습니다.')
-      res.setHeader('Location', (remote ? '' : PORT_PREVIEW_PREFIX + '/' + session.token) + next.pathname + next.search + next.hash)
+      if (next.origin === session.origin && !next.username && !next.password) res.setHeader('Location', (remote ? '' : previewBase(session)) + next.pathname + next.search + next.hash)
+      else if (session.shortcut) res.setHeader('Location', next.href)
+      else throw new PreviewError(403, '다른 주소로의 프록시 리디렉션은 지원하지 않습니다.')
     }
     res.status(response.status)
     if (!response.body || req.method === 'HEAD') { res.end(); return }

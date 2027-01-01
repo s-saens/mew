@@ -15,11 +15,13 @@ If you know the port, append `/p:4321` to your Mew address. For example, `https:
 
 If you're signed out, Mew shows the login screen. After you sign in, the requested page opens automatically in the same tab. You need terminal access. Signing out ends access to the app.
 
+The app runs directly on your Mew address, so it looks and works as it does on `localhost`. Its scripts can also operate Mew, including the terminal. Use `/p:` only for apps you trust. When a link on another website leads to one of these addresses, Mew asks before opening the app. Service workers don't run there.
+
 On Mewlink, append the shortcut to the device address. If the launcher doesn't support the shortcut, use **Found servers**.
 
 Open the project's **▶ Command Button**. Under **Found servers**, select the address printed by the running command. For example, if the command prints `http://localhost:5173`, the app opens in a new browser tab on your device. You can also open a configured result from **Build**, **Deploy**, or **Results & release**, or click a local app link in the terminal. [Command buttons and results](commands.md).
 
-Use the same action whether you connected directly, through a tunnel to Mew's port, or through Mewlink. Mew carries the requests to the running app on its host. Leave the development server running while you use the tab. If the preview expires, open it again from the workspace. External result links open directly on their own websites.
+Use the same action whether you connected directly, through a tunnel to Mew's port, or through Mewlink. Mew carries the requests to the running app on its host. Leave the development server running while you use the tab. These links open the app in an isolated frame that can't operate Mew. If an app doesn't work there, such as an editor that reads its own embedded pages, open it with `/p:`. If the preview expires, open it again from the workspace. External result links open directly on their own websites.
 
 ## Login screen
 

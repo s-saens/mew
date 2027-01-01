@@ -3,7 +3,8 @@ import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { isDirectPreviewEntry, PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX, portPreviewShortcut } from '../shared/port-preview.ts'
 import { directResponseHeaders, frameCors, proxyAppHttp } from './port-preview/http.ts'
-import { closeDirectPreview, closePreview, consumePreviewHandoff, createPreviewHandoff, openPreview, pathOnOrigin, PreviewError, PreviewLoginRequired, requirePreview, type PreviewSession } from './port-preview/session.ts'
+import { checkOrigin } from './authRoutes.ts'
+import { closeDirectPreview, closePreview, consumePreviewHandoff, createPreviewHandoff, openPreview, openShortcut, pathOnOrigin, previewBase, PreviewError, PreviewLoginRequired, requirePreview, type PreviewSession } from './port-preview/session.ts'
 export { attachPortPreviewWebSocket } from './port-preview/websocket.ts'
 
 function previewError(error: unknown, _req: Request, res: Response, _next: NextFunction) {
@@ -17,34 +18,65 @@ function previewError(error: unknown, _req: Request, res: Response, _next: NextF
 
 const pathWithToken = (session: PreviewSession, target: URL) => PORT_PREVIEW_PREFIX + '/' + session.token + target.pathname + target.search + target.hash
 
+const html = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
+
+/** The /p:PORT prefix of the app page that sent this request. */
+function referringShortcut(req: Request): string | null {
+  const referer = req.headers.referer
+  if (!referer || !URL.canParse(referer)) return null
+  const url = new URL(referer)
+  return url.host === req.headers.host && portPreviewShortcut(url.pathname) ? url.pathname.split('/')[1] : null
+}
+
 /** Mounted before the ordinary Origin check: the isolated app frame has an opaque origin. */
 export function createPortPreviewMiddleware(): express.Router {
   const app = express.Router()
   const shortcutPath = /^\/p:.*$/
-  app.get([PORT_PREVIEW_ENTRY, shortcutPath], (req: Request, res: Response) => {
+  // Addresses that an app builds at run time, such as url(/logo.svg) in an inline
+  // style, miss the rewriting and lose the prefix. Send them back to that app.
+  app.use((req, res, next) => {
+    const app = /^\/(?:p:|__mew_)/.test(req.url) ? null : referringShortcut(req)
+    if (app) res.set('Cache-Control', 'no-store').redirect(307, '/' + app + req.url)
+    else next()
+  })
+  // The app runs on the Mew origin with the owner's authority, like a page Mew itself serves.
+  app.all(shortcutPath, checkOrigin, async (req: Request, res: Response) => {
+    const { session, target } = openShortcut(req, portPreviewShortcut(req.url))
+    // A link on another site could aim an app's own flaw at Mew. Make the owner confirm it.
+    if (!['none', 'same-origin', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) {
+      res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" }).status(403).type('html')
+        .send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + target.host + '</title>'
+          + '<p>다른 사이트의 링크가 ' + target.host + ' 앱을 열려고 합니다. 이 앱은 Mew를 조작할 수 있으므로 믿을 수 있는 링크일 때만 여세요.</p><p><a href="' + html(req.url) + '">앱 열기</a></p>')
+      return
+    }
+    if (!req.path.slice(1).includes('/')) {
+      res.set('Cache-Control', 'no-store').redirect(302, previewBase(session) + target.pathname + target.search)
+      return
+    }
+    await proxyAppHttp(req, res, session, target, false)
+  })
+  app.get(PORT_PREVIEW_ENTRY, (req: Request, res: Response) => {
     if (req.method !== 'GET') { res.sendStatus(405); return }
-    const shortcut = shortcutPath.test(req.path)
-    const { session, target } = !shortcut && req.query.handoff !== undefined
+    const { session, target } = req.query.handoff !== undefined
       ? consumePreviewHandoff(req, req.query.handoff)
-      : openPreview(req, shortcut ? portPreviewShortcut(req.url) : req.query.url)
-    const url = pathWithToken(session, target).replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+      : openPreview(req, req.query.url)
+    const url = html(pathWithToken(session, target))
     const nonce = randomBytes(16).toString('base64')
     res.set('Content-Security-Policy', `default-src 'none'; frame-src 'self'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`)
     res.set('Cache-Control', 'private, no-store').set('Referrer-Policy', 'no-referrer')
     res.type('html').send('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
       target.host + '</title><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}body{overflow:hidden}</style></head><body>' +
       '<iframe title="' + target.host + '" sandbox="allow-scripts allow-forms allow-modals allow-downloads" referrerpolicy="no-referrer" ' +
-      (shortcut ? 'data-src' : 'src') + '="' + url + '"></iframe>' +
+      'src="' + url + '"></iframe>' +
       `<script nonce="${nonce}">
-      const frame = document.querySelector('iframe')
-      if (frame.dataset.src) frame.src = frame.dataset.src + location.hash
       addEventListener('pagehide', event => {
         if (!event.persisted) fetch('${PORT_PREVIEW_PREFIX}/control/${session.token}', {method: 'DELETE', keepalive: true}).catch(() => {})
       })</script></body></html>`)
-  }, (error: unknown, req: Request, res: Response, next: NextFunction) => {
+  })
+  app.use([PORT_PREVIEW_ENTRY, shortcutPath], (error: unknown, req: Request, res: Response, next: NextFunction) => {
     // Let the normal SPA handle sign-in at the original URL. API and resource
     // requests must keep their error responses, as must permission failures.
-    if (error instanceof PreviewLoginRequired && isDirectPreviewEntry(req.path) && req.headers.accept?.includes('text/html')) {
+    if (error instanceof PreviewLoginRequired && isDirectPreviewEntry(req.baseUrl + req.path) && req.headers.accept?.includes('text/html')) {
       res.set('Referrer-Policy', 'no-referrer')
       next()
     } else next(error)

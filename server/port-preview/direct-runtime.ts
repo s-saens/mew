@@ -1,4 +1,4 @@
-// This function runs inside the opaque app frame. It has no Mew session or parent APIs.
+// Runs in the page of a directly connected app: the opaque preview frame, or /p:PORT on the Mew origin.
 export const directPreviewRuntime = String.raw`
 function installDirectPreview(config) {
   const nativeOrigin = location.origin
@@ -146,7 +146,38 @@ function installDirectPreview(config) {
   const control = message => nativeFetch(config.controlPath, {
     method: 'POST', body: JSON.stringify({ ...message, url: current() }), keepalive: true,
   }).catch(() => {})
+  // Apps at /p:PORT share the browser's storage with Mew and each other.
+  const prefixedStorage = native => {
+    const prefix = config.storagePrefix
+    const keys = () => Object.keys(native).filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length))
+    const methods = {
+      key: index => keys()[Number(index)] ?? null,
+      getItem: key => native.getItem(prefix + key),
+      setItem(key, value) { native.setItem(prefix + key, value) },
+      removeItem(key) { native.removeItem(prefix + key) },
+      clear() { for (const key of keys()) native.removeItem(prefix + key) },
+    }
+    return new Proxy(methods, {
+      get(target, key) {
+        if (key === 'length') return keys().length
+        return Object.hasOwn(target, key) || typeof key === 'symbol' ? target[key] : target.getItem(key) ?? undefined
+      },
+      set(target, key, value) { target.setItem(key, value); return true },
+      deleteProperty(target, key) { target.removeItem(key); return true },
+      has: (target, key) => Object.hasOwn(target, key) || typeof key === 'string' && target.getItem(key) !== null,
+      ownKeys: target => [...Object.keys(target), ...keys().filter(key => !Object.hasOwn(target, key))],
+      getOwnPropertyDescriptor(target, key) {
+        if (Object.hasOwn(target, key)) return { ...Reflect.getOwnPropertyDescriptor(target, key), enumerable: false }
+        const value = typeof key === 'string' ? target.getItem(key) : null
+        return value === null ? undefined : { configurable: true, enumerable: true, writable: true, value }
+      },
+    })
+  }
   for (const kind of ['local', 'session']) {
+    if (config.storagePrefix) {
+      Object.defineProperty(window, kind + 'Storage', { configurable: true, value: prefixedStorage(window[kind + 'Storage']) })
+      continue
+    }
     const values = new Map(config.storage[kind])
     const store = {
       get length() { return values.size },
