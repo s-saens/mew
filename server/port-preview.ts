@@ -41,14 +41,18 @@ export function createPortPreviewMiddleware(): express.Router {
   })
   // The app runs on the Mew origin with the owner's authority, like a page Mew itself serves.
   app.all(shortcutPath, checkOrigin, async (req: Request, res: Response) => {
-    const { session, target } = openShortcut(req, portPreviewShortcut(req.url))
-    // A link on another site could aim an app's own flaw at Mew. Make the owner confirm it.
+    // A link on another site could aim an app's own flaw at Mew. Make the owner confirm
+    // it before signing in, because the reload after sign-in no longer shows its source.
     if (!['none', 'same-origin', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) {
+      const host = html('localhost:' + req.path.split('/')[1].slice(2))
       res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" }).status(403).type('html')
-        .send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + target.host + '</title>'
-          + '<p>다른 사이트의 링크가 ' + target.host + ' 앱을 열려고 합니다. 이 앱은 Mew를 조작할 수 있으므로 믿을 수 있는 링크일 때만 여세요.</p><p><a href="' + html(req.url) + '">앱 열기</a></p>')
+        .send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + host + '</title>'
+          + '<p>다른 사이트의 링크가 ' + host + ' 앱을 열려고 합니다. 이 앱은 Mew를 조작할 수 있으므로 믿을 수 있는 링크일 때만 여세요.</p><p><a href="' + html(req.url) + '">앱 열기</a></p>')
       return
     }
+    // A worker would outlive this app on a port that another app may use next.
+    if (req.headers['service-worker']) { res.sendStatus(403); return }
+    const { session, target } = openShortcut(req, portPreviewShortcut(req.url))
     if (!req.path.slice(1).includes('/')) {
       res.set('Cache-Control', 'no-store').redirect(302, previewBase(session) + target.pathname + target.search)
       return

@@ -105,6 +105,7 @@ test('port shortcuts require a live login and only open the selected localhost a
       res.writeHead(302, { Location: req.url === '/inside' ? '/next?q=1' : 'https://example.test/login' }); res.end(); return
     }
     res.setHeader('Set-Cookie', 'app=one')
+    if (req.url === '/page') { res.setHeader('content-type', 'text/html'); res.end('<p>page</p>'); return }
     res.end(req.url + ' ' + (req.headers.cookie ?? ''))
   }), t)
   const local = 'http://localhost:' + new URL(upstream).port
@@ -140,12 +141,35 @@ test('port shortcuts require a live login and only open the selected localhost a
   assert.equal(lost.headers.get('location'), base + '/api/doc?q=1')
   assert.equal((await get('/api/doc', { referer: 'https://other.test' + base + '/' })).status, 404)
 
+  // The page holds a session token. It must be useless without the login that opened the page.
+  const document = await (await get(shortcut + '/page')).text()
+  const token = /__mew_port_preview\/control\/(v1\.[\w-]+)/.exec(document)![1]
+  const other = 'mew_session=' + createSession(owner.email)
+  const control = JSON.stringify({ kind: 'cookie', cookie: 'app=two', url: local + '/' })
+  const save = (init: RequestInit) => fetch(mew + '/__mew_port_preview/control/' + token, { method: 'POST', body: control, ...init })
+  const socket = async (headers: Record<string, string>) => {
+    const client = new WebSocket(mew.replace('http', 'ws') + PORT_PREVIEW_WS_PREFIX + '/' + token + '/', { headers })
+    client.on('error', () => {})
+    const [response] = await once(client, 'unexpected-response').then(([, res]) => [res as http.IncomingMessage])
+    return response.statusCode
+  }
+  for (const headers of [{}, { cookie: other }]) {
+    assert.equal((await fetch(mew + '/__mew_port_preview/' + token + '/', { headers })).status, 403)
+    assert.equal((await save({ headers })).status, 403)
+    assert.equal(await socket(headers as Record<string, string>), 403)
+  }
+  for (const origin of ['https://other.test', 'null']) assert.equal(await socket({ cookie, origin }), 403)
+  assert.equal((await save({ headers })).status, 204)
+
   const count = requests.length
+  assert.equal((await get(shortcut + '/app-worker.js', { 'service-worker': 'script' })).status, 403)
   assert.equal((await get(shortcut + '/save', { origin: 'https://other.test' }, { method: 'POST' })).status, 403)
   for (const site of ['cross-site', 'same-site']) {
-    const confirm = await get(shortcut + '/docs?q="<b>', { 'sec-fetch-site': site })
-    assert.equal(confirm.status, 403)
-    assert.match(await confirm.text(), new RegExp('<a href="' + base + '/docs\\?q=%22%3Cb%3E">'))
+    for (const session of [cookie, '']) {
+      const confirm = await get(shortcut + '/docs?q="<b>', { 'sec-fetch-site': site, accept: 'text/html', cookie: session })
+      assert.equal(confirm.status, 403)
+      assert.match(await confirm.text(), new RegExp('<a href="' + base + '/docs\\?q=%22%3Cb%3E">'))
+    }
   }
   assert.equal(requests.length, count)
   await get(shortcut + '/save', { origin: mew, 'sec-fetch-site': 'same-origin' }, { method: 'POST', body: 'x' })

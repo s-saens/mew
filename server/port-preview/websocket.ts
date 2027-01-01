@@ -37,6 +37,9 @@ export function attachPortPreviewWebSocket(server: Server | Http2SecureServer) {
     void (async () => {
       const [, token, path] = /^\/__mew_port_preview_ws\/([^/]+)(\/.*)?$/.exec(address.pathname) ?? []
       const session = requirePreview(req, remote ? address.searchParams.get('token') : token, remote)
+      // Compare hosts only, like checkOrigin: a TLS proxy may not report the original scheme.
+      const { origin, host } = req.headers
+      if (session.shortcut && origin !== undefined && (!URL.canParse(origin) || new URL(origin).host !== host)) throw new PreviewError(403, '허용되지 않은 Origin입니다.')
       const target = pathOnOrigin(session, remote ? address.searchParams.get('path') || '/' : (path ?? '/') + address.search)
       const cookie = await session.cookies.getCookieString(target.href)
       if (socket.destroyed || !previewAlive(session)) { reject(socket, 403); return }

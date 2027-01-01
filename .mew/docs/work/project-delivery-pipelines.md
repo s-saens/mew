@@ -72,3 +72,13 @@ A document editor on port 4321 reported `Cannot read properties of null (reading
 The running editor was opened on `localhost` and through an isolated Mew host at a phone-sized viewport, with write requests blocked. Screenshots of its 2-page and 23-page documents were byte-identical, with the same loaded fonts and images and no console errors. Saving and PDF export were not exercised against the real documents.
 
 Chromium tests cover child frames, unprefixed images, storage kept apart from Mew, modules, POST, WebSocket, route changes with reload, and sign-in. Request tests cover cookies, redirects, foreign origins, the confirmation page and logout. No production build, deployment or restart took place.
+
+### Shortcut security review
+
+The review treated local apps as trusted and looked for ways in from outside. Attack scripts against an isolated host reproduced three faults in `6513eb26`, which was already running on the owner's host:
+
+- The session token in an app page worked without the login cookie, for as long as the login lasted. Anyone who obtained the page source could reach the app. The token now requires the login that opened the page.
+- A signed-out owner who followed a link from another site went straight to sign-in and then to the app, without the confirmation page. Confirmation now comes first.
+- An app could register a service worker through a relative path. The host now refuses worker scripts.
+
+Requests without a login, or with an invalid one, could not reach an app through seven HTTP methods and seven spellings of the address. Unauthenticated requests to the public Mew address for the app, its API, project data and the terminal socket were refused, and no response came from the CDN cache. The fixes are not built, deployed or running yet.

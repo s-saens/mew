@@ -17,10 +17,10 @@ Found servers in the command menu, configured web results, and explicit clicks o
 
 The app is the top-level page under `/p:4321/`, without a frame or sandbox. It shares Mew's browser origin, so its scripts hold the signed-in owner's authority over Mew. [ADR 0310](../decisions/0310-shortcut-apps-on-mew-origin.md) records this choice. The source rewriting and client runtime described below map the app's root to the prefix and report the localhost address to app code.
 
-- **Authorization:** Every request passes the launch checks with the Mew login cookie. Writes also need an `Origin` that matches `Host`. Requests from one login share a session per app, which holds the app's cookies until the login ends or the host restarts.
+- **Authorization:** Every request passes the launch checks with the Mew login cookie. Writes also need an `Origin` that matches `Host`. Requests from one login share a session per app, which holds the app's cookies until the login ends or the host restarts. The page contains that session's token for WebSockets and cookie updates. The token works only together with the login that opened the page, and WebSockets follow the same `Origin` rule.
 - **Missed addresses:** An address built at run time can lack the prefix, such as an image in a `srcdoc` frame. When the referring page is a shortcut, the host answers 307 to the same path under that prefix. Shortcut pages therefore use the `same-origin` referrer policy, and the sign-in screen sends no referrer.
-- **Storage:** `localStorage` and `sessionStorage` keys carry a prefix for the app's origin. `clear()` affects only that app. IndexedDB is shared with Mew. Service worker registration at the app's root fails because browsers reject the redirect.
-- **Links from other sites:** A request that the browser marks as `cross-site` or `same-site` receives a confirmation page. The app is contacted only after the owner follows its link. An OAuth callback from a provider shows this page too. Other sites cannot frame the app.
+- **Storage:** `localStorage` and `sessionStorage` keys carry a prefix for the app's origin. `clear()` affects only that app. IndexedDB is shared with Mew. The host refuses service worker scripts, because a worker would stay active for the next app on the same port.
+- **Links from other sites:** A request that the browser marks as `cross-site` or `same-site` receives a confirmation page, before sign-in if the owner is signed out. The app is contacted only after the owner follows its link. Browsers don't mark links opened from another program, such as a messenger, so those open without confirmation. An OAuth callback from a provider shows this page too. Other sites cannot frame the app.
 
 ### Login
 

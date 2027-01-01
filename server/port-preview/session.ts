@@ -119,6 +119,9 @@ export function requirePreview(req: IncomingMessage, token: unknown, remote: boo
   const session = typeof token === 'string' ? sessions.get(token) : undefined
   if (!session || !activeSession(session) || remote !== session.remote || remote !== !!remoteContext(req)) throw new PreviewError(403, '앱 세션이 만료되었습니다. 명령 메뉴에서 다시 열어 주세요.')
   const auth = resolveAuth(req)
+  // The frame has no Mew cookie, so its short-lived token stands alone. A shortcut
+  // page has the cookie, and its token lasts as long as the login.
+  if (session.shortcut && (!auth.email || sessionTokenFromRequest(req) !== session.login)) throw new PreviewError(403, '앱 연결 권한이 없습니다.')
   if (remote && (!remoteTransport(req) || remoteContext(req)?.capability !== 'port-preview' || auth.email !== session.account)) throw new PreviewError(403, '앱 연결 권한이 없습니다.')
   if (auth.email && (auth.email !== session.account || !canUse(auth, 'terminal'))) throw new PreviewError(403, '앱 연결 권한이 없습니다.')
   return session
