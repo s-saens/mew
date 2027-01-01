@@ -2,7 +2,7 @@
 title: "Managed skill library"
 description: "Defines common and project skill resolution, enablement, imports, defaults, management APIs, composer search and compact ACP catalog delivery with separate handling for packaged and edited skills. Distinguishes native adapter controls from guidance and filesystem access."
 created: "2026-11-05"
-updated: "2026-12-28"
+updated: "2027-01-01"
 ---
 
 ## Ownership and resolution
@@ -42,7 +42,7 @@ Common settings are shared by accounts using the server OS user. The API require
 - **Other paths** — retain descriptions and explicit paths, including edited common copies with a built-in name.
 - **Resolution** — selected skill wrappers, documentation routing and commit instructions use the same active inventory.
 
-The composer `/` menu matches enabled skill names case-insensitively anywhere in the name. `@` mentions retain prefix matching. `server/skills.ts` uses the library resolver for suggestions and selected skills. Documentation routing receives only enabled resolved entrypoints and preserves project language requirements. The optional commit workflow uses the enabled resolved commit source; disabling it leaves the built-in Git plan format and execution validation available without applying the disabled workflow.
+The composer `/` menu matches enabled skill names case-insensitively anywhere in the name. `@` mentions retain prefix matching. `src/components/skill-suggestions-cache.ts` keeps the last list in memory for each client, working directory, and runtime, and sessions share it. Opening `/` shows that list at once and rereads the library in the background, so skills copied directly into a managed folder appear without a page reload. A session also rereads on mount and after management changes. Failed rereads keep the known list, and a late older response never replaces a newer one. `server/skills.ts` uses the library resolver for suggestions and selected skills. Documentation routing receives only enabled resolved entrypoints and preserves project language requirements. The optional commit workflow uses the enabled resolved commit source; disabling it leaves the built-in Git plan format and execution validation available without applying the disabled workflow.
 
 Mew supplies the current active skill catalog and selection policy at each ACP prompt, including queued requests when they execute. The policy remains independent of the automatic project-document guidance setting. Disabled skills and unimported external candidates are not eligible for automatic selection. A parent documentation workflow can read its packaged dependencies for its requested task without exposing them as independent general writing instructions.
 

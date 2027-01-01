@@ -128,6 +128,7 @@ import { MentionTextarea, type MentionFileSearch, type MentionOption, type Trigg
 import { agentInputMentionOptions, agentInputProjectMentionOptions } from '../utils/agentInputMentions'
 import { useAgentMentionTree } from '../hooks/use-agent-mention-tree'
 import { cachedProjectCatalog, loadProjectCatalogProgressive } from './project-catalog-cache'
+import { useSkillSuggestions } from './skill-suggestions-cache'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
 import { RuntimeSettingsButton } from './RuntimeSettingsModal'
 import { AgentAccountCard } from './AgentAccountCard'
@@ -3804,7 +3805,8 @@ function AgentSessionView({
   const [confirmedModes, setModes] = useState<ModeState | null>(() => initialControls.modes)
   const [confirmedThinking, setThinking] = useState<ThinkingState | null>(() => initialControls.thinking)
   const { models, modes, thinking, fastMode, selectFastMode, selectModel, selectMode, selectThinking, acknowledge: acknowledgeSelection, reset: resetSelection } = useAgentControlSelection(runtime, confirmedModels, confirmedModes, confirmedThinking)
-  const [skills, setSkills] = useState<SkillSummary[]>([])
+  const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
+  const skills = useSkillSuggestions(fetchSkills, cwd, runtime, mentionTrigger === '/')
   const [meta, setMeta] = useState<SessionMeta | null>(null)
   const [cachedQueue, setCachedQueue] = useState<CachedQueue | null>(null)
   const cli = useAgentCommands({ runtime, cwd, sessionId: meta?.sessionId ?? resumeSessionId ?? '' }, allowTerminal)
@@ -5556,24 +5558,6 @@ function AgentSessionView({
     measure()
     return () => observer.disconnect()
   }, [active, conversationLoading, expanded, timeline])
-  useEffect(() => {
-    let alive = true
-    const load = () => fetchSkills(cwd, runtime)
-      .then((res) => {
-        if (alive) setSkills(res.skills)
-      })
-      .catch(() => {
-        if (alive) setSkills([])
-      })
-    void load()
-    window.addEventListener('mew:harness-changed', load)
-    return () => {
-      alive = false
-      window.removeEventListener('mew:harness-changed', load)
-    }
-  }, [cwd, runtime, fetchSkills])
-
-  const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
   const mentionApi = otherProjectApi ?? api
   const { searchWorkspaceMentionPaths } = mentionApi
   const mentionsEnabled = active && !composerCliMode

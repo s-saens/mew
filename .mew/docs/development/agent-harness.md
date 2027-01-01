@@ -21,7 +21,7 @@ The [managed skill library](skill-library.md) owns active skills, common/project
 
 ## Input fields and APIs
 
-`GET /api/skills?cwd=...&runtime=...` returns enabled effective library skills. Native folders supply external import candidates rather than automatically active skills. Project definitions and on/off overrides take precedence over common settings. Suggestions reload after management changes. Explicit selection, execution-time queue revalidation, documentation routing, and runtime policy follow the [skill library contract](skill-library.md).
+`GET /api/skills?cwd=...&runtime=...` returns enabled effective library skills. Native folders supply external import candidates rather than automatically active skills. Project definitions and on/off overrides take precedence over common settings. Suggestions reload after management changes and each time the `/` menu opens. Explicit selection, execution-time queue revalidation, documentation routing, and runtime policy follow the [skill library contract](skill-library.md).
 
 | API | Contract |
 | --- | --- |

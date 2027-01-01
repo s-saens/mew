@@ -2,7 +2,7 @@
 title: "Managed skill library implementation"
 description: "Records common/project skill management, unified enablement, native adapter controls, and completed local tests/build. Documents the unrelated repository link failures and remaining operational/provider verification limits."
 created: "2026-11-05"
-updated: "2026-11-05"
+updated: "2027-01-01"
 status: "completed"
 ---
 
@@ -28,3 +28,12 @@ No deployment, launcher execution, or application server start/stop/restart was 
 ## Composer skill search update
 
 The `/` skill menu now matches a case-insensitive substring of the skill name; `@` mentions keep prefix matching. The desktop and mobile Chromium fixture verified five `docs` matches, selection, and the existing mention behavior. The app type check passed; targeted lint reported warnings without errors. The documentation check passed all 820 descriptions but reported 36 existing missing links. No build, deployment, or server restart was performed.
+
+## Skill suggestion refresh update
+
+Open sessions kept the skill list they read on mount, so a skill copied directly into `<DATA_DIR>/skills` stayed missing from `/` until a page reload. Sessions now share an in-memory list, show it at once, and reread it each time `/` opens ([current contract](../development/skill-library.md#applying-the-current-inventory)).
+
+- Three unit tests and one Chromium test of the actual agent panel passed. The Chromium test failed against the previous panel code.
+- Type checks passed. Targeted lint exited successfully with existing warnings.
+- Twenty related UI test files ran against both the previous commit and this change. Twenty-one of 41 tests already failed on the previous commit. Two tests in `agent-command-ui.test.ts` failed only with the change during that loaded run, on a duplicate tab metadata request. Both passed three repeated runs on each version.
+- No build, deployment, or server restart was performed.
