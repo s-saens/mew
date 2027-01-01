@@ -25,7 +25,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     load(id) { if (id === 'virtual:mcp-manager.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-usage-select.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/agent-panel-popup.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-usage-select.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -217,6 +217,76 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
   }
 })
 
+test('the popup covers only its panel, leaves the rest usable and closes when the panel shows something else', { timeout: 60000 }, async t => {
+  const source = `import React from '${root}/node_modules/react/index.js';
+import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {AgentHarnessButtons} from '${root}/src/components/agent-harness-modal.tsx';
+import {AgentPopupHost} from '${root}/src/components/agent-panel-popup.tsx';
+function Fixture(){const [element,setElement]=React.useState(null),[surface,setSurface]=React.useState('a'),[onScreen,setOnScreen]=React.useState(true);
+window.setSurface=setSurface;window.setOnScreen=setOnScreen;
+return <div style={{display:'flex',height:'100vh'}}><input aria-label="editor" style={{width:300}}/><AgentPopupHost value={{element,onScreen,surface}}><section id="panel" style={{display:'flex',flexDirection:'column',width:window.innerWidth-300}}><header style={{height:36,display:'flex'}}><AgentHarnessButtons cwd="/project"/></header><div id="body" ref={setElement} className="relative min-h-0 flex-1 overflow-hidden"/></section></AgentPopupHost></div>}
+createRoot(document.getElementById('root')).render(<Fixture/>);`
+  const bundle = await build({ input: 'virtual:panel.tsx', write: false, platform: 'browser', onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+    name: 'panel-fixture',
+    resolveId(id) { if (id === 'virtual:panel.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
+    load(id) { if (id === 'virtual:panel.tsx') return source; if (id === 'virtual:style') return '' },
+  }] })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const content = (await Promise.all(['agent-settings-list', 'agent-panel-popup', 'agent-usage-select', 'mcp-manager', 'mcp-manager-fields', 'agent-harness-modal', 'shared-mcp-connection', '../../packages/ui/src/select-field'].map(file => fs.readFile(path.join(root, `src/components/${file}.tsx`), 'utf8')))).join('\n')
+  const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  await fs.mkdir('/tmp/mew-mcp-manager-review', { recursive: true })
+  for (const width of [720, 1300]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'ko-KR', reducedMotion: 'reduce' })
+    page.setDefaultTimeout(5000)
+    const usage = { common: true, project: null, enabled: true }
+    await page.route('http://mew-panel.test/**', async route => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+      if (url.pathname === '/api/agent/mcp-management') return route.fulfill({ json: { canManage: true, revision: { registry: '', common: '', project: '' }, projectRoot: '/project', groups: [], servers: [{ name: 'search', endpoint: 'https://example.com', transport: 'http', groupId: null, inferredGroup: false, usage, effectiveEnabled: true, connection: { status: 'connected', toolCount: 3 } }], cloudflare: { url: '', existingUnified: null, suggestedName: '', candidates: [] } } satisfies McpManagementInventory })
+      if (url.pathname === '/api/agent/mcp/status') return route.fulfill({ json: { name: 'search', status: 'connected', toolCount: 3 } })
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><style>${css}html,body{margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
+    })
+    await page.goto('http://mew-panel.test/')
+    const opener = page.getByRole('button', { name: 'MCP 관리', exact: true }), dialog = page.getByRole('dialog')
+    await opener.click()
+    await page.getByRole('button', { name: 'search', exact: true }).click()
+    const popup = page.locator('[data-agent-panel-popup]')
+    assert.deepEqual(await popup.boundingBox(), await page.locator('#body').boundingBox(), 'the popup fills the panel body only')
+    assert.equal(await popup.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(16px)')
+    assert.equal(await page.getByLabel('연결 검색').isVisible(), width === 1300, 'the panel width decides whether the list stays beside the details')
+    await page.screenshot({ path: `/tmp/mew-mcp-manager-review/panel-${width}.png` })
+    const editor = page.getByRole('textbox', { name: 'editor', exact: true })
+    await editor.click()
+    await page.keyboard.type('still usable')
+    await page.keyboard.press('Escape')
+    assert.equal(await editor.inputValue(), 'still usable')
+    assert.equal(await dialog.count(), 1, 'Esc outside the panel belongs to the editor')
+    await page.evaluate('window.setOnScreen(false)')
+    await page.waitForTimeout(200) // let the overlay registration follow the panel
+    await opener.focus()
+    await page.keyboard.press('Escape')
+    assert.equal(await dialog.count(), 1, 'a hidden panel does not take Esc')
+    await page.evaluate('window.setOnScreen(true)')
+    await page.waitForTimeout(200) // let the overlay registration follow the panel
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await opener.click()
+    await page.getByRole('button', { name: '연결 추가', exact: true }).click()
+    await page.getByRole('button', { name: '웹 주소', exact: true }).click()
+    await page.getByRole('textbox', { name: '연결 이름', exact: true }).fill('draft')
+    await page.evaluate('window.setSurface("b")')
+    await page.getByRole('alertdialog').getByRole('button', { name: '계속 편집', exact: true }).click()
+    assert.equal(await page.getByRole('textbox', { name: '연결 이름', exact: true }).inputValue(), 'draft', 'a draft survives until it is discarded')
+    await page.evaluate('window.setSurface("c")')
+    await page.getByRole('alertdialog').getByRole('button', { name: '변경 버리기', exact: true }).click()
+    await dialog.waitFor({ state: 'detached' })
+    await page.close()
+  }
+})
+
 test('stdio onboarding, save-and-connect, direct browser OAuth, session sync, and post-import flows work cleanly', { timeout: 90000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -249,7 +319,7 @@ createRoot(document.getElementById('root')).render(
   })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const content = (await Promise.all([
-    'src/components/agent-settings-list.tsx',
+    'src/components/agent-settings-list.tsx', 'src/components/agent-panel-popup.tsx',
     'src/components/mcp-manager.tsx',
     'src/components/agent-usage-select.tsx',
     'src/components/mcp-manager-fields.tsx',

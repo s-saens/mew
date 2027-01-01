@@ -1,18 +1,17 @@
 import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { ArrowLeft, BookStack, Download, EditPencil, PlugTypeA, Plus, RefreshDouble, Trash, Xmark } from 'iconoir-react'
-import { canAutoFocusInput, SelectField, useOverlayDismiss } from '@mew/ui'
+import { canAutoFocusInput, SelectField } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
-import { popupBackdrop, popupBox, popupContainer, pressedBackdrop, roundButton, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
+import { AgentPanelPopup, popupIsNarrow } from './agent-panel-popup'
+import { popupDetail, popupList, roundButton, settingsInput, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
 import { reachUsage, usageReach, UsageSelect, useUsageCopy, type UsageReach } from './agent-usage-select'
 import { skillLibraryCopy } from './skill-library-copy'
 import type { SkillLibraryDetail, SkillLibraryInventory, SkillLibraryItem, SkillLibraryMutation, SkillScope } from '../../shared/skill-library'
 
 const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 const initialContent = '---\nname: my-skill\ndescription: Describe when to use this skill.\n---\n\n# Instructions\n'
 type View = 'installed' | 'external' | 'defaults'
 
@@ -43,13 +42,8 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
     else action()
   }
   const close = () => { if (confirmation) setConfirmation(null); else guarded(onClose) }
-  useOverlayDismiss(close)
 
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    if (canAutoFocusInput()) searchRef.current?.focus()
-    return () => { if (opener?.isConnected) opener.focus() }
-  }, [])
+  useEffect(() => { if (canAutoFocusInput()) searchRef.current?.focus() }, [])
   useEffect(() => {
     if (!confirmation) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -81,7 +75,7 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
     return () => controller.abort()
   }, [cwd, selectedId, reload, fetchSkillLibraryDetail])
   useEffect(() => {
-    if (showingDetail && (creating || window.matchMedia('(max-width: 767px)').matches)) headingRef.current?.focus()
+    if (showingDetail && (creating || popupIsNarrow(dialog.current))) headingRef.current?.focus()
     else if (!showingDetail && hadDetail.current && canAutoFocusInput()) searchRef.current?.focus()
     hadDetail.current = showingDetail
   }, [showingDetail, selectedId, creating])
@@ -127,15 +121,7 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
   const open = (id: string) => guarded(() => { reset(); setSelectedId(id) })
   const emptyMessage = (text: string) => <p className="m-auto py-8 text-center text-xs text-ink-secondary">{text}</p>
 
-  return createPortal(<div data-cmd-overlay data-popup-backdrop className={popupBackdrop} onMouseDown={event => { if (pressedBackdrop(event.target)) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} className={`${popupContainer} ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
-      if (event.key !== 'Tab') return
-      const focusRoot = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
-      const nodes = Array.from(focusRoot?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
-      const first = nodes[0], last = nodes.at(-1)
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
-    }}>
+  return <AgentPanelPopup dialogRef={dialog} label={uiText('에이전트 확장 관리')} wide={showingDetail} onClose={close}>
       <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-2">
         <h2 className="sr-only">{uiText('에이전트 확장')}</h2>
         <SettingsTabs label={uiText('확장 종류')} className="shrink-0" value="skills" onChange={value => { if (value === 'mcp') guarded(onSwitchMcp) }} options={[{ value: 'skills', label: 'Skills', icon: BookStack }, { value: 'mcp', label: 'MCP', icon: PlugTypeA }]} />
@@ -147,9 +133,9 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
       {error && <div role="alert" className="shrink-0 rounded border border-danger/40 bg-surface/90 px-3 py-1.5 text-xs text-danger-ink">{error}<button type="button" className={`${button} ml-2`} disabled={busy} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}>{uiText('다시 불러오기')}</button></div>}
       {notice && <p role="status" className="shrink-0 px-1 text-xs text-ink-secondary">{notice}</p>}
       <div className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
-        <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
+        <aside className={popupList(showingDetail)}>
           {!showingDetail && <p className="shrink-0 px-1 text-xs text-ink-secondary">{copy.intro}</p>}
-          <div className="flex shrink-0 items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" aria-label={copy.add} data-tip={showingDetail ? copy.add : undefined} className={showingDetail ? roundButton : `${button} mew-accent-button shrink-0 !rounded-full px-3`} disabled={busy || loading} onClick={() => guarded(create)}><Plus width={14} height={14} aria-hidden />{!showingDetail && copy.add}</button></div>
+          <div className="flex shrink-0 items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" aria-label={copy.add} data-tip={showingDetail ? copy.add : undefined} className={showingDetail ? roundButton : `${button} mew-accent-button shrink-0`} disabled={busy || loading} onClick={() => guarded(create)}><Plus width={14} height={14} aria-hidden />{!showingDetail && copy.add}</button></div>
           <div className="shrink-0"><SettingsTabs label={copy.title} value={shownView} disabled={busy} onChange={value => guarded(() => { reset(); setView(value) })}
             options={[{ value: 'installed', label: copy.installed, count: inventory?.items.length }, { value: 'external', label: copy.external, count: inventory?.candidates.length }, ...(removedDefaults.length ? [{ value: 'defaults' as const, label: copy.defaults, count: removedDefaults.length }] : [])]} /></div>
           <div aria-label={copy[shownView]} aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
@@ -161,16 +147,16 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
               <p className="px-1 text-[11px] leading-4 text-ink-secondary">{copy.externalHint}</p>
               {!candidates.length && emptyMessage(search ? uiText('검색 결과가 없습니다.') : copy.externalEmpty)}
               {candidates.length > 0 && <SettingsList>{candidates.map(item => <SettingsRow key={item.id} icon={Download} title={item.name} label={`${item.name} ${item.label}`} selected={selectedId === item.id} onOpen={() => open(item.id)}
-                end={<>{!showingDetail && item.label}{item.importable && <button type="button" className={`${button} pointer-events-auto border border-edge-bright`} aria-label={`${item.name} ${item.label} ${copy.import}`} disabled={busy || loading} onClick={() => guarded(() => void mutate({ action: 'import', id: item.id, revision: item.revision, scope: 'common' }))}>{copy.import}</button>}</>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
+                end={<>{!showingDetail && item.label}{item.importable && <button type="button" className={`${button} pointer-events-auto border border-edge-strong`} aria-label={`${item.name} ${item.label} ${copy.import}`} disabled={busy || loading} onClick={() => guarded(() => void mutate({ action: 'import', id: item.id, revision: item.revision, scope: 'common' }))}>{copy.import}</button>}</>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </> : <>
               {!defaults.length && search && emptyMessage(uiText('검색 결과가 없습니다.'))}
               {defaults.length > 0 && <SettingsList>{defaults.map(item => <SettingsRow key={item.name} icon={BookStack} title={item.name}
-                end={<button type="button" className={`${button} pointer-events-auto border border-edge-bright`} aria-label={`${item.name} ${copy.restore}`} disabled={busy} onClick={() => void mutate({ action: 'restore', name: item.name })}>{copy.restore}</button>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
+                end={<button type="button" className={`${button} pointer-events-auto border border-edge-strong`} aria-label={`${item.name} ${copy.restore}`} disabled={busy} onClick={() => void mutate({ action: 'restore', name: item.name })}>{copy.restore}</button>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </>}
           </div>
           {!!inventory?.warnings.length && <details className="max-h-36 shrink-0 overflow-auto px-1 text-xs text-ink-secondary"><summary className="cursor-pointer">{uiText('확인이 필요한 위치')}{inventory.warnings.length}{uiText('개')}</summary>{inventory.warnings.map(warning => <p key={warning} className="mt-2 select-text break-all">{warning}</p>)}</details>}
         </aside>
-        {showingDetail && <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${popupBox}`}>
+        {showingDetail && <main className={`${popupDetail} overflow-hidden`}>
             <div className="shrink-0 space-y-2 border-b border-edge p-3">
               <div className="flex items-center gap-1"><button type="button" className={`${button} -ml-1`} aria-label={uiText('목록으로')} data-tip={uiText('목록으로')} onClick={() => guarded(reset)}><ArrowLeft width={16} height={16} aria-hidden /></button><h3 ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-sm font-semibold outline-none">{creating ? copy.newSkill : selected?.name ?? candidate?.name}</h3>
                 {selected && !editing && <><button type="button" className={button} aria-label={copy.editing} data-tip={copy.editing} disabled={busy || !detail || !selected.editable} onClick={() => setEditing(true)}><EditPencil width={16} height={16} aria-hidden /></button><button type="button" className={`${button} !text-danger-strong`} aria-label={uiText('삭제')} data-tip={uiText('삭제')} disabled={busy || !detail} onClick={() => setConfirmation({ text: selected.source === 'builtin' ? copy.removeBuiltin : copy.removeManaged, label: uiText('삭제'), action: () => { void mutate({ action: 'delete', id: selected.id, revision: detail?.revision }) } })}><Trash width={16} height={16} aria-hidden /></button></>}
@@ -179,7 +165,7 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
               {selected && !editing && <UsageSelect value={reachOf(selected)} options={selected.scope === 'project' ? ['here', 'off'] : undefined} disabled={busy || loading || !detail} onChange={reach => setReach(selected, reach)} />}
               {(creating || candidate) && <div className="flex items-center gap-2"><SelectField compact label={copy.storageScope} value={scope} disabled={busy} className="min-w-0 flex-1" onChange={value => setScope(value as SkillScope)} options={scopeOptions} />{candidate && <button type="button" className={`${button} mew-accent-button`} disabled={busy || !detail || !candidate.importable} title={candidate.reason} onClick={() => void mutate({ action: 'import', id: candidate.id, revision: detail?.revision, scope })}><Download width={14} height={14} aria-hidden />{copy.import}</button>}</div>}
               {candidate?.reason && <p className="text-xs text-ink-secondary">{candidate.reason}</p>}
-              {creating && <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.name}</span><input aria-label={copy.name} className={`${input} w-full`} value={name} disabled={busy} onChange={event => { const next = event.target.value; setContent(value => value.replace(`\nname: ${name || 'my-skill'}\n`, `\nname: ${next || 'my-skill'}\n`)); setName(next) }} placeholder="my-skill" /></label>}
+              {creating && <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.name}</span><input aria-label={copy.name} className={`${settingsInput} w-full`} value={name} disabled={busy} onChange={event => { const next = event.target.value; setContent(value => value.replace(`\nname: ${name || 'my-skill'}\n`, `\nname: ${next || 'my-skill'}\n`)); setName(next) }} placeholder="my-skill" /></label>}
             </div>
             {!creating && !detail ? <p role="status" className="p-3 text-xs text-ink-secondary">{error ? uiText('내용을 불러오지 못했습니다.') : uiText('내용을 불러오는 중…')}</p> : <>
               {editing || creating ? <textarea ref={editorRef} aria-label={copy.content} spellCheck={false} disabled={busy} value={content} onChange={event => setContent(event.target.value)} className="min-h-32 min-w-0 flex-1 resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" /> : <pre tabIndex={0} aria-label={copy.content} className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-transparent p-3 font-mono text-xs leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-accent">{detail?.content}</pre>}
@@ -188,6 +174,5 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
             </>}
         </main>}
       </div>
-    </div>
-  </div>, document.body)
+  </AgentPanelPopup>
 }

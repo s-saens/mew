@@ -36,7 +36,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-guidance-settings.tsx', 'src/components/agent-capacity-retry-fields.tsx', 'src/components/agent-settings-list.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-guidance-settings.tsx', 'src/components/agent-capacity-retry-fields.tsx', 'src/components/agent-settings-list.tsx', 'src/components/agent-panel-popup.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]) + await fs.readFile(`${root}/src/components/agent-guidance-settings.css`, 'utf8')
   const browser = await connectTestBrowser()
@@ -123,11 +123,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await field('답변 길이').waitFor()
       for (const name of ['응답 언어', '커밋 언어']) assert.equal(await field(name).count(), 0, 'languages are edited in Settings')
       const guidanceBounds = (await dialog.boundingBox())!
-      assert.ok(guidanceBounds.width === Math.min(576, width - 24) && guidanceBounds.height >= (width >= 768 ? 670 : 780), JSON.stringify(guidanceBounds))
+      assert.ok(guidanceBounds.width === Math.min(576, width - 16) && guidanceBounds.height >= 780, JSON.stringify(guidanceBounds))
       assert.deepEqual(await dialog.evaluate(el => {
         const view = el.ownerDocument.defaultView!, box = view.getComputedStyle(el)
-        return [box.backgroundColor === 'rgba(0, 0, 0, 0)', box.borderTopColor === 'rgba(0, 0, 0, 0)', box.boxShadow === 'none', view.getComputedStyle(el.parentElement!).backdropFilter]
-      }), width >= 768 ? [false, false, false, 'none'] : [true, true, true, 'blur(16px)'], 'desktop keeps a container; phones cover the screen without one')
+        return [box.backgroundColor === 'rgba(0, 0, 0, 0)', box.borderTopWidth === '0px', box.boxShadow === 'none', view.getComputedStyle(el.parentElement!).backdropFilter]
+      }), [true, true, true, 'blur(16px)'], 'content sits directly on the blurred panel popup')
       const closeBounds = (await dialog.getByRole('button', { name: '닫기', exact: true }).boundingBox())!
       assert.equal(closeBounds.width, width >= 768 ? 28 : 32)
       assert.equal(closeBounds.height, width >= 768 ? 28 : 32)

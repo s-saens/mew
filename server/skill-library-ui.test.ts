@@ -17,7 +17,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     name: 'skill-library-fixture', resolveId(id) { if (id === 'virtual:skill-library.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:skill-library.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/skill-library-manager.tsx', 'src/components/agent-usage-select.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/agent-panel-popup.tsx', 'src/components/skill-library-manager.tsx', 'src/components/agent-usage-select.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()

@@ -6,12 +6,13 @@ import { uiText } from '@mew/ui/i18n-core'
 /** Popup, tab, search and row parts shared by agent guidance, skills and MCP. They follow the agent conversation popup. */
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 
-/** These popups open over the whole app, so they keep a container. `overlay-layers.css` removes it on phones. */
-export const popupBackdrop = 'mew-dialog-overlay fixed inset-0 z-[1100] flex flex-col items-center justify-center bg-black/50'
-export const popupFrame = 'flex h-[80vh] flex-col gap-2 text-ink max-md:h-full md:p-3'
-export const popupContainer = `mew-dialog w-full overflow-hidden rounded-xl border border-edge-bright bg-surface shadow-2xl ${popupFrame}`
-export const pressedBackdrop = (target: EventTarget) => target instanceof Element && target.matches('[data-popup-backdrop]')
 export const popupBox = 'rounded-lg border border-edge bg-surface/75'
+/** List beside the details when the popup is wide; one screen at a time when it is narrow. */
+export const popupList = (showingDetail: boolean) => `min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden @2xl:flex @2xl:w-80 @2xl:shrink-0' : 'flex w-full'}`
+/** Sits directly on the popup; a line separates it from a list beside it. */
+export const popupDetail = 'flex min-h-0 min-w-0 flex-1 flex-col @2xl:border-l @2xl:border-edge'
+export const settingsInput = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface-deep/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary dark:bg-surface pointer-coarse:min-h-9'
+export const settingsTextarea = 'w-full resize-y rounded border border-edge-strong bg-surface-deep/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent dark:bg-surface'
 export const roundButton = 'flex size-7 shrink-0 items-center justify-center rounded-full border border-edge/70 bg-surface-deep/90 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:size-8'
 
 export function SettingsTabs<T extends string>({ label, value, options, disabled, onChange, className = '' }: {
@@ -69,7 +70,7 @@ export function SettingsGroup({ label, icon: GroupIcon, meta, toggle, actions, r
 }
 
 export function SettingsList({ children }: { children: ReactNode }) {
-  return <ul className={`shrink-0 divide-y divide-edge overflow-hidden text-xs ${popupBox}`}>{children}</ul>
+  return <ul className="flex shrink-0 flex-col gap-0.5 text-xs">{children}</ul>
 }
 
 /** Row opened by pressing anywhere on it, with separate controls at its end. */
@@ -91,7 +92,7 @@ export function SettingsRow({ icon: RowIcon, title, label = title, selected, dim
     </span>
   </>
   const layout = 'flex min-w-0 flex-1 items-center gap-2.5 text-left'
-  return <li className={`relative flex min-h-9 items-center gap-2 px-2.5 py-2 ${selected ? 'bg-ink/10' : onOpen ? 'hover:bg-ink/10' : ''}`}>
+  return <li className={`relative flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-2 ${selected ? 'bg-ink/10' : onOpen ? 'hover:bg-ink/10' : ''}`}>
     {onOpen ? <button type="button" aria-label={label} aria-pressed={selected} onClick={onOpen}
       className={`${layout} outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent`}>{content}</button> : <div className={layout}>{content}</div>}
     {end && <span className="pointer-events-none relative flex shrink-0 items-center gap-1 text-[11px] text-ink-secondary">{end}</span>}

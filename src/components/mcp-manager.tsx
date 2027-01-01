@@ -1,12 +1,12 @@
 import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { ArrowLeft, BookStack, Download, NavArrowRight, Plus, PlugTypeA, RefreshDouble, Settings, Xmark } from 'iconoir-react'
-import { canAutoFocusInput, useOverlayDismiss } from '@mew/ui'
+import { canAutoFocusInput } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
-import { popupBackdrop, popupBox, popupContainer, pressedBackdrop, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
+import { AgentPanelPopup, popupIsNarrow } from './agent-panel-popup'
+import { popupBox, popupDetail, popupList, roundButton, SettingsGroup, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
 import { SharedMcpConnection } from './shared-mcp-connection'
 import { mcpManagerCopy } from './mcp-manager-copy'
 import { buildMcpConnectionConfig, McpConnectionFields, McpServicePicker, type McpConnectionMode, type McpRemotePreset } from './mcp-manager-fields'
@@ -78,11 +78,6 @@ export function McpManager({
     else action()
   }
   const close = () => { if (confirmation) setConfirmation(null); else guarded(onClose) }
-  useOverlayDismiss(close)
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    return () => { if (opener?.isConnected) opener.focus() }
-  }, [])
   useEffect(() => {
     if (!confirmation) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -106,7 +101,7 @@ export function McpManager({
   }, [cwd, reload, fetchMcpManagement])
   useEffect(() => {
     if (!showingDetail) { if (canAutoFocusInput()) searchRef.current?.focus() }
-    else if (window.matchMedia('(max-width: 767px)').matches) headingRef.current?.focus()
+    else if (popupIsNarrow(dialog.current)) headingRef.current?.focus()
   }, [showingDetail, selectedName, adding])
 
   async function run(changes: MutationInput[], after?: () => void) {
@@ -191,8 +186,8 @@ export function McpManager({
           : status === 'needs_auth' ? { dot: 'bg-orange-500', text: copy.loginRow } : { dot: 'bg-ink-muted', text: copy.attentionRow }
     return <SettingsRow key={item.name} icon={PlugTypeA} title={item.name} selected={selectedName === item.name} dimmed={!item.effectiveEnabled} onOpen={() => openServer(item)}
       end={<>
-        {!showingDetail && reach !== 'off' && <span className="max-sm:hidden">{usageCopy[reach]}</span>}
-        {canManage && selectedName !== item.name && item.effectiveEnabled && status !== 'connected' && status !== 'connecting' && <button type="button" className={`${button} pointer-events-auto border border-edge-bright !text-ink`} aria-label={`${item.name} ${actionLabel}`} disabled={busy} onClick={() => openServer(item, true)}>{actionLabel}</button>}
+        {!showingDetail && reach !== 'off' && <span className="hidden @md:inline">{usageCopy[reach]}</span>}
+        {canManage && selectedName !== item.name && item.effectiveEnabled && status !== 'connected' && status !== 'connecting' && <button type="button" className={`${button} pointer-events-auto border border-edge-strong !text-ink`} aria-label={`${item.name} ${actionLabel}`} disabled={busy} onClick={() => openServer(item, true)}>{actionLabel}</button>}
         <SettingsSwitch checked={item.effectiveEnabled} label={`${item.name} ${copy.use}`} disabled={busy || loading} onChange={() => toggle(item)} />
       </>}>
       {item.effectiveEnabled && <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-secondary">
@@ -202,17 +197,9 @@ export function McpManager({
       </span>}
     </SettingsRow>
   }
-  const addButton = <button type="button" className={`${primary} !rounded-full px-3`} disabled={busy || loading || !canManage} onClick={startAdding}><Plus width={14} height={14} aria-hidden />{copy.add}</button>
+  const addButton = <button type="button" className={primary} disabled={busy || loading || !canManage} onClick={startAdding}><Plus width={14} height={14} aria-hidden />{copy.add}</button>
 
-  return createPortal(<div data-cmd-overlay data-popup-backdrop className={popupBackdrop} onMouseDown={event => { if (pressedBackdrop(event.target)) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText('에이전트 확장 관리')} className={`${popupContainer} ${showingDetail ? 'max-w-5xl' : 'max-w-xl'}`} onKeyDown={event => {
-      if (event.key !== 'Tab') return
-      const root = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
-      const nodes = Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
-      const first = nodes[0], last = nodes.at(-1)
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
-    }}>
+  return <AgentPanelPopup dialogRef={dialog} label={uiText('에이전트 확장 관리')} wide={showingDetail} onClose={close}>
       <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-2">
         <h2 className="sr-only">{uiText('에이전트 확장')}</h2>
         <SettingsTabs label={uiText('확장 종류')} className="shrink-0" value="mcp" onChange={value => { if (value === 'skills') guarded(onSwitchSkills) }} options={[{ value: 'skills', label: 'Skills', icon: BookStack }, { value: 'mcp', label: 'MCP', icon: PlugTypeA }]} />
@@ -223,12 +210,12 @@ export function McpManager({
       {notice && <p role="status" className="shrink-0 px-1 text-xs text-ink-secondary">{notice}</p>}
       {hasSessionDiff && <div className={`flex shrink-0 flex-wrap items-center gap-2 px-3 py-1.5 text-xs ${popupBox}`}>
         <span className="min-w-0 flex-1 text-ink-secondary">{copy.sessionPending}</span>
-        {onApplyMcpChanges && <button type="button" className={`${button} border border-edge-bright !text-ink`} disabled={!canApplyMcpChanges || busy} data-tip={!canApplyMcpChanges ? copy.applyBusyHint : undefined} onClick={() => guarded(() => { onApplyMcpChanges(); onClose() })}>
+        {onApplyMcpChanges && <button type="button" className={`${button} border border-edge-strong !text-ink`} disabled={!canApplyMcpChanges || busy} data-tip={!canApplyMcpChanges ? copy.applyBusyHint : undefined} onClick={() => guarded(() => { onApplyMcpChanges(); onClose() })}>
           <RefreshDouble width={14} height={14} aria-hidden />{canReloadSession ? copy.applyReload : copy.applyNew}
         </button>}
       </div>}
       <div className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
-        <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
+        <aside className={popupList(showingDetail)}>
           {!showingDetail && <p className="shrink-0 px-1 text-xs text-ink-secondary">{copy.intro}</p>}
           <div className="flex shrink-0 items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => setReload(value => value + 1))}><RefreshDouble width={16} height={16} aria-hidden /></button>{!showingDetail && addButton}</div>
           <div aria-label="MCP" aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
@@ -243,10 +230,10 @@ export function McpManager({
             {inventory && !canManage && <p className="px-1 text-[11px] text-ink-secondary">{copy.readonly}</p>}
           </footer>
         </aside>
-        {showingDetail && <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${popupBox}`}>
+        {showingDetail && <main className={`${popupDetail} overflow-hidden`}>
           <div className="flex shrink-0 items-center gap-1 border-b border-edge p-3"><button type="button" className={`${button} -ml-1`} aria-label={uiText('목록으로')} data-tip={uiText('목록으로')} disabled={busy} onClick={() => guarded(reset)}><ArrowLeft width={16} height={16} aria-hidden /></button><h3 ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-sm font-semibold outline-none">{adding ? copy.add : selectedName}</h3></div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {adding ? <div className="space-y-4 p-3">
+            {adding ? <div className="space-y-3 p-3">
               <UsageSelect value={addReach} options={['here', 'all']} disabled={busy} onChange={setAddReach} />
               <section aria-label={copy.chooseService} className="space-y-2">
                 <h4 className="text-xs font-semibold text-ink">{copy.chooseService}</h4>
@@ -257,8 +244,8 @@ export function McpManager({
                 <h4 className="text-xs font-semibold text-ink">{copy.custom}</h4>
                 {custom
                   ? <McpConnectionFields copy={copy} mode={connectionMode} name={name} url={url} json={json} command={command} argsText={argsText} cwdText={cwdText} envText={envText} busy={busy} onMode={changeConnectionMode} onName={setName} onUrl={setUrl} onJson={setJson} onCommand={setCommand} onArgsText={setArgsText} onCwdText={setCwdText} onEnvText={setEnvText} />
-                  : <div className="flex flex-wrap gap-1.5">{([['url', copy.typeUrl], ['stdio', copy.typeStdio], ['json', copy.typeJson]] as const).map(([mode, label]) => <button key={mode} type="button" className={`${button} border border-edge-bright`} disabled={busy} onClick={() => { setCustom(true); changeConnectionMode(mode) }}>{label}</button>)}
-                    <button type="button" className={`${button} border border-edge-bright`} disabled={busy} onClick={() => guarded(() => onOpenSources())}><Download width={14} height={14} aria-hidden />{copy.external}</button></div>}
+                  : <div className="flex flex-wrap gap-1.5">{([['url', copy.typeUrl], ['stdio', copy.typeStdio], ['json', copy.typeJson]] as const).map(([mode, label]) => <button key={mode} type="button" className={`${button} border border-edge-strong`} disabled={busy} onClick={() => { setCustom(true); changeConnectionMode(mode) }}>{label}</button>)}
+                    <button type="button" className={`${button} border border-edge-strong`} disabled={busy} onClick={() => guarded(() => onOpenSources())}><Download width={14} height={14} aria-hidden />{copy.external}</button></div>}
               </section>
             </div> : server ? <>
               <SharedMcpConnection
@@ -285,6 +272,5 @@ export function McpManager({
           </footer>}
         </main>}
       </div>
-    </div>
-  </div>, document.body)
+  </AgentPanelPopup>
 }

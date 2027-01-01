@@ -135,6 +135,7 @@ import { AgentAccountCard } from './AgentAccountCard'
 import { AgentQuotaBattery } from './AgentQuotaBattery'
 import { AgentUsageBar } from './AgentUsageBar'
 import { AgentHarnessButtons } from './agent-harness-modal'
+import { AgentPopupHost } from './agent-panel-popup'
 import { AgentGuidanceButton } from './agent-guidance-settings'
 import { SUBSCRIPTION_URLS } from '../../shared/agent-access'
 import { AgentScheduleInput } from './agent-schedule-input'
@@ -1636,6 +1637,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
   const surface = requestedSurface && hasSessionHost(requestedSurface) ? requestedSurface : null
   const agentBodyRef = useRef<HTMLDivElement>(null)
+  const [popupHost, setPopupHost] = useState<HTMLElement | null>(null)
+  const attachPanel = useCallback((element: HTMLDivElement | null) => { shortcutScopeRef.current = element; setPopupHost(element) }, [])
+  const attachAgentBody = useCallback((element: HTMLDivElement | null) => { agentBodyRef.current = element; setPopupHost(element) }, [])
   const popupOrigin = (id: string, mode: AgentSurface['mode'], targetWs: string | null = workspacePath) =>
     mode === 'chat' ? sessionCardOrigin(agentBodyRef.current, id, targetWs) : undefined
   const showSession = (id: string, mode: AgentSurface['mode'] = 'chat', targetWs: string | null = workspacePath) => {
@@ -3212,7 +3216,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       }
     }),
   ]
-  if (dock) return <>
+  const popupSurface = [pickingAgent, teamPickerWorkspace, openTeamRunId, shown?.mode, shown?.workspacePath, shown?.id].join('\n')
+  if (dock) return <AgentPopupHost value={{ element: popupHost, onScreen, surface: popupSurface }}>
     {closeConfirmation}
     {worktreeDialog}
     {crossProjectEnabled && otherProjects.map(otherPath => (
@@ -3250,7 +3255,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} openRequest={guidanceRequest} />}
       </AgentSessionBar>
       {/* The popups dim the grid with a spread shadow, so their translucent surfaces keep the theme's own tint. */}
-      <DockInlineBody ref={agentBodyRef} group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep [container-type:size]">
+      <DockInlineBody ref={attachAgentBody} group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep [container-type:size]">
         <AgentDockContent onClose={closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
           {!tabsSynced ? <AgentRestoringView /> : <>
             {!pickingAgent && runtimeErrorNotice}
@@ -3410,12 +3415,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         <AgentDockContent onReopen={() => reopenTab(group)} onClose={() => closeTab(tab.id)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>{renderSession(tab, active && focusedGroup === group, active)}</AgentDockContent>
       </DockBody>
     })}
-  </>
+  </AgentPopupHost>
 
   // Without a dock the panel is one conversation: no grid, tab bar, or window controls of its own.
   return (
+    <AgentPopupHost value={{ element: popupHost, onScreen: true, surface: popupSurface }}>
     <div
-      ref={shortcutScopeRef}
+      ref={attachPanel}
       className="relative flex h-full w-full flex-col bg-surface-deep"
       onMouseDown={dropOutsideFocus}
       onClick={dropInputFocusAfterPress}
@@ -3447,6 +3453,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         </div>
       )}
     </div>
+    </AgentPopupHost>
   )
 }
 

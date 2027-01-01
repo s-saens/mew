@@ -2,7 +2,7 @@ import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { mewFetch } from '../utils/remote-transport.ts'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { AlignLeft, Book, Bug, CheckCircle, ClipboardCheck, CodeBrackets, Community, EditPencil, Folder, GitCommit, Globe, Group, Journal, Label, Link, MultiplePages, NavArrowDown, PageEdit, RefreshDouble, Settings, TestTube, Xmark } from 'iconoir-react'
-import { ConfirmDialog, DialogFrame, HoverTipLayer, SelectField } from '@mew/ui'
+import { ConfirmDialog, HoverTipLayer, SelectField } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useI18n } from '../i18n'
 import { documentationGuidanceKeys, guidanceOptions, languageGuidanceKeys, type GuidanceKey, type GuidanceSnapshot, type LanguageGuidanceKey } from '../../shared/agent-guidance'
@@ -10,7 +10,8 @@ import { defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } fr
 import type { AgentTeamConfig } from '../../shared/agent-teams'
 import { AgentCapacityRetryFields, type CapacityRetryDraft } from './agent-capacity-retry-fields'
 import { AgentTeamManager } from './agent-team-editor'
-import { popupBox, popupFrame, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
+import { AgentPanelPopup } from './agent-panel-popup'
+import { popupBox, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
 import { DefaultGuidanceTip } from './agent-default-guidance-tip'
 import { guidanceScopeCopy } from './agent-guidance-scope-copy'
 import { documentationGuidanceCopy } from './agent-documentation-guidance-copy'
@@ -121,6 +122,7 @@ export function AgentGuidanceSettings({
   const projectDirty = !!projectData && (projectDraft !== projectData.settings.instructions || projectEnabled !== projectData.settings.enabled)
   const guard = (action: () => void) => { if (!pending.current) { if (globalDirty || projectDirty || retryDirty) setDiscardAction(() => action); else action() } }
   const close = () => guard(onClose)
+  useEffect(() => { closeButton.current?.focus() }, [])
   const load = async (target = scope) => {
     const version = ++generation.current
     parkFocus()
@@ -234,8 +236,8 @@ export function AgentGuidanceSettings({
     <SettingsList>{keys.map(guidanceField)}</SettingsList>
     {keys.some(key => data.settings[key] === 'custom') && <SettingsHint>{text.customHint}</SettingsHint>}
   </SettingsGroup>
-  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} className={`${popupFrame} max-w-xl`}>
-    <div ref={setPanel} data-cmd-overlay className="flex min-h-0 flex-1 flex-col gap-2">
+  return <AgentPanelPopup labelledBy={titleId} onClose={close}>
+    <div ref={setPanel} className="flex min-h-0 flex-1 flex-col gap-2">
       <HoverTipLayer className="contents" portalTarget={panel}>
         <header className="flex shrink-0 items-center gap-2 pl-1">
           <h2 id={titleId} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold"><Settings width={14} height={14} aria-hidden />{text.title}</h2>
@@ -291,5 +293,5 @@ export function AgentGuidanceSettings({
       </HoverTipLayer>
       {discardAction && <ConfirmDialog message={scopeText.unsaved} confirmLabel={scopeText.discard} cancelLabel={scopeText.cancel} danger onCancel={() => setDiscardAction(null)} onConfirm={() => { const action = discardAction; setDiscardAction(null); action() }} />}
     </div>
-  </DialogFrame>
+  </AgentPanelPopup>
 }

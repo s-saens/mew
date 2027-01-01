@@ -4,10 +4,10 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import type { SharedMcpConnectionStatus } from '../../shared/shared-mcp'
 import { changeSharedMcpConnection, fetchSharedMcpAuthorizeUrl, fetchSharedMcpStatus, submitSharedMcpCallback } from '../api/shared-mcp'
+import { settingsInput } from './agent-settings-list'
 import { mcpManagerCopy } from './mcp-manager-copy'
 
 const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 /** The provider returns to the Mew host's loopback address, which another device cannot open. */
 const localBrowser = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
 const pending = (value: SharedMcpConnectionStatus | null) => value?.status === 'connecting' || value?.status === 'needs_auth' && typeof value.ownsJob === 'boolean'
@@ -133,7 +133,7 @@ export function SharedMcpConnection({
     return () => { current = false }
   }, [name, showBrowserFlow, copy.authUrlError])
 
-  return <section aria-label={uiText('MCP 연결 상태')} className="shrink-0 border-b border-edge px-4 py-2">
+  return <section aria-label={uiText('MCP 연결 상태')} className="shrink-0 border-b border-edge p-3">
     <div className="flex flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span role="status" className={`text-xs ${connection?.status === 'connected' ? 'text-success-ink' : 'text-ink-secondary'}`}>{label}</span>
@@ -158,8 +158,8 @@ export function SharedMcpConnection({
         <summary className="cursor-pointer hover:text-ink">{copy.callbackTitle}</summary>
         <label className="mt-1.5 block" htmlFor={`mcp-callback-${name}`}>{copy.callbackLabel}</label>
         <div className="mt-1 flex flex-wrap gap-1.5">
-          <input id={`mcp-callback-${name}`} type="url" className={`${input} flex-1`} value={callbackUrl} disabled={busy} autoComplete="off" placeholder="http://127.0.0.1:.../callback?code=..." onChange={event => setCallbackUrl(event.target.value)} />
-          <button type="button" className={`${button} border border-edge-bright`} disabled={busy || !callbackUrl.trim()} onClick={() => void completeCallback()}>{copy.submitCallback}</button>
+          <input id={`mcp-callback-${name}`} type="url" className={`${settingsInput} flex-1`} value={callbackUrl} disabled={busy} autoComplete="off" placeholder="http://127.0.0.1:.../callback?code=..." onChange={event => setCallbackUrl(event.target.value)} />
+          <button type="button" className={`${button} border border-edge-strong`} disabled={busy || !callbackUrl.trim()} onClick={() => void completeCallback()}>{copy.submitCallback}</button>
         </div>
       </details>
     </div>}

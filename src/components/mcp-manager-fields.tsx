@@ -1,9 +1,8 @@
 import { Check } from 'iconoir-react'
 import type { McpManagedServer } from '../../shared/mcp-management'
-import { popupBox, SettingsTabs } from './agent-settings-list'
+import { popupBox, settingsInput, settingsTextarea, SettingsTabs } from './agent-settings-list'
 import type { McpManagerCopy } from './mcp-manager-copy'
 
-const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 
 export type McpConnectionMode = 'url' | 'stdio' | 'json'
 
@@ -97,17 +96,17 @@ export function McpConnectionFields({
 }: ConnectionFieldsProps) {
   return <div className="space-y-3">
     <SettingsTabs label={copy.connectionType} value={mode} disabled={busy} onChange={onMode} options={[{ value: 'url', label: copy.typeUrl }, { value: 'stdio', label: copy.typeStdio }, { value: 'json', label: copy.typeJson }]} />
-    <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.connectionName}</span><input aria-label={copy.connectionName} className={`${input} w-full`} value={name} disabled={busy} onChange={event => onName(event.target.value)} autoComplete="off" placeholder="my-server" /></label>
+    <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.connectionName}</span><input aria-label={copy.connectionName} className={`${settingsInput} w-full`} value={name} disabled={busy} onChange={event => onName(event.target.value)} autoComplete="off" placeholder="my-server" /></label>
     {mode === 'json'
-      ? <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.config}</span><textarea aria-label={copy.config} spellCheck={false} className="min-h-56 w-full resize-y rounded border border-edge-strong bg-surface/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={json} disabled={busy} onChange={event => onJson(event.target.value)} /></label>
+      ? <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.config}</span><textarea aria-label={copy.config} spellCheck={false} className={`min-h-56 ${settingsTextarea}`} value={json} disabled={busy} onChange={event => onJson(event.target.value)} /></label>
       : mode === 'stdio' ? <>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.command}</span><input aria-label={copy.command} className={`${input} w-full font-mono`} value={command} disabled={busy} onChange={event => onCommand(event.target.value)} autoComplete="off" placeholder="npx" /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.args}</span><textarea aria-label={copy.args} spellCheck={false} className="min-h-20 w-full resize-y rounded border border-edge-strong bg-surface/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={argsText} disabled={busy} onChange={event => onArgsText(event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/path/to/dir'} /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.cwd}</span><input aria-label={copy.cwd} className={`${input} w-full font-mono`} value={cwdText} disabled={busy} onChange={event => onCwdText(event.target.value)} autoComplete="off" placeholder="/path/to/workspace" /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.env}</span><textarea aria-label={copy.env} spellCheck={false} className="min-h-16 w-full resize-y rounded border border-edge-strong bg-surface/75 p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={envText} disabled={busy} onChange={event => onEnvText(event.target.value)} placeholder={'API_TOKEN=${MY_API_TOKEN}'} /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.command}</span><input aria-label={copy.command} className={`${settingsInput} w-full font-mono`} value={command} disabled={busy} onChange={event => onCommand(event.target.value)} autoComplete="off" placeholder="npx" /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.args}</span><textarea aria-label={copy.args} spellCheck={false} className={`min-h-20 ${settingsTextarea}`} value={argsText} disabled={busy} onChange={event => onArgsText(event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/path/to/dir'} /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.cwd}</span><input aria-label={copy.cwd} className={`${settingsInput} w-full font-mono`} value={cwdText} disabled={busy} onChange={event => onCwdText(event.target.value)} autoComplete="off" placeholder="/path/to/workspace" /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.env}</span><textarea aria-label={copy.env} spellCheck={false} className={`min-h-16 ${settingsTextarea}`} value={envText} disabled={busy} onChange={event => onEnvText(event.target.value)} placeholder={'API_TOKEN=${MY_API_TOKEN}'} /></label>
         <p className="text-[11px] text-ink-secondary">{copy.envHint}</p>
       </>
-      : <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.url}</span><input type="url" aria-label={copy.url} className={`${input} w-full`} value={url} disabled={busy} onChange={event => onUrl(event.target.value)} autoComplete="off" placeholder="https://mcp.example.com/mcp" /></label>}
+      : <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.url}</span><input type="url" aria-label={copy.url} className={`${settingsInput} w-full`} value={url} disabled={busy} onChange={event => onUrl(event.target.value)} autoComplete="off" placeholder="https://mcp.example.com/mcp" /></label>}
   </div>
 }
 
@@ -123,7 +122,7 @@ export function McpServicePicker({ copy, servers, busy, onPick }: {
   busy: boolean
   onPick: (preset: McpRemotePreset, existing?: McpManagedServer) => void
 }) {
-  return <ul aria-label={copy.chooseService} className="grid gap-1.5 sm:grid-cols-2">{MCP_REMOTE_PRESETS.map(preset => {
+  return <ul aria-label={copy.chooseService} className="grid gap-2 @md:grid-cols-2">{MCP_REMOTE_PRESETS.map(preset => {
     const existing = serverForPreset(preset, servers)
     return <li key={preset.id}><button type="button" aria-label={preset.label} disabled={busy} onClick={() => onPick(preset, existing)} className={`flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-ink/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40 ${popupBox}`}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="font-medium text-ink">{preset.label}</span><span className="text-[11px] text-ink-secondary">{copy[preset.description]}</span></span>

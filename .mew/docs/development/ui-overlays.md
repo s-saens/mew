@@ -8,7 +8,7 @@ updated: "2027-01-01"
 
 ## Popup borders
 
-The shared `DialogFrame`, scheduled task, agent instruction, and extension management modals, and task date, Gantt schedule, tag, and assignee popups display a 1px gray border around their content. Use the existing `edge-bright` token for the color to follow light and dark themes. Popups that already have borders retain their existing boundaries.
+The shared `DialogFrame`, scheduled task modals, and task date, Gantt schedule, tag, and assignee popups display a 1px gray border around their content. Use the existing `edge-bright` token for the color to follow light and dark themes. Popups that already have borders retain their existing boundaries.
 
 ## Popup coordinates inside modals
 
@@ -114,14 +114,17 @@ Each settings category has an icon, and panels separate groups with a divider un
 
 ### Agent settings popups
 
-Agent guidance, Skills, MCP, and external connections are app popups under the [popup standard](ui-style.md#popups): a container on desktop and the full screen on phones. `src/components/agent-settings-list.tsx` provides their scrim and container classes, pill tabs, search field, group headings, rows, and switches. Agent guidance uses `DialogFrame` with the shared `popupFrame` size and includes an **Agent Teams** (`teams`) tab (`AgentTeamManager` / `AgentTeamEditor`) alongside Global and Project instructions. Containers are `80vh` high.
+Agent guidance, Skills, MCP, and external connections are panel popups under the [popup standard](ui-style.md#popups): they cover the agent panel that opened them and leave the rest of the workspace usable. `src/components/agent-panel-popup.tsx` owns this behavior, and `src/components/agent-settings-list.tsx` provides the pill tabs, search field, group headings, rows, fields, and switches. Agent guidance includes an **Agent Teams** (`teams`) tab (`AgentTeamManager` / `AgentTeamEditor`) alongside Global and Project instructions. See [ADR 0312](../decisions/0312-agent-settings-panel-popups.md).
 
-- Lists are one column up to 576px wide. Rows sit in a translucent bordered group per section; there is no card grid. `SettingsList` keeps its full height (`shrink-0`) so the surrounding area scrolls to the last row instead of clipping it.
+- `AgentPanel` wraps its content in `AgentPopupHost`, which supplies the panel body element, whether the panel is on screen, and a `surface` key for what it shows. `AgentPanelPopup` renders into that element. Without a host, it covers the viewport.
+- The popup asks to close when `surface` changes, so it does not stay above another conversation. An unsaved draft still shows its confirmation.
+- Esc closes the popup only while its panel is on screen and focus is in that panel or on the page body. Tab stays inside the popup while focus is there, and a click or Tab elsewhere in the workspace works normally. The popup is not `aria-modal`.
+- Lists are one column up to 576px wide, with plain rows and no card, border, or divider. `SettingsList` keeps its full height (`shrink-0`) so the surrounding area scrolls to the last row instead of clipping it.
 - Pressing anywhere on a Skills or MCP row opens its details; its switch and quick action stay separate controls. MCP rows show saved readiness with a colored dot and text, and rows that are off are dimmed. Row icons stay neutral.
-- Opening details keeps the list beside them on desktop and replaces the list on mobile. The back button closes details on both.
-- Pressing the scrim outside the container closes the popup, subject to the unsaved-draft confirmation.
+- The width of the popup decides the layout, not the width of the screen. From 672px, details open beside the list behind a divider line; below that, they replace the list. The back button closes details in both.
+- Pressing the empty backdrop closes the popup, subject to the unsaved-draft confirmation. Confirmations remain app popups.
 
-`server/agent-guidance-ui.test.ts`, `server/skill-library-ui.test.ts`, `server/mcp-manager-ui.test.ts`, and `server/agent-harness-ui.test.ts` check these popups at desktop and mobile widths.
+`server/agent-guidance-ui.test.ts`, `server/skill-library-ui.test.ts`, `server/mcp-manager-ui.test.ts`, and `server/agent-harness-ui.test.ts` check these popups at desktop and mobile widths. The MCP manager test also checks a popup inside a narrow and a wide panel.
 
 ### Opening deferred dialogs
 
