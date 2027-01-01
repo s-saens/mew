@@ -236,11 +236,14 @@ export async function packageRuntime(root: string, output: string) {
     const installMultiplexer = () => process.platform === 'win32'
       ? installReleasePsmux(directory, temporary, process.arch)
       : installReleaseTmux(directory, temporary, process.platform, process.arch)
-    await Promise.all([
+    // Let every step finish before cleanup: removing a folder a compiler still uses hides the real error on Windows.
+    const steps = await Promise.allSettled([
       installDependencies(),
       installMultiplexer(),
       installReleaseHerdr(directory, temporary),
     ])
+    const failure = steps.find(step => step.status === 'rejected')
+    if (failure) throw failure.reason
     await validateCompiledImports(directory)
     await validateRuntimeLinks(directory)
     if (process.platform === 'win32') await encodeWindowsRuntimeLinks(directory)

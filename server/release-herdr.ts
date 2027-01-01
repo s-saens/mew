@@ -17,7 +17,8 @@ const digests: Record<string, string> = {
 export async function installReleaseHerdr(directory: string, temporary: string): Promise<void> {
   const windows = process.platform === 'win32'
   const os = windows ? 'windows' : process.platform === 'darwin' ? 'macos' : process.platform
-  const target = `${os}-${process.arch === 'x64' ? 'x86_64' : 'aarch64'}`
+  // herdr publishes no Windows ARM64 build. Windows 11 on ARM runs the x64 one under emulation.
+  const target = `${os}-${windows || process.arch === 'x64' ? 'x86_64' : 'aarch64'}`
   const sha256 = digests[target]
   if (!sha256) throw new Error(`Unsupported herdr-core target: ${target}`)
   const name = `herdr-core-${target}.${windows ? 'zip' : 'tar.gz'}`
