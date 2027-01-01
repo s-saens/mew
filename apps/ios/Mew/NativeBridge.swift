@@ -52,7 +52,13 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         if frame.isMainFrame {
             return origin.host == "link.mew.run" && connection.acceptsMewlinkNavigation(url)
         }
-        guard origin.host == "app.mew.run" else { return false }
+        return Self.acceptsDeviceFrame(host: origin.host, url: url)
+    }
+
+    static func acceptsDeviceFrame(host: String, url: URL) -> Bool {
+        guard host.range(of: #"^[a-f0-9]{48}\.app\.mew\.run$"#, options: .regularExpression) != nil,
+              url.scheme == "https", url.host == host, url.port == nil || url.port == 443,
+              url.user == nil, url.password == nil else { return false }
         return url.path.range(of: #"^/launch/[A-Za-z0-9_-]+/?$"#, options: .regularExpression) != nil
             || url.path.range(of: #"^/__mew_ui/[A-Za-z0-9_-]+/index\.html$"#, options: .regularExpression) != nil
     }

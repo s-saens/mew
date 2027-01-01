@@ -1,12 +1,16 @@
 ---
 title: "Mewlink remote access design and implementation record"
 created: "2026-10-05"
-updated: "2026-12-02"
-description: "Records the centered empty device list, registration guidance, and refresh-button layout checks, alongside the original P2P remote access design, implementation stages, and release conditions."
+updated: "2027-01-02"
+description: "Records per-device browser origins and email sign-in checks. Covers the centered empty device list, registration guidance, and refresh-button layout checks, alongside the original P2P remote access design, implementation stages, and release conditions."
 상위파일:
   - "_work.md"
   - "../_docs.md"
 ---
+
+## Per-device browser origins and email sign-in (2027-01-02)
+
+The central checkout now uses [registration-specific frame origins](../decisions/0314-mewlink-device-origins.md) and eight-digit email codes. The Worker suite passed 293 tests. Isolated Chromium checks confirmed storage separation, same-device persistence, popup isolation, preview loading and six-digit authenticator support. The full P2P browser scenario passed email entry but timed out waiting for obsolete offline recovery text. Separate offline and retry checks passed. Local verification only. Wildcard DNS, TLS, actual email delivery and rollout remain unverified.
 
 ## Empty device list (2026-12-02)
 

@@ -1,8 +1,8 @@
 ---
 title: "iOS client implementation contract"
-description: "Defines the standalone iOS hybrid client's ownership, direct local runtime, app-tab handoff, Mewlink subdomain and saved-address migration, native asset cache, bridge protocol, identity isolation, and notifications. Includes failure rules and automated versus physical-device verification."
+description: "Defines the standalone iOS hybrid client's ownership, direct local runtime, app-tab handoff, Mewlink per-device frame origins and saved-address migration, native asset cache, bridge protocol, identity isolation, and notifications. Includes failure rules and automated versus physical-device verification."
 created: "2026-11-10"
-updated: "2026-12-01"
+updated: "2027-01-02"
 ---
 
 # iOS client implementation contract
@@ -59,7 +59,7 @@ When the installed workspace opens a local app in a new tab, the native delegate
 
 ## Mewlink connection flow
 
-Use the selected public device URL in the existing origin/frame chain. Keep `link.mew.run` and `app.mew.run` as declared app-bound domains. New and loaded saved Mewlink addresses normalize the previous `mew.run` and `mew.saens.kr` hosts to `link.mew.run`, preserving connection IDs and labels; changed lists are persisted. Main-frame navigation and native-bridge access require the canonical origin and the selected device path. App-origin child frames retain their existing launch-path restriction. See ADR 0167 (private `mew-link/docs/decisions/0167-homepage-and-mewlink-subdomain.md`). The existing [remote access contract](remote-access.md) and [recovery contract](remote-access-recovery.md) continue to own proof verification, local login, trusted devices, lease renewal, reconnect, and identity changes.
+Use the selected public device URL in the existing origin/frame chain. Keep `link.mew.run` and `app.mew.run` as declared app-bound domains. New and loaded saved Mewlink addresses normalize the previous `mew.run` and `mew.saens.kr` hosts to `link.mew.run`, preserving connection IDs and labels; changed lists are persisted. Main-frame navigation and native-bridge access require the canonical origin and the selected device path. Child frames require a [device origin](../decisions/0314-mewlink-device-origins.md) matching the request URL and the existing launch or installed UI path. The bare demo host has no bridge access. Verify frame loading and native messaging on a physical device before release. See ADR 0167 (private `mew-link/docs/decisions/0167-homepage-and-mewlink-subdomain.md`). The existing [remote access contract](remote-access.md) and [recovery contract](remote-access-recovery.md) continue to own proof verification, local login, trusted devices, lease renewal, reconnect, and identity changes.
 
 `remote-resources.ts` calls `fetchRemoteUiResource` in the launcher document, where a native message bridge can be available. If that capability exists, `native-ui-cache.ts` handles eligible files; otherwise the existing browser CacheStorage implementation is unchanged. The resource service worker itself never calls native handlers.
 

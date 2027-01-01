@@ -1,11 +1,15 @@
 ---
 title: "iOS hybrid client implementation and verification"
-description: "Records the November 10 iOS hybrid client plan, implementation stages, native storage/direct transport/Mewlink boundaries, and actual verification results. Separates Linux checks from pending Xcode, signing, device, central rollout, and remote-push work."
+description: "Records checks for device-specific Mewlink frames. Covers the November 10 iOS hybrid client plan, implementation stages, native storage/direct transport/Mewlink boundaries, and actual verification results. Separates Linux checks from pending Xcode, signing, device, central rollout, and remote-push work."
 created: "2026-11-10"
-updated: "2026-11-11"
+updated: "2027-01-02"
 ---
 
 # iOS hybrid client implementation and verification
+
+## Device-specific Mewlink frames (2027-01-02)
+
+The bridge validates the child frame URL against its HTTPS security origin and the [device host format](../decisions/0314-mewlink-device-origins.md). Seven JavaScript bridge tests passed on Linux. The new Swift frame tests and physical WebKit checks still require Xcode and an iOS device. No release was built or deployed.
 
 ## Purpose
 

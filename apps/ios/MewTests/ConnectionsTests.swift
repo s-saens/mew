@@ -31,6 +31,21 @@ final class ConnectionsTests: XCTestCase {
         }
     }
 
+    @MainActor func testDeviceBridgeRequiresMatchingIsolatedOriginAndLauncherPath() {
+        let host = String(repeating: "a", count: 48) + ".app.mew.run"
+        let otherDevice = String(repeating: "b", count: 48) + ".app.mew.run"
+        for path in ["/launch/abc", "/__mew_ui/abc/index.html"] {
+            XCTAssertTrue(NativeBridge.acceptsDeviceFrame(host: host, url: URL(string: "https://\(host)\(path)")!))
+        }
+        for other in ["app.mew.run", "extra." + host, host + ".example", "invalid.app.mew.run"] {
+            XCTAssertFalse(NativeBridge.acceptsDeviceFrame(host: other, url: URL(string: "https://\(other)/launch/abc")!))
+        }
+        for address in ["https://\(host)/demo/", "http://\(host)/launch/abc", "https://\(host):444/launch/abc",
+                        "https://\(otherDevice)/launch/abc"] {
+            XCTAssertFalse(NativeBridge.acceptsDeviceFrame(host: host, url: URL(string: address)!))
+        }
+    }
+
     func testMewlinkNavigationStaysOnCanonicalDeviceAddress() throws {
         let connection = try SavedConnection(name: "Laptop", kind: .mewlink, address: "https://mew.run/alice/laptop")
         XCTAssertTrue(connection.acceptsMewlinkNavigation(URL(string: "https://link.mew.run/alice/laptop")!))
