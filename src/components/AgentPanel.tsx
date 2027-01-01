@@ -1619,11 +1619,19 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
   useEffect(() => () => clearExitTimer(), [])
   const isMainWs = useCallback((ws?: string | null) => !ws || ws === workspacePath, [workspacePath])
-  const surface = requestedSurface && (
-    isMainWs(requestedSurface.workspacePath)
-      ? tabs.some(tab => tab.id === requestedSurface.id)
-      : !!otherSnapshots[requestedSurface.workspacePath ?? '']?.tabs.some(tab => tab.id === requestedSurface.id)
-  ) ? requestedSurface : null
+  // 브라우저를 껐다 켜도 보던 탭에서 이어 하도록 마지막으로 본 탭을 기억한다.
+  // 그 탭이 목록에서 사라졌으면(다른 창에서 닫았거나 저장분이 깨졌으면) 첫 탭으로 돌아간다
+  const [activeId, setActiveId] = useState(() => loadActiveTabId(tabs, workspacePath))
+  const selectLocalTab = (tab: AgentTab) => setActiveId(tab.id)
+  // 한 번이라도 연 탭만 붙인다 — 탭 하나가 에이전트 프로세스 하나라, 복원된 탭까지 다 띄우면 우르르 뜬다
+  const [opened, setOpened] = useState<Set<string>>(() => new Set(!docked && activeId ? [activeId] : []))
+  // A refresh can restore the tab metadata after its session host has gone away.
+  const hasSessionHost = ({ workspacePath: path, id }: AgentSurface) => {
+    if (isMainWs(path)) return tabs.some(tab => tab.id === id && !isTerminalRuntime(tab.runtime) && mountsSession(tab, opened))
+    const owner = path && otherProjects.includes(path) ? otherSnapshots[path] : undefined
+    return owner?.agentTabs.some(tab => tab.id === id && mountsSession(tab, owner.opened))
+  }
+  const surface = requestedSurface && hasSessionHost(requestedSurface) ? requestedSurface : null
   const agentBodyRef = useRef<HTMLDivElement>(null)
   const popupOrigin = (id: string, mode: AgentSurface['mode'], targetWs: string | null = workspacePath) =>
     mode === 'chat' ? sessionCardOrigin(agentBodyRef.current, id, targetWs) : undefined
@@ -1663,6 +1671,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   useLayoutEffect(() => {
     const previous = shownSurface.current
     shownSurface.current = surface
+    if (previous && !surface) setSurface(current => current === previous ? null : current)
     if (previous?.mode !== 'composer' || surface?.mode !== 'chat' || previous.id !== surface.id || previous.workspacePath !== surface.workspacePath) return
     const host = agentBodyRef.current?.querySelector<HTMLElement>('[data-agent-session-host="chat"]')
     // The first tap raised the touch keyboard for the composer; a conversation opens without it.
@@ -1729,12 +1738,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const resolvedCwd = useRef<{ path: string; cwd: string } | null>(null)
   const [openingRuntime, setOpeningRuntime] = useState<string | null>(null)
   const [openRuntimeError, setOpenRuntimeError] = useState<string | null>(null)
-  // 브라우저를 껐다 켜도 보던 탭에서 이어 하도록 마지막으로 본 탭을 기억한다.
-  // 그 탭이 목록에서 사라졌으면(다른 창에서 닫았거나 저장분이 깨졌으면) 첫 탭으로 돌아간다
-  const [activeId, setActiveId] = useState(() => loadActiveTabId(tabs, workspacePath))
-  const selectLocalTab = (tab: AgentTab) => setActiveId(tab.id)
-  // 한 번이라도 연 탭만 붙인다 — 탭 하나가 에이전트 프로세스 하나라, 복원된 탭까지 다 띄우면 우르르 뜬다
-  const [opened, setOpened] = useState<Set<string>>(() => new Set(!docked && activeId ? [activeId] : []))
   const [liveInfos, setInfos] = useState<Record<string, TabInfo>>({})
   const [closeTarget, setCloseTarget] = useState<{ id: string; workspacePath: string | null; keepPopup?: boolean } | null>(null)
   const [closeScheduled, setCloseScheduled] = useState(0)
@@ -2925,11 +2928,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
 
   const shown = pickingAgent || teamSurfaceOpen ? null : surface
-  const exiting = !pickingAgent && !teamSurfaceOpen && exitingSurface && (!shown || (!!exitingSurface.slide && shown.mode === 'chat' && (exitingSurface.id !== shown.id || exitingSurface.workspacePath !== shown.workspacePath))) && (
-    isMainWs(exitingSurface.workspacePath)
-      ? tabs.some(tab => tab.id === exitingSurface.id)
-      : !!otherSnapshots[exitingSurface.workspacePath ?? '']?.tabs.some(tab => tab.id === exitingSurface.id)
-  ) ? exitingSurface : null
+  const exiting = !pickingAgent && !teamSurfaceOpen && exitingSurface && (!shown || (!!exitingSurface.slide && shown.mode === 'chat' && (exitingSurface.id !== shown.id || exitingSurface.workspacePath !== shown.workspacePath))) && hasSessionHost(exitingSurface) ? exitingSurface : null
   const showChatBackdrop = shown?.mode === 'chat' || exiting?.mode === 'chat'
   const chatBackdropClosing = shown?.mode !== 'chat' && exiting?.mode === 'chat'
   const closePicker = () => { setPickerOpen(false); setPickerWorkspace(workspacePath) }
@@ -3121,7 +3120,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               )
             })()}
             {/* 안 보이는 세션도 붙어 있는 채로 둔다 — 돌고 있는 대화가 창을 닫았다고 멎으면 안 된다 */}
-            {agentTabs.filter(tab => tab.runtime && tab.cwd && opened.has(tab.id)).map(tab => {
+            {agentTabs.filter(tab => mountsSession(tab, opened)).map(tab => {
               const mode = shown?.id === tab.id && isMainWs(shown.workspacePath) ? shown.mode : null
               const closing = !mode && exiting?.id === tab.id && isMainWs(exiting.workspacePath) ? exiting.mode : null
               const slide = mode === 'chat' ? shown?.slide : closing === 'chat' ? exiting?.slide : undefined
@@ -3148,7 +3147,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             {otherProjects.flatMap(otherPath => {
               const snap = otherSnapshots[otherPath]
               if (!snap) return []
-              return snap.agentTabs.filter(tab => tab.runtime && tab.cwd && snap.opened.has(tab.id)).map(tab => {
+              return snap.agentTabs.filter(tab => mountsSession(tab, snap.opened)).map(tab => {
                 const mode = shown?.id === tab.id && shown.workspacePath === otherPath ? shown.mode : null
                 const closing = !mode && exiting?.id === tab.id && exiting.workspacePath === otherPath ? exiting.mode : null
                 const slide = mode === 'chat' ? shown?.slide : closing === 'chat' ? exiting?.slide : undefined
@@ -3256,7 +3255,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       })()}
       {/* 서버 탭 상태를 확인하기 전에는 localStorage의 낡은 thread로 연결하지 않는다. */}
       {tabsSynced && tabs
-        .filter((tab) => tab.runtime && tab.cwd && opened.has(tab.id))
+        .filter((tab) => mountsSession(tab, opened))
         .map((tab) => {
           return (
           <div key={tab.id} className={!pickerOpen && tab.id === activeId ? 'min-h-0 flex-1' : 'hidden'}>
@@ -3290,6 +3289,10 @@ const BACKDROP_EXIT = 'transition-opacity duration-200 ease-in opacity-0 motion-
 /** The floating composer slides in and out like a toast from the bottom edge. */
 const TOAST_ENTER = 'transition-[translate,opacity] duration-200 ease-out starting:translate-y-4 starting:opacity-0 motion-reduce:transition-none'
 const TOAST_EXIT = 'transition-[translate,opacity] duration-200 ease-in translate-y-4 opacity-0 motion-reduce:transition-none'
+
+function mountsSession(tab: AgentTab, opened: ReadonlySet<string>) {
+  return !!tab.runtime && !!tab.cwd && opened.has(tab.id)
+}
 
 function sessionHostClass(mode: AgentSurface['mode'] | null, closing: AgentSurface['mode'] | null, slide?: -1 | 1, skipEnter = false) {
   const popupBox = 'absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12'

@@ -465,6 +465,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await publicFile.count(), 0)
       assert.equal(await page.getByRole('button', { name: /alpha\.ts/ }).count(), 0)
 
+      // A project refresh can restore the same tab after its conversation has unmounted.
+      const refreshBeta = () => page.evaluate("window.dispatchEvent(new CustomEvent('mew:agent-tabs-changed',{detail:{workspacePath:'/ws/beta'}}))")
+      const betaLedger = ledgers['/ws/beta']
+      ledgers['/ws/beta'] = { activeId: null, tabs: [] }
+      await refreshBeta()
+      await betaCard.waitFor({ state: 'detached' })
+      await betaOpenBtn.click()
+      ledgers['/ws/beta'] = betaLedger
+      await refreshBeta()
+      await betaCard.waitFor()
+      assert.equal(await page.locator('[data-agent-popup-backdrop]').count(), 0, 'restoring a tab must not revive an empty popup')
+      await betaCard.click()
+      await betaInput.waitFor()
+
       assert.deepEqual(errors, [])
       await page.close()
     }
