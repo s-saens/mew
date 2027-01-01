@@ -332,6 +332,17 @@ test('solid accent button classes use ink-on-accent instead of body or hardcoded
   }
 })
 
+test('colored variants of muted buttons override the base text color', () => {
+  const dir = new URL('../components/', import.meta.url)
+  for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.tsx'))) {
+    const source = fs.readFileSync(new URL(file, dir), 'utf8')
+    for (const [, name] of source.matchAll(/const (\w+) = '[^'\n]*\btext-ink-secondary\b[^'\n]*'/g)) {
+      const variants = [...source.matchAll(new RegExp(`\\$\\{${name}\\}([^\`]*)\`|\\b${name} \\+ '([^']*)'`, 'g'))]
+      for (const variant of variants) assert.doesNotMatch(variant[1] ?? variant[2], /(?:^|\s)text-(?:ink-on-accent|danger|accent)/, `${file}: ${variant[0]}`)
+    }
+  }
+})
+
 test('working glow keyframes keep one color format to avoid cross-space interpolation glitches', () => {
   const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8')
   for (const name of ['agent-tab-working', 'agent-tab-working-light']) {

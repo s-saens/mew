@@ -156,7 +156,7 @@ export function SharedMcpConnection({
     {showBrowserFlow && <div className="mt-2 space-y-2 rounded border border-edge bg-surface-raised p-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-xs text-ink-secondary">{copy.browserModeHint}</p>
-        {approvalUrl && <a className={`${button} bg-accent text-ink-on-accent hover:bg-accent-strong`} href={approvalUrl} target="_blank" rel="noopener noreferrer"><OpenNewWindow width={14} height={14} aria-hidden />{copy.openAuthPage}</a>}
+        {approvalUrl && <a className={`${button} mew-accent-button`} href={approvalUrl} target="_blank" rel="noopener noreferrer"><OpenNewWindow width={14} height={14} aria-hidden />{copy.openAuthPage}</a>}
       </div>
       <div className="space-y-1">
         <label className="block text-[11px] text-ink-secondary" htmlFor={`mcp-callback-${name}`}>{copy.callbackLabel}</label>

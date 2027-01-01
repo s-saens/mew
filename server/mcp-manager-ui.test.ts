@@ -424,6 +424,21 @@ createRoot(document.getElementById('root')).render(
   await page.getByRole('region', { name: 'MCP 연결 상태' }).getByRole('button', { name: '로그인', exact: true }).click()
   const approval = page.getByRole('link', { name: '로그인 페이지 열기', exact: true })
   await approval.waitFor()
+  const colors = () => approval.evaluate(el => {
+    const view = el.ownerDocument.defaultView!, probe = el.ownerDocument.body.appendChild(el.ownerDocument.createElement('i'))
+    probe.style.color = 'var(--color-ink-on-accent)'
+    const result = [view.getComputedStyle(el).color, view.getComputedStyle(probe).color]
+    probe.remove()
+    return result
+  })
+  for (const dark of [true, false]) {
+    await approval.evaluate((el, dark) => el.ownerDocument.documentElement.classList.toggle('dark', dark), dark)
+    await page.mouse.move(0, 0)
+    assert.equal(...(await colors() as [string, string]), 'accent button uses the theme text color')
+    await approval.hover()
+    assert.equal(...(await colors() as [string, string]), 'accent button keeps its text color on hover')
+  }
+  await approval.waitFor()
   assert.equal(await approval.getAttribute('href'), 'https://auth.example.test/authorize?state=test-state')
   assert.equal(await approval.getAttribute('target'), '_blank')
   assert.deepEqual(connectPayloads.slice(-2), [

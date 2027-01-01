@@ -2,7 +2,7 @@
 title: "UI style standard"
 description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, translucent blurred popups, borders, shadows, accent and status colors, primary button gradients, curved charts, interaction states, motion, and recipes for bars, search fields, lists, cards, and forms. Read before creating or restyling UI."
 created: "2026-12-28"
-updated: "2026-12-28"
+updated: "2027-01-01"
 상위파일: "ui-contracts.md"
 ---
 
@@ -199,7 +199,7 @@ Show status with a 5–6px dot, and add a text or accessible label. `BUBBLE_DOT`
 
 ### Primary button gradient
 
-Every filled accent button, including icon buttons such as Send, has a slight vertical gradient. The top is always the lighter end.
+Every filled accent button, including icon buttons such as Send, has a slight vertical gradient. Use the shared `mew-accent-button` class: it also keeps `ink-on-accent` text over a base button's muted and hover colors. Other colored variants of a muted button need an important utility such as `!text-danger-strong`. The top is always the lighter end.
 
 | Theme | Top | Bottom |
 | --- | --- | --- |

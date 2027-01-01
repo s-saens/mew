@@ -107,7 +107,7 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
     </>}
     {problem && queued && <p>{c.paused}</p>}
     <div className="flex flex-wrap gap-2">
-      {url && <a className={button + ' text-accent'} href={url} target="_blank" rel="noopener noreferrer">{unsubscribed || problem === 'subscription_required' ? c.subscribe : c.manage}</a>}
+      {url && <a className={button + ' !text-accent'} href={url} target="_blank" rel="noopener noreferrer">{unsubscribed || problem === 'subscription_required' ? c.subscribe : c.manage}</a>}
       <button type="button" className={button} disabled={loading} onClick={refresh}>{c.refresh}</button>
     </div>
   </div>
