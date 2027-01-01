@@ -10,6 +10,7 @@ import {
   finishTotpEnrollment,
   getMfaStatus,
   isTotpEnabled,
+  mfaLoginAccount,
   regenerateRecoveryCodes,
   startTotpEnrollment,
   verifyTotpOrRecovery,
@@ -53,7 +54,8 @@ function parseCookies(header: string | undefined): Record<string, string> {
   for (const part of header.split(';')) {
     const eq = part.indexOf('=')
     if (eq < 0) continue
-    out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim())
+    // Any visitor can send a broken escape. Skip that cookie instead of failing the request.
+    try { out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim()) } catch { /* Mew did not write it. */ }
   }
   return out
 }
@@ -257,7 +259,8 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
   router.post('/login/mfa', (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     const { mfaToken, code } = (req.body ?? {}) as { mfaToken?: unknown; code?: unknown }
-    const ip = clientIp(req), key = 'mfa:login'
+    // Unknown tokens count against their sender only. A shared counter would let anyone block the owner.
+    const ip = clientIp(req), account = mfaLoginAccount(mfaToken), key = account ? `mfa:${account}` : `mfa-unknown:${ip}`
     if (isLoginBlocked(ip, key)) {
       res.status(429).json({ error: '인증 시도가 너무 많습니다 — 15분 후 다시 시도하세요' })
       return

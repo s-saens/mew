@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import type express from 'express'
-import { securityHeaders } from './security-headers.ts'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import express from 'express'
+import { hideErrorDetails, securityHeaders } from './security-headers.ts'
 
 function headersFor(secure = false, forwardedProto?: string) {
   const headers = new Map<string, string>()
@@ -35,4 +37,18 @@ test('TLS and forwarded HTTPS preserve transport protection', () => {
     assert.equal(headers.get('Strict-Transport-Security'), 'max-age=31536000; includeSubDomains')
     assert.match(headers.get('Permissions-Policy')!, /microphone=\(self\)/)
   }
+})
+
+test('an unexpected error does not show visitors the stack or local paths', async t => {
+  t.mock.method(console, 'error', () => {})
+  const app = express(), api = express()
+  hideErrorDetails(app)
+  api.get('/broken', () => { throw new Error('private detail') })
+  app.use('/api', api)
+  const server = app.listen(0, '127.0.0.1')
+  t.after(() => server.close())
+  await once(server, 'listening')
+  const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/broken`)
+  assert.equal(response.status, 500)
+  assert.doesNotMatch(await response.text(), /private detail|\bat |node_modules/)
 })

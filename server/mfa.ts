@@ -242,6 +242,12 @@ export function createMfaLoginChallenge(accountId: string): string {
   return token
 }
 
+/** The account that started this sign-in with its password, or null for an unknown or expired token. */
+export function mfaLoginAccount(mfaToken: unknown): string | null {
+  const challenge = typeof mfaToken === 'string' && mfaToken.length <= 256 ? pendingLoginChallenges.get(sha256Hex(mfaToken)) : undefined
+  return challenge && challenge.expiresAt > Date.now() ? challenge.accountId : null
+}
+
 export function verifyTotpOrRecovery(accountId: string, code: unknown): { ok: true; usedRecoveryCode: boolean } | null {
   const store = readStore()
   const entry = store.accounts[accountId]

@@ -41,7 +41,7 @@ import { workspaceSearchPolicy } from './search-indexing.ts'
 import { sendDirectUiHtml } from './direct-ui.ts'
 import { appRoute, parsePublicPagePath } from '../shared/app-route.ts'
 import { publicPageInfo } from './public-pages.ts'
-import { securityHeaders } from './security-headers.ts'
+import { hideErrorDetails, securityHeaders } from './security-headers.ts'
 import { uiStaticAssets } from './ui-static-assets.ts'
 
 // 프로덕션 서버 — `npm run build` 후 `npm run serve`.
@@ -116,6 +116,7 @@ const app = express()
 export const server = http.createServer(app)
 export const remoteAgent = createRemoteAgent(server)
 app.disable('x-powered-by')
+hideErrorDetails(app)
 app.use(workspaceSearchPolicy)
 app.use(securityHeaders)
 app.use(createPortPreviewMiddleware())

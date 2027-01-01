@@ -82,3 +82,13 @@ The review treated local apps as trusted and looked for ways in from outside. At
 - An app could register a service worker through a relative path. The host now refuses worker scripts.
 
 Requests without a login, or with an invalid one, could not reach an app through seven HTTP methods and seven spellings of the address. Unauthenticated requests to the public Mew address for the app, its API, project data and the terminal socket were refused, and no response came from the CDN cache. The fixes are not built, deployed or running yet.
+
+### Direct address security review
+
+The review covered the login of a Mew host published through a Cloudflare tunnel. Without a login, its APIs, terminal and agent sockets were refused. Three faults were reproduced and fixed:
+
+- Ten requests with a made-up token blocked everyone's second sign-in step for 15 minutes. Unknown tokens now count only against their sender.
+- Unexpected errors returned the stack trace with local paths. Visitors now see only the status.
+- A malformed cookie caused a server error. Mew now ignores that cookie.
+
+Repeated wrong passwords can still block password sign-in for a known login ID. Mewlink sign-in and existing sessions keep working. The fixes are not built, deployed or running yet.

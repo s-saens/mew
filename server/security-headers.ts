@@ -1,5 +1,10 @@
 import type express from 'express'
 
+/** Visitors see only a status for unexpected errors. Express otherwise sends the stack with local paths. */
+export function hideErrorDetails(app: express.Express) {
+  app.set('env', 'production')
+}
+
 export function securityHeaders(req: express.Request, res: express.Response, next: express.NextFunction) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('X-Frame-Options', 'DENY')
