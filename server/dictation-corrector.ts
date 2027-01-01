@@ -1,4 +1,5 @@
 import { tidyTranscript, type DictationCorrection, type DictationLanguage } from '../shared/dictation.ts'
+import { writeKoreanNumbers } from './korean-numbers.ts'
 
 // A second, more accurate model hears each finished passage again (ADR 0307). These rules decide
 // whether its result may replace the text that was typed while speaking.
@@ -36,7 +37,7 @@ export const paddedSeconds = (model: DictationCorrection, seconds: number) => mo
 export function correctedText(model: DictationCorrection, typed: string, heard: { text: string; tokens: string[] }, seconds: number): string | null {
   // At the limit the end is missing, or the model repeats itself. Either would spoil the typed text.
   if (heard.tokens.length >= (model === 'cohere-nano' ? Math.floor(seconds * COHERE_TOKENS_PER_SECOND) : QWEN_TOKENS)) return null
-  const text = tidyTranscript(heard.text, true)
+  const text = writeKoreanNumbers(tidyTranscript(heard.text, true))
   // Qwen hears a single short word, such as Korean "네", as Chinese.
   if (model === 'qwen3-asr' && CHINESE_OR_JAPANESE.test(text) && !CHINESE_OR_JAPANESE.test(typed)) return null
   return text && text !== typed ? text : null

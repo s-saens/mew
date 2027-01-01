@@ -48,7 +48,7 @@ export const uiMessages = {
   "보정 모델": ["Correction model", "更正模型", "修正モデル"],
   "{p0} (추천)": ["{p0} (recommended)", "{p0}（推荐）", "{p0}（推奨）"],
   "보정 안 함": ["No correction", "不更正", "修正しない"],
-  "러시아어, 튀르키예어, 힌디어도 보정합니다. 숫자는 말한 대로 풀어 씁니다.": ["Also corrects Russian, Turkish, and Hindi. Spells numbers out as spoken.", "还可更正俄语、土耳其语和印地语。数字按读音写出。", "ロシア語、トルコ語、ヒンディー語も修正します。数字は話したとおりに書きます。"],
+  "러시아어, 튀르키예어, 힌디어도 보정합니다.": ["Also corrects Russian, Turkish, and Hindi.", "还可更正俄语、土耳其语和印地语。", "ロシア語、トルコ語、ヒンディー語も修正します。"],
   "실시간 인식 장치": ["Live recognition runs on", "实时识别设备", "リアルタイム認識の実行先"],
   "CPU만 사용": ["CPU only", "仅 CPU", "CPU のみ"],
   "{p0}에서 실행하려면 {p1}를 더 내려받습니다.": ["Using {p0} downloads another {p1}.", "使用 {p0} 需要再下载 {p1}。", "{p0} を使うには、さらに {p1} をダウンロードします。"],

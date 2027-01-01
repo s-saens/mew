@@ -5,7 +5,7 @@ title: "Voice Dictation"
 status: "implemented"
 created: "2026-12-31"
 updated: "2027-01-01"
-files: ["shared/dictation.ts", "server/dictation.ts", "server/dictation-setup.ts", "server/dictation-model.ts", "server/onnx-convolution.ts", "server/zip-files.ts", "server/dictation-worker.ts", "server/dictation-transcriber.ts", "server/dictation-corrector.ts", "src/utils/dictation.ts", "src/utils/dictation-capture.js", "src/hooks/use-dictation.ts", "src/utils/dictation-language.ts", "src/components/language-settings.tsx", "src/components/dictation-settings.tsx", "src/components/agent-dictation-button.tsx", "src/components/AgentPanel.tsx"]
+files: ["shared/dictation.ts", "server/dictation.ts", "server/dictation-setup.ts", "server/dictation-model.ts", "server/onnx-convolution.ts", "server/zip-files.ts", "server/dictation-worker.ts", "server/dictation-transcriber.ts", "server/dictation-corrector.ts", "server/korean-numbers.ts", "src/utils/dictation.ts", "src/utils/dictation-capture.js", "src/hooks/use-dictation.ts", "src/utils/dictation-language.ts", "src/components/language-settings.tsx", "src/components/dictation-settings.tsx", "src/components/agent-dictation-button.tsx", "src/components/AgentPanel.tsx"]
 commits: []
 description: "Microphone button in the agent composer that streams speech to a local model on the Mew server and types recognized text at the caret. Covers the level-driven icon, Send as Stop, first-use model download, automatic language detection and the speech language setting, correction of finished passages by a second model, the speech recognition settings with model choice and NVIDIA GPU support, keyboard dismissal on phones, the dictation WebSocket protocol, the recognition process lifetime, text tidying, limits, and measured accuracy and speed."
 상위파일:
@@ -24,7 +24,7 @@ description: "Microphone button in the agent composer that streams speech to a l
 - The agent composer and its queue editor have the microphone. The editor's `/voice` block is a separate feature that saves an [audio file](../document-code-media-editing/links-file-references-and-attachments.md).
 - The browser needs HTTPS or localhost to open a microphone. The demo hides the button because it has no server.
 - The device running Mew needs a prebuilt runtime: Linux, macOS, or Windows on x64 or arm64. Termux has none, so the button reports that recognition is unsupported and downloads nothing.
-- The live text spells out Korean numbers and often mishears English technical terms inside Korean sentences. Correction fixes most numbers and many terms.
+- The live text spells out Korean numbers and often mishears English technical terms inside Korean sentences. Correction fixes most numbers and many terms. Single small numbers such as "세 개" and "백 명", and numbers without a unit, stay words.
 - Machines with less than 6 GB of memory do not correct unless the user chooses a model. Ukrainian is never corrected, and Russian, Turkish, and Hindi only by Qwen3-ASR.
 - A GPU is used only on Linux x64, including WSL, with an NVIDIA card, and only for live recognition.
 - To change languages while recording, the speaker needs to pause for about a second. A few foreign words inside a sentence can be missing or spelled in the wrong script.
@@ -100,6 +100,7 @@ When the speaker pauses for a second, or stops, a second model hears that passag
 - A result that reaches the model's output limit is discarded, because its end is missing. Added silence keeps normal speech away from the limit.
 - After Stop, a correction that takes longer than five seconds is dropped and the live text stays.
 - Qwen3-ASR takes some single short words, such as "네", for Chinese. Chinese or Japanese characters never replace text without any.
+- `writeKoreanNumbers` turns Korean numbers into digits in the text of either model: dates, times, decimals, versions, and amounts with a known unit. Qwen3-ASR spells almost all of them out, Cohere some. Amounts of 10,000 or more keep 만, 억, and 조, as in "3만 5000원". Words that only look like a number stay, because a unit or a neighboring date or time has to settle the meaning.
 
 `Transcriber` decides where passages end, `server/dictation-corrector.ts` decides what may be replaced, and the recognition process runs the passages of all speakers one after another beside live recognition.
 
@@ -123,6 +124,7 @@ Checked locally on 2026-12-31 and, for correction, on 2027-01-01 with a Ryzen 5 
 
 - `server/dictation-transcriber.test.ts`: when words are typed or held back, language changes, wrong guesses, stray sounds, deaf streams, Stop, and where passages end, with scripted streams.
 - `server/dictation-corrector.test.ts`: which corrections are used.
+- `server/korean-numbers.test.ts`: numbers that become digits and ordinary words that stay. A run over 2.7 million characters of Korean text in this repository changed nothing but that test.
 - `server/dictation.test.ts`: tidying, download verification, the background download of the correction model, changed settings, the CPU taking over from a GPU, stream separation, process replacement, limits, authorization.
 - `server/dictation-ui.test.ts`: button order, level, caret insertion, corrections that replace typed passages and spare edited ones, Stop shortcut, keyboard dismissal, speech language, download state, and permission failure at 1100 px and 390 px.
 - `server/dictation-gpu-files.test.ts`: unpacking the GPU libraries and replacing the convolutions.

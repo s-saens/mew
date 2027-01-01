@@ -6,6 +6,7 @@ test('a correction replaces typed text only when it is usable', () => {
   const heard = (text: string, tokens = 3) => ({ text, tokens: Array<string>(tokens).fill('') })
   assert.equal(correctedText('cohere-nano', '인상문서 Hát témára', heard('음, 음성 인식이 잘 되고 있어.', 11), 9), '음성 인식이 잘 되고 있어.')
   assert.equal(correctedText('cohere-nano', '네', heard(' 네 '), 3), null, 'nothing to change')
+  assert.equal(correctedText('qwen3-asr', '오후 세시 삼십분', heard('오후 세시 삼십분'), 3), '오후 3시 30분', 'digits are a change of their own')
   assert.equal(correctedText('cohere-nano', '커밋해 줘', heard(''), 5), null, 'heard nothing')
   assert.equal(correctedText('cohere-nano', '훅이 두 번 실행되는 문제를 고쳐 줘', heard('훅이 두 번 실행', 24), 4), null, 'the model was stopped before the end')
 })

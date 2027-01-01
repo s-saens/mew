@@ -59,7 +59,7 @@ export function DictationSettings({ portalContainer }: { portalContainer: HTMLEl
       <div className={settingsGroup}>
         <SettingsSelectRow label={uiText('보정 모델')} value={settings.correction} disabled={saving} portalContainer={portalContainer} onChange={value => save({ correction: value as Settings['correction'] })}
           options={[{ value: 'cohere-nano', label: uiText('{p0} (추천)', { p0: 'Cohere Nano' }) }, { value: 'qwen3-asr', label: 'Qwen3-ASR' }, { value: 'off', label: uiText('보정 안 함') }]} />
-        {settings.correction === 'qwen3-asr' && <p className={hint}>{uiText('러시아어, 튀르키예어, 힌디어도 보정합니다. 숫자는 말한 대로 풀어 씁니다.')}</p>}
+        {settings.correction === 'qwen3-asr' && <p className={hint}>{uiText('러시아어, 튀르키예어, 힌디어도 보정합니다.')}</p>}
         <SettingsSelectRow label={uiText('실시간 인식 장치')} value={settings.device} disabled={saving} portalContainer={portalContainer} onChange={value => save({ device: value as Settings['device'] })}
           options={[{ value: 'cpu', label: uiText('CPU만 사용') }, { value: 'gpu', label: 'GPU', disabled: status.gpu.problem !== null }]} />
         {device && <p className={hint}>{device}</p>}
