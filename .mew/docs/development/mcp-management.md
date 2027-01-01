@@ -36,7 +36,7 @@ The list has three sections: **Connection needed** (used here but not connected)
 
 During sign-in, the callback address field is expanded unless the page itself is open on a loopback address.
 
-When opened from an active agent panel, the MCP Manager compares `SessionMeta.mcpServers` with the current enabled and connected common servers. When they differ, it shows a bar that offers a one-click apply action (reloading the session when supported or starting a new conversation). Native imports in the external harness modal preserve the source file and offer **Connect now** and an optional **Delete original**. **Edit or delete settings** in a connection's details opens the same editor at that connection.
+When opened from an active agent panel, the MCP Manager compares `SessionMeta.mcpServers` with the current enabled and connected common servers. When they differ, it shows a bar. For runtimes that can reload, the bar says the change applies with the next message and offers **Apply now**; for others it offers a new conversation. Native imports in the external harness modal preserve the source file and offer **Connect now** and an optional **Delete original**. **Edit or delete settings** in a connection's details opens the same editor at that connection.
 
 ## Mutations and access
 
@@ -57,6 +57,6 @@ Only explicitly selected dedicated common connections are disabled. Their defini
 
 ## Runtime and verification boundaries
 
-`resolveMcpUsage()` is the shared selector. ACP new/load/clear combines selected names with saved readiness before constructing common bindings and exposes the bound names in `SessionMeta.mcpServers`. Internal debugger and Mewpet bindings keep their own rules. The bridge and authentication controller no longer treat the old source flag as a hard credential gate: users can prepare authentication while use is off, and a use toggle does not invalidate approval. An already active conversation keeps its bindings until explicitly reloaded or replaced.
+`resolveMcpUsage()` is the shared selector. ACP new/load/clear combines selected names with saved readiness before constructing common bindings and exposes the bound names in `SessionMeta.mcpServers`. Internal debugger and Mewpet bindings keep their own rules. The bridge and authentication controller no longer treat the old source flag as a hard credential gate: users can prepare authentication while use is off, and a use toggle does not invalidate approval. An active conversation applies changes before its next prompt under the [runtime application rules](shared-mcp.md#runtime-application).
 
 External runtime definitions remain independent and may expose duplicate tools even after import. Group switches govern Mew common connections only. No provider-native suppression, filesystem isolation, or live tool-list reload is claimed. The [work record](../work/grouped-mcp-management.md) records isolated store, HTTP, ACP, stdio, authentication, and desktop/mobile browser checks separately from operational application.

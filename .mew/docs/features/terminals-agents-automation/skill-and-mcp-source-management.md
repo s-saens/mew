@@ -32,7 +32,7 @@ description: "Feature contract for common/project skill libraries and grouped MC
 
 - Respect read-only boundaries for packages, system sources, plugin caches, and symbolic links.
 - Skills imports copy safe complete folders without changing external originals. Native automatic discovery is suppressed in Mew's Codex/Claude sessions; other runtimes receive selection guidance without an unverified native suppression claim. Previously read instructions and filesystem access are not erased.
-- Usage switches preserve credentials and pending approval. New, cleared, or restored conversations resolve group/server usage and saved readiness; active conversations retain their tools.
+- Usage switches preserve credentials and pending approval. New, cleared, or restored conversations resolve group/server usage and saved readiness; active conversations pick up changes with their next prompt when the runtime can reload them.
 - Native source editing does not run MCP or restart sessions and does not guarantee native runtime application. Explicit Mew connection checks may run a server. Usage controls govern Mew registrations; native originals may still load independently.
 - Native OAuth tokens are not copied. The first common approval may be required; subsequent Mew runtimes share installation-wide credentials. The OAuth login desktop retains its Linux/WSL prerequisite.
 

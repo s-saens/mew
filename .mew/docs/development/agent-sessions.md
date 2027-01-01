@@ -248,7 +248,7 @@ The MCP list is fixed when the independent supervisor starts. After enabling sha
 
 ## Idle Adapter Hibernation
 
-A session that stays quiet for 20 minutes stops its ACP adapter and runtime CLI even while a window is attached; the supervisor keeps the conversation, queue, and controls. The next prompt, `/clear`, session load, provider listing, or setting change restarts the adapter, reloads the session, and applies the window's model, effort, and mode. Only runtimes with `session/load` hibernate, and never while work, requests, background tasks, or authentication are pending. `MEW_AGENT_HIBERNATE_MS` changes the delay; `0` disables it. [ADR 0252](../decisions/0252-idle-adapter-hibernation.md) owns the conditions and limits.
+A session that stays quiet for 20 minutes stops its ACP adapter and runtime CLI even while a window is attached; the supervisor keeps the conversation, queue, and controls. The next prompt, `/clear`, session load, provider listing, or setting change restarts the adapter, reloads the session, and applies the window's model, effort, and mode. A session that never received a prompt has nothing to load, so it continues in a new provider session. A prompt also takes this path when the project's [Mew MCP connections](shared-mcp.md#runtime-application) changed. Only runtimes with `session/load` hibernate, and never while work, requests, background tasks, or authentication are pending. `MEW_AGENT_HIBERNATE_MS` changes the delay; `0` disables it. [ADR 0252](../decisions/0252-idle-adapter-hibernation.md) owns the conditions and limits.
 
 ## Stdio MCP Relay
 

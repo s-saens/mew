@@ -209,7 +209,7 @@ export function McpManager({
       {error && <div role="alert" className="shrink-0 rounded border border-danger/40 bg-surface/90 px-3 py-1.5 text-xs text-danger-ink">{error}<button type="button" className={`${button} ml-1`} disabled={busy} onClick={() => guarded(() => setReload(value => value + 1))}>{uiText('다시 불러오기')}</button></div>}
       {notice && <p role="status" className="shrink-0 px-1 text-xs text-ink-secondary">{notice}</p>}
       {hasSessionDiff && <div className={`flex shrink-0 flex-wrap items-center gap-2 px-3 py-1.5 text-xs ${popupBox}`}>
-        <span className="min-w-0 flex-1 text-ink-secondary">{copy.sessionPending}</span>
+        <span className="min-w-0 flex-1 text-ink-secondary">{canReloadSession ? copy.sessionNext : copy.sessionPending}</span>
         {onApplyMcpChanges && <button type="button" className={`${button} border border-edge-strong !text-ink`} disabled={!canApplyMcpChanges || busy} data-tip={!canApplyMcpChanges ? copy.applyBusyHint : undefined} onClick={() => guarded(() => { onApplyMcpChanges(); onClose() })}>
           <RefreshDouble width={14} height={14} aria-hidden />{canReloadSession ? copy.applyReload : copy.applyNew}
         </button>}

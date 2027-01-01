@@ -8,6 +8,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-background-session-'))
 process.env.MEW_WORKSPACE = root
 process.env.MEW_DATA_DIR = path.join(root, 'data')
 const { AgentSession } = await import('./agentAcp.ts')
+const { sharedMcpDirectory } = await import('./shared-mcp.ts')
+const { markSharedMcpConnected } = await import('./shared-mcp-oauth.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
 const sdk = import.meta.resolve('@agentclientprotocol/sdk')
 
@@ -282,6 +284,16 @@ new AgentSideConnection(conn=>{
     { id: 'exec-1', description: 'npm run test:e2e' },
   ])
 
+  // A Mew MCP change would restart the adapter for the next prompt, but not while it owns a task.
+  const registry = sharedMcpDirectory()
+  fs.mkdirSync(registry, { recursive: true })
+  fs.writeFileSync(path.join(registry, 'servers.json'), JSON.stringify({ mcpServers: { late: { url: 'https://late.example.test/mcp' } } }))
+  t.after(() => fs.rmSync(registry, { recursive: true, force: true }))
+  markSharedMcpConnected(registry, 'late')
+  session.prompt('again')
+  await until(() => events.filter(event => event.type === 'turn_end').length === 2 && !session.busy, 'second prompt finished')
+  assert.deepEqual(meta().mcpServers, [], 'the adapter and its background task are kept')
+
   // Wait past hibernateAfterMs: persisted execute tool must keep adapter alive.
   await new Promise(resolve => setTimeout(resolve, 150))
   assert.equal(session.hibernated, false, 'persisted background execute tool blocks hibernation')
@@ -289,6 +301,6 @@ new AgentSideConnection(conn=>{
   // Completing the background tool clears meta.backgroundTasks and allows hibernation without spawning a fake turn.
   fs.writeFileSync(finish, '')
   await until(() => (meta().backgroundTasks?.length ?? 0) === 0, 'background execute tool completed')
-  assert.equal(events.filter(event => event.type === 'turn_start').length, 1, 'completing a background tool alone does not open an empty turn')
+  assert.equal(events.filter(event => event.type === 'turn_start').length, 2, 'completing a background tool alone does not open an empty turn')
   await until(() => session.hibernated, 'hibernates once background tool finishes')
 })

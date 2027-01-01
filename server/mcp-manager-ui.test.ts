@@ -459,7 +459,7 @@ createRoot(document.getElementById('root')).render(
 
   // 1. Tool counts and session sync banner + one-click apply
   assert.match(await page.getByRole('button', { name: 'search', exact: true }).innerText(), /도구 3/)
-  const applyButton = page.getByRole('button', { name: '현재 대화에 적용', exact: true })
+  const applyButton = page.getByRole('button', { name: '지금 적용', exact: true })
   await applyButton.waitFor()
   await applyButton.click()
   assert.equal(await page.evaluate(() => (globalThis as unknown as { __applied: number }).__applied), 1)

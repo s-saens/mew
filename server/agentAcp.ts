@@ -1,6 +1,7 @@
 import { assertRuntimeEnabled, removedRuntimeMessage, runtimeRemovals } from './runtimeRemovalState.ts'
 import { AGENT_ACCOUNT_ENV, agentSettingsAccount, runWithAgentAccount } from './agent-account-settings.ts'
-import { sharedMcpDirectory, sharedMcpServers } from './shared-mcp.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { sharedMcpDirectory, sharedMcpRuntimeName, sharedMcpServers } from './shared-mcp.ts'
 import { sharedMcpAuthStatus } from './shared-mcp-oauth.ts'
 import { resolveMcpUsage } from './mcp-management.ts'
 import { HistoryIndex, validHistoryDetailsRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryDetailsRequest, type HistoryDetails, type HistoryWorkPending } from '../shared/agent-history.ts'
@@ -629,6 +630,8 @@ export class AgentSession {
 
   #mcpServers: McpServer[] = []
   #boundSharedMcpServers: string[] = []
+  /** The provider has saved nothing to reload until this session receives its first prompt. */
+  #unprompted = false
   #account = agentSettingsAccount()
   #context: AgentContextBinding
   #gitEnv: NodeJS.ProcessEnv
@@ -868,6 +871,7 @@ export class AgentSession {
     const prepared = this.#prepareSessionMcpServers()
     const created = await measureAgentPhase(this.runtime, 'session/new', () => this.#conn.newSession({ cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) }))
     this.#boundSharedMcpServers = prepared.sharedNames
+    this.#unprompted = true
     this.#adopt(created.sessionId, created.models ?? null, created.modes ?? null, created.configOptions)
     await measureAgentPhase(this.runtime, 'defaults', () => this.#applyDefaults())
   }
@@ -1696,7 +1700,15 @@ export class AgentSession {
       if (trackerChanged) this.#broadcast(this.#metaEvent())
     }
     Promise.resolve().then(async () => {
+      const mcpBefore = this.#boundSharedMcpServers
+      await this.#sleepIfSharedMcpChanged()
       await this.#wake()
+      if (!isDeepStrictEqual(mcpBefore, this.#boundSharedMcpServers)) {
+        this.#broadcast(this.#metaEvent())
+        const loaded = this.#boundSharedMcpServers.map(name => `${name} (${sharedMcpRuntimeName(name)})`).join(', ')
+        // Earlier replies may have tried a same-service connector of the runtime that has no sign-in.
+        if (loaded && !omitMewInstructions) context = [context, contextBlock(`Mew MCP connections changed. Connected in this conversation now: ${loaded}. Use these tools instead of another connector for the same service.`)].filter(Boolean).join('\n')
+      }
       if (this.#promptSettingsActive && settings) await this.#applyMessageSettings(settings)
       const prompt: ContentBlock[] = await buildAgentPromptContentBlocks({
         promptText,
@@ -1729,6 +1741,7 @@ export class AgentSession {
             ...(context ? [{ type: 'text' as const, text: context }] : []),
           ] : prompt
           const abandoned = new Promise<never>((_, reject) => { this.#abandonPrompt = () => reject(new Error('에이전트가 종료됐습니다')) })
+          this.#unprompted = false
           const response = await Promise.race([this.#conn.prompt({ sessionId: this.#sessionId, prompt: content }), abandoned])
           if (abort.signal.aborted || response.stopReason === 'cancelled') return { stopReason: 'cancelled' }
           const quotaNotice = this.runtime === 'antigravity' ? antigravityQuotaNotice(attempt.reply) : terminalUsageLimitMessage(attempt.reply)
@@ -1951,6 +1964,7 @@ export class AgentSession {
       const created = await this.#conn.newSession({ cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) })
       if (this.#disposed) return
       this.#boundSharedMcpServers = prepared.sharedNames
+      this.#unprompted = true
       this.#loadingEvents = null
       this.#clearFailed = false
       this.#resetHistory()
@@ -2010,6 +2024,7 @@ export class AgentSession {
     // ACP가 실제 기록을 확인한 뒤에만 이 탭의 기준 세션을 바꾼다. 실패한 ID를 먼저 저장하면 다음
     // 프롬프트까지 `session not found`로 이어지고 브라우저 복원 포인터에도 유령 ID가 남는다.
     this.#boundSharedMcpServers = prepared.sharedNames
+    this.#unprompted = false
     this.#resetConversation()
     this.#adopt(sessionId, loaded.models ?? null, loaded.modes ?? null, loaded.configOptions)
     await this.#pushMeta()
@@ -2720,6 +2735,26 @@ export class AgentSession {
     return this.#stopping
   }
 
+  /** Let the next wake reload this conversation with the Mew connections selected since it last loaded them. */
+  async #sleepIfSharedMcpChanged() {
+    // Stopping the adapter would end its background tasks; a later prompt applies the change.
+    if (this.#hibernated || !this.#sessionId || !this.canLoadSession || this.#totalLiveBackgroundTasks() > 0) return
+    let selected: string[]
+    // An unreadable registry must not block a conversation that already works.
+    try { selected = this.#prepareSessionMcpServers().sharedNames } catch { return }
+    if (isDeepStrictEqual(selected, this.#boundSharedMcpServers)) return
+    await Promise.allSettled([...this.#draftSettingsPending])
+    if (this.#disposed || this.#promptAbort?.signal.aborted) return
+    await this.#sleep()
+  }
+
+  /** Point this conversation at a new provider session in place of one that never received a prompt. */
+  #replaceEmptySession(sessionId: string) {
+    saveAgentContext(this.runtime, this.cwd, sessionId, this.#context)
+    this.#sessionId = sessionId
+    this.#reader = runWithAgentAccount(this.#account, () => new UsageReader(this.cwd, sessionId))
+  }
+
   /** Restart a hibernated adapter before the next ACP request; `restore` also reloads the conversation. */
   async #wake(restore = true) {
     if (!this.#hibernated) return
@@ -2752,7 +2787,9 @@ export class AgentSession {
         let timer: NodeJS.Timeout | undefined
         try {
           await live(Promise.race([
-            measureAgentPhase(this.runtime, 'session/load', () => this.#conn.loadSession({ sessionId: this.#sessionId, cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) })),
+            this.#unprompted
+              ? this.#conn.newSession({ cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) }).then(created => this.#replaceEmptySession(created.sessionId))
+              : measureAgentPhase(this.runtime, 'session/load', () => this.#conn.loadSession({ sessionId: this.#sessionId, cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) })),
             new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('대화를 다시 불러오지 못했습니다 (시간 초과)')), WAKE_LOAD_TIMEOUT_MS) }),
           ]))
         } finally {

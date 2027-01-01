@@ -105,6 +105,64 @@ new AgentSideConnection(() => ({
   }
 })
 
+test('a connection made during a conversation is available from its next prompt', { timeout: 25_000 }, async t => {
+  const f = fixture(t)
+  const adapter = path.join(f.root, 'adapter.mjs'), requests = path.join(f.root, 'requests.jsonl')
+  fs.writeFileSync(adapter, `import fs from 'node:fs';
+import { Readable, Writable } from 'node:stream';
+import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from ${JSON.stringify(import.meta.resolve('@agentclientprotocol/sdk'))};
+const record = entry => fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify(entry) + '\\n');
+const names = params => params.mcpServers.map(server => server.name);
+new AgentSideConnection(() => ({
+  initialize: async () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: true } }),
+  newSession: async params => { const id = 'new-' + process.pid; record({ method: 'new', id, names: names(params) }); return { sessionId: id }; },
+  loadSession: async params => { record({ method: 'load', id: params.sessionId, names: names(params) }); return {}; },
+  prompt: async params => {
+    record({ method: 'prompt', id: params.sessionId, text: params.prompt.map(block => block.text ?? '').join('\\n') });
+    return { stopReason: 'end_turn' };
+  },
+  cancel: async () => {},
+}), ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)));
+`)
+  const readRequests = (): Array<{ method: string; id: string; names?: string[]; text?: string }> => fs.readFileSync(requests, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+  const session = await AgentSession.start('codex', { cmd: process.execPath, args: [adapter] }, f.cwd)
+  let latest: string[] | undefined
+  const detach = session.attach(event => { if (event.type === 'meta') latest = event.meta.mcpServers })
+  const turn = async (text: string) => {
+    const from = readRequests().length
+    session.prompt(text)
+    await until(() => readRequests().slice(from).some(entry => entry.method === 'prompt') && !session.busy)
+    return readRequests().slice(from)
+  }
+  try {
+    // Nothing has been sent, so the provider has no conversation to load.
+    markSharedMcpConnected(f.directory, 'independent')
+    const first = await turn('first')
+    assert.deepEqual(first.map(entry => entry.method), ['new', 'prompt'])
+    assert.deepEqual(first[0].names, [sharedMcpRuntimeName('independent')])
+    assert.equal(first[1].id, first[0].id)
+    assert.equal(session.sessionId, first[0].id)
+
+    markSharedMcpConnected(f.directory, 'api')
+    const second = await turn('second')
+    assert.deepEqual(second.map(entry => entry.method), ['load', 'prompt'])
+    assert.equal(second[0].id, first[0].id, 'the conversation continues')
+    assert.deepEqual(second[0].names, ['api', 'independent'].map(sharedMcpRuntimeName))
+    assert.match(second[1].text!, new RegExp(`Mew MCP connections changed.*${sharedMcpRuntimeName('api')}`))
+    assert.deepEqual(latest, ['api', 'independent'])
+
+    const third = await turn('third')
+    assert.deepEqual(third.map(entry => entry.method), ['prompt'], 'unchanged connections do not restart the adapter')
+    assert.doesNotMatch(third[0].text!, /Mew MCP connections changed/)
+
+    f.mutate({ action: 'usage', scope: 'project', target: 'server', id: 'api', enabled: false })
+    assert.deepEqual((await turn('fourth'))[0].names, [sharedMcpRuntimeName('independent')])
+
+    fs.writeFileSync(path.join(f.directory, 'servers.json'), 'broken')
+    assert.deepEqual((await turn('fifth')).map(entry => entry.method), ['prompt'], 'an unreadable registry keeps the loaded tools')
+  } finally { detach(); await session.disposeAndWait() }
+})
+
 test('an explicit effective preference can enable a disabled source without changing its definition', t => {
   const f = fixture(t)
   const file = path.join(f.directory, 'servers.json'), before = fs.readFileSync(file, 'utf8')
