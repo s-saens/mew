@@ -11,6 +11,14 @@ import { AgentTeamError, AgentTeamStore, agentTeamStore } from './agent-teams.ts
 import { bindAgentTeamMcp, type BoundAgentTeamMcp } from './agent-team-mcp.ts'
 import { agentExecutionOptionsLine, isAgentExecutionOptions, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import {
+  extractToolDisplay,
+  isMcpStartupEvent,
+  isSessionTitleEvent,
+  isSessionTitleTool,
+  normalizeToolTitle,
+  type ToolDisplayMeta,
+} from '../shared/agent-display.ts'
+import {
   DEFAULT_MAX_DISPATCHES,
   DEFAULT_MAX_PARALLEL,
   DEFAULT_TEAM_ICON,
@@ -20,17 +28,32 @@ import {
   type AgentTeamRun,
   type AgentTeamStartRequest,
   type AgentTeamStepRun,
+  type AgentTeamStepTool,
+  type AgentTeamToolStatus,
 } from '../shared/agent-teams.ts'
 
-const READ_ONLY_MODES = ['plan', 'read-only', 'readOnly', 'read_only']
+/** Native non-interactive read-only modes (deliberately excludes interactive `plan` mode). */
+const NATIVE_READ_ONLY_MODES = ['read-only', 'readOnly', 'read_only']
+/** Fallback ask-permission modes used to turn off auto-approve when a runtime lacks a native read-only mode. */
+const ASK_PERMISSION_MODES = ['default', 'ask']
 const READ_ONLY_TOOL_KINDS = new Set(['read', 'search', 'think', 'fetch'])
+const TEAM_MCP_TOOL_RE = /^(?:Tool:\s*)?(?:mcp__mew-team__|mcp\.mew-team\.|mew-team(?:: |[./]))(team_list_members|team_dispatch|team_wait|team_status)$/
 const MAX_OUTPUT_TAIL = 4000
 const MAX_SUMMARY_LEN = 3000
+const MAX_STEP_TOOLS = 40
+const MAX_THOUGHT_LEN = 240
 const MAX_PRIOR_TURNS = 6
 const MAX_PRIOR_SNIPPET = 600
 const MAX_WAIT_SEC = 45
 const PROGRESS_THROTTLE_MS = 350
 const TAB_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
+
+export interface AgentTurnActivity {
+  label: string
+  toolCount: number
+  tools?: AgentTeamStepTool[]
+  thought?: string
+}
 
 export interface AgentTurnExecutionInput {
   account: string
@@ -38,9 +61,10 @@ export interface AgentTurnExecutionInput {
   cwd: string
   prompt: string
   mcpServers?: McpServer[]
+  memberNames?: ReadonlyMap<string, string>
   signal: AbortSignal
   onOutput: (chunk: string) => void
-  onActivity?: (activity: { label: string; toolCount: number }) => void
+  onActivity?: (activity: AgentTurnActivity) => void
 }
 
 export interface AgentTurnExecutionResult {
@@ -86,11 +110,62 @@ function raceWithTimeout(promise: Promise<unknown>, ms: number): Promise<boolean
   })
 }
 
+export type TeamMcpToolName = 'team_list_members' | 'team_dispatch' | 'team_wait' | 'team_status'
+
+export function teamMcpToolName(title: unknown, meta?: unknown): TeamMcpToolName | null {
+  if (typeof title === 'string') {
+    const match = title.trim().match(TEAM_MCP_TOOL_RE)
+    if (match?.[1]) return match[1] as TeamMcpToolName
+  }
+  if (meta && typeof meta === 'object') {
+    const claudeTool = (meta as { claudeCode?: { toolName?: unknown } }).claudeCode?.toolName
+    if (typeof claudeTool === 'string') {
+      const match = claudeTool.trim().match(TEAM_MCP_TOOL_RE)
+      if (match?.[1]) return match[1] as TeamMcpToolName
+    }
+  }
+  return null
+}
+
+export function isTeamMcpTool(title: unknown, meta?: unknown): boolean {
+  return teamMcpToolName(title, meta) !== null
+}
+
+/**
+ * Pick a non-interactive mode for read-only team members.
+ * Never picks Claude's interactive `plan` mode (which blocks delegation and ends with ExitPlanMode);
+ * instead prefers a native read-only mode or falls back to an ask-permission mode (`default`/`ask`)
+ * so the ACP permission handler can enforce read-only cleanly while allowing `mew-team` MCP calls.
+ */
+export function pickReadOnlyMode(availableModes: ReadonlyArray<{ id: string }>): string | null {
+  const native = NATIVE_READ_ONLY_MODES.find(id => availableModes.some(m => m.id === id))
+  if (native) return native
+  return ASK_PERMISSION_MODES.find(id => availableModes.some(m => m.id === id)) ?? null
+}
+
+export function shouldAllowTeamPermission(
+  permission: AgentTeamPermission,
+  toolCall: { kind?: string | null; title?: string | null; _meta?: unknown },
+  hasTeamMcp: boolean,
+): boolean {
+  if (permission === 'full') return true
+  if (isSessionTitleTool(toolCall.title)) return true
+  if (hasTeamMcp && isTeamMcpTool(toolCall.title, toolCall._meta)) return true
+  return READ_ONLY_TOOL_KINDS.has(toolCall.kind ?? '')
+}
+
 function pickPermissionOption(
   options: Array<{ optionId: string; kind?: string }>,
   allow: boolean,
+  preferAlways = false,
 ): string | null {
   if (allow) {
+    if (preferAlways) {
+      return options.find(opt => opt.kind === 'allow_always')?.optionId
+        ?? options.find(opt => opt.kind === 'allow_once')?.optionId
+        ?? options[0]?.optionId
+        ?? null
+    }
     return options.find(opt => opt.kind === 'allow_once')?.optionId
       ?? options.find(opt => opt.kind === 'allow_always')?.optionId
       ?? options[0]?.optionId
@@ -101,25 +176,117 @@ function pickPermissionOption(
     ?? null
 }
 
-function permissionPrefix(permission: AgentTeamPermission): string {
+export function permissionPrefix(permission: AgentTeamPermission, hasTeamMcp = false): string {
   if (permission === 'read-only') {
-    return '[Read-only agent: inspect files and report findings only. Do not modify files, run destructive shell commands, or commit.]\n\n'
+    if (hasTeamMcp) {
+      return '[Read-only lead coordinator: inspect files using read/search tools only, and delegate all file edits, shell commands, and implementation work to worker agents via mew-team MCP tools (team_list_members, team_dispatch, team_wait, team_status). Do not edit files or run shell commands directly.]\n\n'
+    }
+    return '[Read-only agent: inspect files and report findings only. Use read/search tools instead of shell commands. Do not modify files, run shell commands, or commit.]\n\n'
   }
   return ''
 }
 
-function activityFromTool(title: unknown, kind: unknown): string {
-  const raw = typeof title === 'string' && title.trim()
-    ? title.trim()
-    : typeof kind === 'string' && kind.trim()
-      ? kind.trim()
-      : ''
-  return raw.replace(/\s+/g, ' ').slice(0, 120)
+export function formatIncompleteStepError(stopReason: string, blockReason: string | null): string {
+  if (stopReason !== 'end_turn') {
+    if (stopReason === 'cancelled') return '에이전트 작업이 취소되었습니다 (권한 거부 또는 실행 중단)'
+    if (stopReason === 'max_tokens') return '응답 길이 한도에 도달해 작업이 중단되었습니다'
+    return `에이전트가 정상 종료되지 않았습니다 (stopReason: ${stopReason})`
+  }
+  if (!blockReason) return '에이전트 작업을 안전하게 마무리할 수 없습니다'
+  if (blockReason === 'background_tasks') return '미완료 백그라운드 작업이 남아 작업을 마무리할 수 없습니다'
+  if (blockReason === 'pending_permission') return '처리되지 않은 권한 요청이 남아 작업을 마무리할 수 없습니다'
+  if (blockReason === 'pending_elicitation') return '응답 대기 중인 추가 확인 요청이 있어 작업을 마무리할 수 없습니다'
+  if (blockReason === 'auth_required') return '에이전트 인증(로그인)이 필요합니다'
+  if (blockReason === 'memory_paused' || blockReason === 'memory_continuation') return '메모리 보호로 작업이 보류되었습니다'
+  if (blockReason === 'capacity_paused') return '모델 용량 초과로 작업이 보류되었습니다'
+  if (blockReason.startsWith('access_issue:')) return '에이전트 계정 접근 또는 사용량 한도 제한이 발생했습니다'
+  return `에이전트 작업을 마무리할 수 없습니다 (${blockReason})`
+}
+
+function normalizeToolStatus(raw: unknown, fallback: AgentTeamToolStatus): AgentTeamToolStatus {
+  if (raw === 'pending' || raw === 'in_progress' || raw === 'completed' || raw === 'failed' || raw === 'cancelled') {
+    return raw
+  }
+  return fallback
+}
+
+function parseRawToolInput(rawInput: unknown): Record<string, unknown> | null {
+  if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
+    return rawInput as Record<string, unknown>
+  }
+  if (typeof rawInput === 'string' && rawInput.length <= 64_000) {
+    const trimmed = rawInput.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>
+      } catch { /* ignore malformed input */ }
+    }
+  }
+  return null
+}
+
+function mergeToolDisplay(
+  prev: ToolDisplayMeta | undefined,
+  next: ToolDisplayMeta | undefined,
+): ToolDisplayMeta | undefined {
+  if (!prev) return next
+  if (!next) return prev
+  return { ...prev, ...next }
+}
+
+function enrichTeamToolDisplay(
+  title: string,
+  meta: unknown,
+  rawInput: unknown,
+  display: ToolDisplayMeta | undefined,
+  memberNames?: ReadonlyMap<string, string>,
+): ToolDisplayMeta | undefined {
+  const mcpTool = teamMcpToolName(title, meta)
+  if (!mcpTool) return display
+  if (mcpTool === 'team_dispatch') {
+    const input = parseRawToolInput(rawInput)
+    const memberId = typeof input?.memberId === 'string' ? input.memberId.trim() : ''
+    const task = typeof input?.task === 'string' ? input.task.replace(/\s+/g, ' ').trim().slice(0, 90) : ''
+    const memberLabel = memberId ? (memberNames?.get(memberId) ?? memberId) : undefined
+    const enriched: ToolDisplayMeta = {
+      ...(display ?? {}),
+      ...(memberLabel ? { summary: memberLabel } : {}),
+      ...(task ? { query: task } : {}),
+    }
+    return Object.keys(enriched).length > 0 ? enriched : display
+  }
+  return display
+}
+
+function activityFromStepTool(tool: AgentTeamStepTool): string {
+  const mcpTool = teamMcpToolName(tool.title)
+  if (mcpTool === 'team_dispatch') {
+    return tool.display?.summary ? `team_dispatch · ${tool.display.summary}` : 'team_dispatch'
+  }
+  if (mcpTool) return mcpTool
+  const raw = tool.display?.summary || tool.display?.path || tool.display?.command || tool.title || tool.kind || ''
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+
+function settleStepTools(
+  tools: AgentTeamStepTool[] | undefined,
+  outcome: 'completed' | 'failed' | 'cancelled',
+  now: number,
+): AgentTeamStepTool[] | undefined {
+  if (!tools?.length) return tools
+  return tools.map(tool =>
+    tool.status === 'pending' || tool.status === 'in_progress'
+      ? { ...tool, status: outcome, finishedAt: tool.finishedAt ?? now }
+      : tool,
+  )
 }
 
 export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promise<AgentTurnExecutionResult> {
-  const { account, member, cwd, prompt, mcpServers, signal, onOutput, onActivity } = input
+  const { account, member, cwd, prompt, mcpServers, memberNames, signal, onOutput, onActivity } = input
   if (signal.aborted) throw new Error('팀 실행이 취소되었습니다.')
+
+  const hasTeamMcp = Boolean(mcpServers?.some(server => server.name === 'mew-team'))
 
   return runWithAgentAccount(account, async () => {
     const session = await AgentSession.start(
@@ -133,7 +300,57 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
     )
     let text = ''
     let tail = ''
+    let hadToolSinceText = false
+    let thoughtBuffer = ''
     const seenToolIds = new Set<string>()
+    const toolEntries = new Map<string, AgentTeamStepTool>()
+    const snapshotTools = () => [...toolEntries.values()]
+    const latestActiveLabel = (): string => {
+      const list = snapshotTools()
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].status === 'in_progress' || list[i].status === 'pending') {
+          return activityFromStepTool(list[i])
+        }
+      }
+      const last = list.at(-1)
+      return last ? activityFromStepTool(last) : ''
+    }
+    const upsertTool = (raw: Record<string, unknown>, extra?: { denied?: boolean }) => {
+      const id = typeof raw.toolCallId === 'string' && raw.toolCallId
+        ? raw.toolCallId
+        : `tool-${seenToolIds.size + 1}`
+      seenToolIds.add(id)
+      const now = Date.now()
+      const prev = toolEntries.get(id)
+      const rawTitle = typeof raw.title === 'string' && raw.title.trim() ? normalizeToolTitle(raw.title.trim()) : ''
+      const title = rawTitle || prev?.title || (typeof raw.kind === 'string' ? raw.kind : 'Tool')
+      const kind = typeof raw.kind === 'string' && raw.kind ? raw.kind : prev?.kind
+      const fallbackStatus: AgentTeamToolStatus = extra?.denied
+        ? 'failed'
+        : prev?.status ?? (raw.sessionUpdate === 'tool_call' ? 'in_progress' : 'in_progress')
+      const status: AgentTeamToolStatus = extra?.denied ? 'failed' : normalizeToolStatus(raw.status, fallbackStatus)
+      const extracted = extractToolDisplay(raw)
+      const display = enrichTeamToolDisplay(title, raw._meta, raw.rawInput, mergeToolDisplay(prev?.display, extracted), memberNames)
+      const settled = status === 'completed' || status === 'failed' || status === 'cancelled'
+      const entry: AgentTeamStepTool = {
+        id,
+        title,
+        ...(kind ? { kind } : {}),
+        status,
+        ...(display ? { display } : {}),
+        ...(extra?.denied || prev?.denied ? { denied: true } : {}),
+        startedAt: prev?.startedAt ?? now,
+        ...(settled ? { finishedAt: prev?.finishedAt ?? now } : {}),
+      }
+      toolEntries.set(id, entry)
+      while (toolEntries.size > MAX_STEP_TOOLS) {
+        const oldest = toolEntries.keys().next().value
+        if (oldest === undefined) break
+        toolEntries.delete(oldest)
+      }
+      return entry
+    }
+
     const onAbort = () => {
       try { session.cancel() } catch { /* ignore */ }
       try { session.dispose() } catch { /* ignore */ }
@@ -144,25 +361,55 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
       if (event.type === 'update') {
         const update = event.update
         if (update.sessionUpdate === 'agent_message_chunk' && !Array.isArray(update.content) && update.content?.type === 'text') {
-          text += update.content.text
-          tail = `${tail}${update.content.text}`.slice(-MAX_OUTPUT_TAIL)
+          const chunk = update.content.text
+          if (hadToolSinceText && text.length > 0 && !text.endsWith('\n') && !chunk.startsWith('\n')) {
+            text += '\n\n'
+            tail = `${tail}\n\n`.slice(-MAX_OUTPUT_TAIL)
+          }
+          hadToolSinceText = false
+          thoughtBuffer = ''
+          text += chunk
+          tail = `${tail}${chunk}`.slice(-MAX_OUTPUT_TAIL)
           onOutput(tail)
         } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
-          if (typeof update.toolCallId === 'string' && update.toolCallId) seenToolIds.add(update.toolCallId)
-          const label = activityFromTool(update.title, update.kind)
-          if (label) onActivity?.({ label, toolCount: seenToolIds.size })
+          if (isMcpStartupEvent(event) || isSessionTitleEvent(event)) return
+          if (text.length > 0) hadToolSinceText = true
+          thoughtBuffer = ''
+          const entry = upsertTool(update as Record<string, unknown>)
+          const label = activityFromStepTool(entry)
+          onActivity?.({ label, toolCount: seenToolIds.size, tools: snapshotTools(), thought: undefined })
         } else if (update.sessionUpdate === 'agent_thought_chunk' && !Array.isArray(update.content) && update.content?.type === 'text') {
-          const thought = update.content.text.trim().replace(/\s+/g, ' ').slice(0, 120)
-          if (thought) onActivity?.({ label: thought, toolCount: seenToolIds.size })
+          thoughtBuffer = `${thoughtBuffer}${update.content.text}`.slice(-MAX_THOUGHT_LEN * 2)
+          const thought = thoughtBuffer.replace(/\s+/g, ' ').trim().slice(-MAX_THOUGHT_LEN)
+          if (thought) {
+            const label = latestActiveLabel() || thought.slice(0, 120)
+            onActivity?.({ label, toolCount: seenToolIds.size, tools: snapshotTools(), thought })
+          }
         }
       } else if (event.type === 'permission') {
-        if (member.permission === 'full') {
-          const optionId = pickPermissionOption(event.options, true)
+        const allow = shouldAllowTeamPermission(member.permission, event.toolCall, hasTeamMcp)
+        const preferAlways = allow && hasTeamMcp && isTeamMcpTool(event.toolCall.title, event.toolCall._meta)
+        const optionId = pickPermissionOption(event.options, allow, preferAlways)
+        if (!allow) {
+          const entry = upsertTool({
+            sessionUpdate: 'tool_call_update',
+            toolCallId: event.toolCall.toolCallId,
+            title: event.toolCall.title,
+            kind: event.toolCall.kind,
+            rawInput: event.toolCall.rawInput,
+            _meta: event.toolCall._meta,
+            status: 'failed',
+          }, { denied: true })
+          onActivity?.({
+            label: activityFromStepTool(entry),
+            toolCount: seenToolIds.size,
+            tools: snapshotTools(),
+            thought: undefined,
+          })
+        }
+        if (allow) {
           if (optionId) session.answerPermission(event.id, optionId)
         } else {
-          const kind = event.toolCall.kind ?? ''
-          const allow = READ_ONLY_TOOL_KINDS.has(kind)
-          const optionId = pickPermissionOption(event.options, allow)
           session.answerPermission(event.id, optionId)
         }
       }
@@ -172,19 +419,33 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
       if (member.permission === 'full') {
         await session.useFullAccess()
       } else if (member.permission === 'read-only') {
-        const roMode = READ_ONLY_MODES.find(id => session.modes?.availableModes.some(m => m.id === id))
+        const roMode = pickReadOnlyMode(session.modes?.availableModes ?? [])
         if (roMode && roMode !== session.modes?.currentModeId) {
           await session.setMode(roMode).catch(() => {})
         }
+      } else if (session.modes?.currentModeId === 'plan') {
+        const exitPlanMode = ASK_PERMISSION_MODES.find(id => session.modes?.availableModes.some(m => m.id === id))
+        if (exitPlanMode) await session.setMode(exitPlanMode).catch(() => {})
       }
       if (member.modelId) await session.setModel(member.modelId)
       if (member.thinkingId && member.thinkingConfigId) {
         await session.setThinking(member.thinkingConfigId, member.thinkingId)
       }
-      const effectivePrompt = `${permissionPrefix(member.permission)}${prompt}`
+      const effectivePrompt = `${permissionPrefix(member.permission, hasTeamMcp)}${prompt}`
       const stop = await session.runOnce(effectivePrompt)
-      if (stop !== 'end_turn' || !session.canSubmitWork) throw new Error('Team step did not complete safely')
       if (signal.aborted) throw new Error('팀 실행이 취소되었습니다.')
+      if (stop !== 'end_turn' || !session.canSubmitWork) {
+        const blockReason = session.submitWorkBlockReason
+        console.warn('[mew:agent-team] step did not finish cleanly:', {
+          runtime: member.runtime,
+          memberId: member.id,
+          permission: member.permission,
+          mode: session.modes?.currentModeId ?? null,
+          stop,
+          blockReason,
+        })
+        throw new Error(formatIncompleteStepError(stop, blockReason))
+      }
       const summary = text.trim().slice(-MAX_SUMMARY_LEN) || '(응답 없음)'
       return { summary, outputTail: tail || summary }
     } finally {
@@ -298,7 +559,9 @@ function buildCoordinatorPrompt(
     options?.priorContext || '',
     `작업 목표:\n${run.task}`,
     `호출 가능한 워커 목록 (mew-team MCP 도구로 분배):\n${roster}`,
-    '지침:\n1. 필요한 하위 작업을 team_dispatch로 워커에게 맡기세요. 독립된 작업은 parallel=true로 병렬 실행한 뒤 team_wait로 결과를 회수하세요.\n2. 모든 결과를 검증·취합해 명확한 최종 요약을 작성하세요.',
+    team.lead?.permission === 'read-only'
+      ? '지침:\n1. 당신은 읽기 전용 리더입니다. 파일 수정·명령 실행·코드 작성은 직접 하지 말고 반드시 적절한 워커에게 team_dispatch로 위임하세요. 독립된 작업은 parallel=true로 병렬 실행한 뒤 team_wait로 결과를 회수하세요.\n2. 모든 결과를 검증·취합해 명확한 최종 요약을 작성하세요.'
+      : '지침:\n1. 필요한 하위 작업을 team_dispatch로 워커에게 맡기세요. 독립된 작업은 parallel=true로 병렬 실행한 뒤 team_wait로 결과를 회수하세요.\n2. 모든 결과를 검증·취합해 명확한 최종 요약을 작성하세요.',
     options?.execution ? agentExecutionOptionsLine(options.execution) : '',
   ].filter(Boolean).join('\n\n')
 }
@@ -495,7 +758,14 @@ export class AgentTeamEngine {
       run.updatedAt = now
       run.finishedAt = now
       run.steps = run.steps.map(step => step.state === 'running' || step.state === 'pending'
-        ? { ...step, state: 'cancelled', finishedAt: step.state === 'running' ? now : undefined }
+        ? {
+          ...step,
+          state: 'cancelled',
+          activity: undefined,
+          thought: undefined,
+          tools: settleStepTools(step.tools, 'cancelled', now),
+          finishedAt: step.state === 'running' ? now : undefined,
+        }
         : step)
       this.#persist(run)
       if (run.verified) markTeamInterrupted(run.workspacePath, run.account, run.runId)
@@ -638,19 +908,24 @@ export class AgentTeamEngine {
             step.outputTail = tail
             flushProgress()
           },
-          onActivity: ({ label, toolCount }) => {
+          onActivity: ({ label, toolCount, tools, thought }) => {
             step.activity = label
             step.toolCount = toolCount
+            step.thought = thought
+            if (tools) step.tools = tools
             flushProgress()
           },
         })
         if (signal.aborted) return
+        const finishedAt = Date.now()
         step.state = 'succeeded'
         step.activity = undefined
+        step.thought = undefined
+        step.tools = settleStepTools(step.tools, 'completed', finishedAt)
         step.summary = result.summary
         step.outputTail = result.outputTail
         step.changedFiles = await this.#collectFiles(run.cwd)
-        step.finishedAt = Date.now()
+        step.finishedAt = finishedAt
 
         if (member.pauseAfter && index < team.members.length - 1) {
           if (run.verified && run.slotId) await setTeamWriting(run.workspacePath, run.account, run.runId, run.slotId, 'paused')
@@ -664,6 +939,8 @@ export class AgentTeamEngine {
         const now = Date.now()
         step.state = 'failed'
         step.activity = undefined
+        step.thought = undefined
+        step.tools = settleStepTools(step.tools, 'failed', now)
         step.error = errorMessage(error)
         step.finishedAt = now
         for (let rest = index + 1; rest < run.steps.length; rest++) {
@@ -772,28 +1049,36 @@ export class AgentTeamEngine {
           step.outputTail = tail
           flushWorkerProgress()
         },
-        onActivity: ({ label, toolCount }) => {
+        onActivity: ({ label, toolCount, tools, thought }) => {
           step.activity = label
           step.toolCount = toolCount
+          step.thought = thought
+          if (tools) step.tools = tools
           flushWorkerProgress()
         },
       }).then(async result => {
         if (!signal.aborted) {
+          const finishedAt = Date.now()
           step.state = 'succeeded'
           step.activity = undefined
+          step.thought = undefined
+          step.tools = settleStepTools(step.tools, 'completed', finishedAt)
           step.summary = result.summary
           step.outputTail = result.outputTail
           step.changedFiles = await this.#collectFiles(workerCheckout.cwd)
-          step.finishedAt = Date.now()
+          step.finishedAt = finishedAt
           this.#persist(run)
         }
         return step
       }).catch(error => {
         if (!signal.aborted) {
+          const failedAt = Date.now()
           step.state = 'failed'
           step.activity = undefined
+          step.thought = undefined
+          step.tools = settleStepTools(step.tools, 'failed', failedAt)
           step.error = errorMessage(error)
-          step.finishedAt = Date.now()
+          step.finishedAt = failedAt
           this.#persist(run)
         }
         return step
@@ -882,20 +1167,24 @@ export class AgentTeamEngine {
           this.#persist(run)
         }
       }
+      const memberNames = new Map(team.members.map(member => [member.id, member.name]))
       const result = await this.#executeTurn({
         account: run.account,
         member: lead,
         cwd: run.cwd,
         prompt: buildCoordinatorPrompt(team, run, promptOptions),
         mcpServers: [boundMcp.config],
+        memberNames,
         signal,
         onOutput: tail => {
           leadStep.outputTail = tail
           flushLeadProgress()
         },
-        onActivity: ({ label, toolCount }) => {
+        onActivity: ({ label, toolCount, tools, thought }) => {
           leadStep.activity = label
           leadStep.toolCount = toolCount
+          leadStep.thought = thought
+          if (tools) leadStep.tools = tools
           flushLeadProgress()
         },
       })
@@ -905,21 +1194,26 @@ export class AgentTeamEngine {
       }
       if (signal.aborted) return
 
+      const finishedAt = Date.now()
       leadStep.state = 'succeeded'
       leadStep.activity = undefined
+      leadStep.thought = undefined
+      leadStep.tools = settleStepTools(leadStep.tools, 'completed', finishedAt)
       leadStep.summary = result.summary
       leadStep.outputTail = result.outputTail
       leadStep.changedFiles = await this.#collectFiles(run.cwd)
-      leadStep.finishedAt = Date.now()
+      leadStep.finishedAt = finishedAt
       run.state = 'succeeded'
       run.finalSummary = result.summary
-      run.finishedAt = Date.now()
+      run.finishedAt = finishedAt
       this.#persist(run)
     } catch (error) {
       if (signal.aborted) return
       const now = Date.now()
       leadStep.state = 'failed'
       leadStep.activity = undefined
+      leadStep.thought = undefined
+      leadStep.tools = settleStepTools(leadStep.tools, 'failed', now)
       leadStep.error = errorMessage(error)
       leadStep.finishedAt = now
       run.state = 'failed'

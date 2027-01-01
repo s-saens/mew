@@ -1,10 +1,24 @@
 import type { AgentChoice } from './agent-choice.ts'
+import type { ToolDisplayMeta } from './agent-display.ts'
 import type { AgentExecutionOptions } from './agent-execution-options.ts'
 
 export type AgentTeamPermission = 'full' | 'read-only' | 'default'
 export type AgentTeamMode = 'pipeline' | 'coordinator'
 export type AgentTeamRunState = 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled'
 export type AgentTeamStepState = 'pending' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled' | 'skipped'
+export type AgentTeamToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled'
+
+export interface AgentTeamStepTool {
+  id: string
+  title: string
+  kind?: string
+  status: AgentTeamToolStatus
+  display?: ToolDisplayMeta
+  /** True when this tool call was rejected by the member's permission policy (e.g. read-only). */
+  denied?: boolean
+  startedAt?: number
+  finishedAt?: number
+}
 
 export const AGENT_TEAM_ICONS = [
   'group',
@@ -79,8 +93,12 @@ export interface AgentTeamStepRun {
   cwd?: string
   /** Short live activity label reported while the step is running (latest tool call or thought). */
   activity?: string
+  /** Latest thinking snippet reported while the step is running. */
+  thought?: string
   /** Number of tool calls observed during this step. */
   toolCount?: number
+  /** Bounded chronological list of recent tool calls made by this agent (up to 40). */
+  tools?: AgentTeamStepTool[]
   summary?: string
   outputTail?: string
   changedFiles?: string[]

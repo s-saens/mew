@@ -6,7 +6,15 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { AgentTeamStore, normalizeAgentTeamInput } from './agent-teams.ts'
-import { AgentTeamEngine, renderStagePrompt } from './agent-team-runner.ts'
+import {
+  AgentTeamEngine,
+  formatIncompleteStepError,
+  isTeamMcpTool,
+  permissionPrefix,
+  pickReadOnlyMode,
+  renderStagePrompt,
+  shouldAllowTeamPermission,
+} from './agent-team-runner.ts'
 import type { AgentTeamRun } from '../shared/agent-teams.ts'
 
 async function callIpc(endpoint: string, payload: object): Promise<any> {
@@ -350,4 +358,86 @@ test('team icon, team role, multi-turn tabId sessions, live activity tracking, a
   const cleared = engine.clearTabRuns('owner@example.com', 'team-tab-1')
   assert.equal(cleared, 2)
   assert.equal(engine.listRuns('owner@example.com', '/ws/ui', 'team-tab-1').length, 0)
+})
+
+test('read-only team mode avoids interactive plan mode, allows mew-team MCP for leads, and reports clear failure reasons', async t => {
+  // Claude-style modes must fall back to ask-permission `default`, never interactive `plan`.
+  assert.equal(
+    pickReadOnlyMode([{ id: 'default' }, { id: 'acceptEdits' }, { id: 'plan' }, { id: 'bypassPermissions' }]),
+    'default',
+  )
+  // Codex-style native read-only mode is preferred directly.
+  assert.equal(
+    pickReadOnlyMode([{ id: 'read-only' }, { id: 'auto' }, { id: 'full-access' }]),
+    'read-only',
+  )
+  assert.equal(pickReadOnlyMode([{ id: 'plan' }, { id: 'bypassPermissions' }]), null)
+
+  // Coordinator lead with read-only permission can call mew-team MCP tools and read/search, but cannot edit/execute.
+  assert.equal(isTeamMcpTool('mcp__mew-team__team_dispatch'), true)
+  assert.equal(isTeamMcpTool('mew-team: team_wait'), true)
+  assert.equal(isTeamMcpTool('echo mcp__mew-team__team_dispatch'), false)
+  assert.equal(
+    shouldAllowTeamPermission('read-only', { kind: 'other', title: 'mcp__mew-team__team_dispatch' }, true),
+    true,
+  )
+  assert.equal(
+    shouldAllowTeamPermission('read-only', { kind: 'other', title: 'Dispatch', _meta: { claudeCode: { toolName: 'mcp__mew-team__team_list_members' } } }, true),
+    true,
+  )
+  assert.equal(
+    shouldAllowTeamPermission('read-only', { kind: 'other', title: 'mcp__mew-team__team_dispatch' }, false),
+    false,
+  )
+  assert.equal(shouldAllowTeamPermission('read-only', { kind: 'read', title: 'Read src/app.ts' }, true), true)
+  assert.equal(shouldAllowTeamPermission('read-only', { kind: 'execute', title: 'rm -rf .' }, true), false)
+  assert.equal(shouldAllowTeamPermission('read-only', { kind: 'edit', title: 'Edit file' }, true), false)
+  assert.equal(shouldAllowTeamPermission('full', { kind: 'execute', title: 'npm test' }, false), true)
+
+  // Read-only lead prompt instructs delegation instead of "report findings only".
+  assert.match(permissionPrefix('read-only', true), /team_dispatch/)
+  assert.doesNotMatch(permissionPrefix('read-only', true), /report findings only/)
+  assert.match(permissionPrefix('read-only', false), /read\/search tools/)
+
+  // Clear failure reasons replace generic errors.
+  assert.match(formatIncompleteStepError('cancelled', null), /취소/)
+  assert.match(formatIncompleteStepError('max_tokens', null), /응답 길이/)
+  assert.match(formatIncompleteStepError('end_turn', 'background_tasks'), /백그라운드/)
+  assert.match(formatIncompleteStepError('end_turn', 'auth_required'), /인증/)
+
+  // Structured tool timeline and thought updates persist and settle cleanly on step end.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-agent-teams-tools-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const store = new AgentTeamStore(dir)
+  const engine = new AgentTeamEngine({
+    store,
+    acquireSlot: async ({ workspacePath }) => ({ cwd: workspacePath, slotId: null }),
+    collectFiles: async () => [],
+    broadcast: () => {},
+    executeTurn: async ({ onActivity }) => {
+      onActivity?.({
+        label: 'Read src/index.ts',
+        toolCount: 2,
+        thought: 'Inspecting project entry point',
+        tools: [
+          { id: 't1', title: 'Read', kind: 'read', status: 'completed', display: { path: '/ws/tools/src/index.ts' } },
+          { id: 't2', title: 'Edit', kind: 'edit', status: 'in_progress', display: { path: '/ws/tools/src/app.ts', diff: { added: 10, removed: 2 } } },
+        ],
+      })
+      return { summary: 'Done', outputTail: 'Done' }
+    },
+  })
+  const team = engine.createTeam('owner@example.com', {
+    name: 'Tool Trace Team',
+    mode: 'pipeline',
+    isolateWorktree: false,
+    members: [{ id: 'dev', name: 'Dev', runtime: 'claude', modelId: '', permission: 'full', role: 'Build' }],
+  })
+  const run = await engine.startRun('owner@example.com', team.id, { workspacePath: '/ws/tools', task: 'Trace tools' })
+  await engine.waitForIdle(run.runId)
+  const finished = engine.getRun('owner@example.com', run.runId)!
+  assert.equal(finished.state, 'succeeded')
+  assert.equal(finished.steps[0].thought, undefined)
+  assert.equal(finished.steps[0].tools?.length, 2)
+  assert.equal(finished.steps[0].tools?.[1].status, 'completed')
 })

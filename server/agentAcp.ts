@@ -1874,10 +1874,21 @@ export class AgentSession {
     })
   }
 
+  get submitWorkBlockReason(): string | null {
+    if (this.busy && !(this.#promptFinishing && this.#followUpStartedAt === null)) return 'busy'
+    if (this.#totalLiveBackgroundTasks()) return 'background_tasks'
+    if (this.#pending.size) return 'pending_permission'
+    if (this.#pendingElicitations.size) return 'pending_elicitation'
+    if (this.#authRequired) return 'auth_required'
+    if (this.#memoryContinuation) return 'memory_continuation'
+    if (this.#capacityPaused) return 'capacity_paused'
+    if (this.#memoryPaused) return 'memory_paused'
+    if (this.#accessIssue) return `access_issue:${this.#accessIssue}`
+    return null
+  }
+
   get canSubmitWork() {
-    return (!this.busy || this.#promptFinishing && this.#followUpStartedAt === null) && !this.#totalLiveBackgroundTasks()
-      && !this.#pending.size && !this.#pendingElicitations.size && !this.#authRequired && !this.#memoryContinuation
-      && !this.#capacityPaused && !this.#memoryPaused && !this.#accessIssue
+    return this.submitWorkBlockReason === null
   }
 
   settleSlot() {
