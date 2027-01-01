@@ -116,6 +116,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const text = (role: string, value: string) => ({ type: 'update', update: { sessionUpdate: `${role}_message_chunk`, content: { type: 'text', text: value } } })
           return route.fulfill({ json: { preview: { sessionId: `${tab}-session`, start: 0, events: [text('user', `Saved Q ${tab}`), { type: 'turn_start' }, text('agent', `Saved A ${tab}`), { type: 'turn_end', stopReason: 'end_turn' }] } } })
         }
+        if (url.pathname === '/api/git/worktree-pool/acquire') {
+          assert.match(decodeURIComponent(url.search), /\/ws\/beta/)
+          assert.equal(route.request().postDataJSON().tabId, 'b1')
+          const cwd = '/ws/beta/.worktrees/_pool/slot-2'
+          return route.fulfill({ json: { isolated: true, cwd, slot: { slotId: 'slot-2', path: cwd } } })
+        }
         if (url.pathname === '/api/git/worktree-pool/diff') {
           assert.match(decodeURIComponent(url.search), /\/ws\/beta/, 'the dialog reads the project that owns the slot')
           return route.fulfill({ json: { slotId: 'slot-1', baseCommit: 'a', headCommit: 'a', files: [{ path: 'left.ts', status: 'M', additions: 1, deletions: 0 }], diff: '', truncated: false } })
@@ -434,12 +440,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await betaFile.click()
       const token = betaInput.locator('[data-document-token]')
       assert.equal(await token.getAttribute('data-document-token'), '[[.workspace:beta.ts]]')
+      await betaFile.waitFor({ state: 'detached' })
+      await betaInput.focus()
       await betaInput.press('Control+End')
       await page.keyboard.insertText('@nested')
       await page.getByRole('button', { name: 'nested.ts src/nested.ts', exact: true }).click()
       assert.equal(await token.nth(1).getAttribute('data-document-token'), '[[.workspace:src/nested.ts]]')
       await betaInput.press('Control+Enter')
-      await page.waitForFunction("window.messages.some(m => m.type === 'prompt' && m.tab === 'b1' && m.cwd === '/ws/beta' && m.text === '[[.workspace:beta.ts]] [[.workspace:src/nested.ts]]')")
+      await page.waitForFunction("window.messages.some(m => m.type === 'prompt' && m.tab === 'b1' && m.cwd === '/ws/beta/.worktrees/_pool/slot-2' && m.text === '[[.workspace:beta.ts]] [[.workspace:src/nested.ts]]')")
       assert.equal(betaTrees.filter(project => project === '.workspace').length, 1, 'reuse the shallow listing across mentions')
       await betaInput.fill('@')
       await betaFile.waitFor()

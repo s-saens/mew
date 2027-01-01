@@ -257,8 +257,9 @@ test('worktree pool HTTP API enforces auth and executes end-to-end acquire, diff
   // Unauthenticated request is rejected.
   assert.equal((await call('/git/worktree-pool', undefined, null)).status, 403)
 
-  const initial = await (await call('/git/worktree-pool')).json() as { supported: boolean; slots: unknown[] }
+  const initial = await (await call('/git/worktree-pool')).json() as { supported: boolean; autoIsolate: boolean; slots: unknown[] }
   assert.equal(initial.supported, true)
+  assert.equal(initial.autoIsolate, true)
   assert.equal(initial.slots.length, 0)
 
   const warmed = await (await call('/git/worktree-pool/warm', { count: 1 })).json() as { created: number }
@@ -644,15 +645,21 @@ test('landing leaves the user\'s staged work on main alone and never lands the s
   assert.throws(() => git(repo, 'show', 'HEAD:.env'))
 })
 
-test('work stays on main while main has uncommitted changes a slot would not contain', async t => {
+test('busy main with uncommitted changes isolates concurrent tabs and retries reuse their slot', async t => {
   const repo = createFixtureRepo(t)
-  fs.writeFileSync(path.join(repo, 'src', 'alpha.ts'), 'export function alpha() { return "not committed yet" }\n')
-  const kept = await acquireWorktreeSlot(repo, { mode: 'lazy', mainBusy: true, tabId: 'lease' })
-  assert.equal(kept.isolated, false)
-  assert.equal(kept.reason, 'primary_dirty')
-  assert.equal(kept.cwd, repo)
-  // An explicit request still isolates; the picker tells the user what is missing.
-  assert.equal((await acquireWorktreeSlot(repo, { mode: 'isolated', tabId: 'explicit' })).isolated, true)
+  const file = path.join('src', 'alpha.ts')
+  const base = fs.readFileSync(path.join(repo, file), 'utf8')
+  fs.writeFileSync(path.join(repo, file), 'uncommitted\n')
+  const reserve = (tabId: string) => acquireWorktreeSlot(repo, { mode: 'lazy', mainBusy: true, tabId }, { account: 'owner@test' })
+  const [one, two, retry] = await Promise.all(['one', 'two', 'one'].map(reserve))
+  assert.equal(one.cwd, retry.cwd)
+  assert.notEqual(one.cwd, two.cwd)
+  for (const result of [one, two, retry]) {
+    assert.equal(result.isolated, true)
+    assert.equal(fs.readFileSync(path.join(result.cwd, file), 'utf8'), base)
+  }
+  assert.equal(fs.readFileSync(path.join(repo, file), 'utf8'), 'uncommitted\n')
+  assert.equal((await inspectWorktreePool(repo)).slots.length, 2)
 })
 
 test('a landing killed during its check gives the unselected files back', { skip: process.platform === 'win32' }, async t => {

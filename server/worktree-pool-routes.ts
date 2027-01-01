@@ -1,4 +1,5 @@
 import express from 'express'
+import { canUse } from './access-policy.ts'
 import { authOf, requireAnyFeature, requireFeature } from './reqAuth.ts'
 import { workspacePaths, WORKSPACE_PROJECT } from './paths.ts'
 import { invalidateGit } from './git.ts'
@@ -20,12 +21,14 @@ import {
 } from './git-worktree-pool.ts'
 
 function visiblePool(summary: Awaited<ReturnType<typeof inspectWorktreePool>>, req: express.Request) {
-  const account = authOf(req).email
+  const auth = authOf(req)
+  const account = auth.email
+  const autoIsolate = summary.supported && canUse(auth, 'git') && canUse(auth, 'filesWrite')
   const slots = summary.slots.filter(slot => !slot.ownerAccount || slot.ownerAccount === account)
-  if (slots.length === summary.slots.length) return summary
+  if (slots.length === summary.slots.length) return { ...summary, autoIsolate }
   const ids = new Set(slots.map(slot => slot.slotId))
   return {
-    ...summary,
+    ...summary, autoIsolate,
     slots: slots.map(slot => ({ ...slot, overlappingSlots: slot.overlappingSlots.filter(other => ids.has(other.slotId)) })),
     overlaps: summary.overlaps.filter(overlap => overlap.slots.every(id => ids.has(id))),
   }

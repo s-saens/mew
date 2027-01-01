@@ -1,14 +1,22 @@
 ---
 title: "Worktree slots: implementation, measurements, and checks"
-description: "Implementation map for the worktree slots of ADR 0293, slot capacity on demand, start times against a plain worktree with linked packages, the defects found and fixed on 2026-12-26 with their regression tests, the checks that ran, what was not checked, and the later automatic landing."
+description: "Implementation and verification of default prompt isolation under ADR 0315, the worktree slots of ADR 0293, slot capacity on demand, start times against a plain worktree with linked packages, the defects found and fixed on 2026-12-26 with their regression tests, the checks that ran, what was not checked, and the later automatic landing."
 created: "2026-12-26"
-updated: "2026-12-26"
+updated: "2027-01-02"
 상위파일: "_work.md"
 ---
 
 # Worktree slots: implementation, measurements, and checks
 
 This is the work record for [ADR 0293](../decisions/0293-adaptive-warm-worktree-pool.md). The decision explains the behavior and its reasons; [Agent session grid](../development/agent-session-grid.md#isolated-worktree-slots) describes the screen. The work is not committed or released yet.
+
+## Default reservation on submission (2027-01-02)
+
+[ADR 0315](../decisions/0315-isolate-agent-prompts-by-default.md) replaces automatic placement based on another tab's busy indicator. A new or restored conversation waits for pool discovery and an isolated checkout. A failed request preserves the queue. A repeated reservation reuses the account's slot for that tab. Existing automatic landing and verified landing retain separate authorization rules.
+
+Local checks used temporary Git repositories and isolated Chromium sessions. All 50 tests across `git-worktree-pool`, `worktree-auto-land`, `worktree-slot-landing`, and `verified-landing` passed. Three simultaneous writers landed once each with an unrelated local edit intact. Browser checks covered first submission before discovery, a busy session finishing, retries, explicit opt-out, message ordering, and a second project's scoped checkout. Both TypeScript targets passed. Lint completed with warnings.
+
+The expanded browser run reported 17 failures, including the parent task-session test and its three viewport cases. The same failures reproduced on a separate export of commit `1cf71c2b`. The cross-project test also timed out selecting a nested mention in a later run. Waiting for the first menu to close and refocusing the editor allowed the test to complete. Build and deployment were off. The running server and live sessions were left in place.
 
 ## Where the code is
 

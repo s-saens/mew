@@ -84,6 +84,7 @@ test('task requests open the default runtime and prepare an editable draft witho
       if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: url.searchParams.get('path') || '/workspace' } })
       if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
       if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }] } })
+      if (url.pathname === '/api/git/worktree-pool') return route.fulfill({ json: { supported: false, slots: [], primaryDirtyFiles: [] } })
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--spacing:.25rem}.hidden{display:none}[data-dock-workspace]{position:relative;height:844px;width:1100px}[data-dock-panel]{display:flex;flex-direction:column;overflow:hidden}[data-dock-inline-body]{overflow:auto}</style><div id="root"></div><script src="/app.js"></script></html>' })
     })

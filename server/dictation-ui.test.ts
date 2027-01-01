@@ -97,6 +97,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (pathname === '/api/agent-runtimes' || pathname === '/api/agent/runtimes') return route.fulfill({ json: { runtimes: [{ id: 'claude', installed: true }] } })
       if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
       if (pathname === '/api/projects') return route.fulfill({ json: [] })
+      if (pathname === '/api/git/worktree-pool') return route.fulfill({ json: { supported: false, slots: [], primaryDirtyFiles: [] } })
       if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, sessions: [], skills: [], jobs: [], commands: [], runtimes: [] } })
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
     })

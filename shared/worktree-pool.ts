@@ -59,6 +59,8 @@ export type WorktreeTouchOverlap = {
 }
 
 export type WorktreePoolSummary = {
+  /** False when the account cannot land its own work. */
+  autoIsolate?: boolean
   verifiedLanding?: boolean
   supported: boolean
   reason?: string

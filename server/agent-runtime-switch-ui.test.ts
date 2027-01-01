@@ -87,6 +87,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/api/agent-runtimes/claude/account') return route.fulfill({ json: { account: { runtime: 'claude', quota: [{ remainingPercent: 42, windowMinutes: 300, resetsAt: null }] } } })
         if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
+        if (pathname === '/api/git/worktree-pool') return route.fulfill({ json: { supported: false, slots: [], primaryDirtyFiles: [] } })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [{ id: 'codex', installed: true }, { id: 'claude', installed: true }] } })
         return route.fulfill({ contentType: 'text/html', body: `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
       })

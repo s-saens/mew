@@ -1,11 +1,12 @@
 ---
 title: "Worktree slots for concurrent agent sessions"
-description: "Keeps agent sessions on main and gives concurrent or explicitly isolated ones a reusable Git worktree slot under .worktrees/_pool/. Covers when a session moves, how a slot gets its packages and local files, the install guard, landing on main, recycling, start times against a plain worktree, and known limits. Extends ADR 0054, ADR 0156, ADR 0266, and ADR 0291."
+description: "ADR 0315 supersedes the original main-first placement rule. This decision gives concurrent or explicitly isolated sessions a reusable Git worktree slot under .worktrees/_pool/. Covers when a session moves, how a slot gets its packages and local files, the install guard, landing on main, recycling, start times against a plain worktree, and known limits. Extends ADR 0054, ADR 0156, ADR 0266, and ADR 0291."
 created: "2026-12-26"
-updated: "2026-12-26"
+updated: "2027-01-02"
 status: "accepted"
 extendedBy:
   - 0296-automatic-worktree-landing.md
+  - 0315-isolate-agent-prompts-by-default.md
 applicationStatus: "Implemented and tested locally on 2026-12-26; not committed or released."
 extends:
   - 0054-internal-worktrees.md
@@ -30,7 +31,7 @@ Preparing worktrees quickly is not specific to Mew. Orca can link shared directo
 
 [ADR 0296](0296-automatic-worktree-landing.md) later made landing automatic and hid slots from normal use.
 
-Keep `main` as the default and let the Mew server manage a set of reusable worktrees, called slots (`server/git-worktree-pool.ts`, `/api/git/worktree-pool/*`).
+[ADR 0315](0315-isolate-agent-prompts-by-default.md) supersedes item 1. The original decision was to keep `main` as the default and let the Mew server manage a set of reusable worktrees, called slots (`server/git-worktree-pool.ts`, `/api/git/worktree-pool/*`).
 
 1. **A session starts on `main` unless there is a reason to separate it.** The new-session picker has an **Isolated slot** toggle. It turns itself on while another session is working on `main`, unless `main` has uncommitted changes. When the user sends a message from an idle session on `main` while another one is working there, the panel first moves that session to a slot and takes the conversation along. The session stays on `main` if `main` has uncommitted changes, a landing is running, no slot could be prepared, or the user had already chosen `main` for it.
 2. **Slots are reused.** They live at `<main folder>/.worktrees/_pool/slot-<N>`, each with a detached `HEAD`, so no branch appears until the user saves one. A released slot is reset and kept for the next session. Mew creates another one only when none is idle, without a fixed limit. When a slot is released or landed, Mew also deletes idle slots beyond the first two that have been unused for an hour. Slots are created on demand, so the first session in one waits for the checkout.

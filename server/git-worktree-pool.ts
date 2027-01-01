@@ -1039,12 +1039,7 @@ export async function warmWorktreePool(
   })
 }
 
-/**
- * Acquire an execution directory using lazy isolation:
- * - `mode: 'lazy'`: returns primaryRoot when `main` is idle, or when it has uncommitted changes. A slot starts from the
- *   last commit, so moving there would silently hide those changes from work that may depend on them.
- * - `mode: 'isolated'` (or a clean, busy `main`): reuses a pre-warmed detached-HEAD slot or allocates a new one.
- */
+/** Only an idle primary checkout may satisfy a lazy request without a slot. */
 export async function acquireWorktreeSlot(
   directory: string,
   request: WorktreeAcquireRequest = {},
@@ -1061,14 +1056,8 @@ export async function acquireWorktreeSlot(
   const verified = !!landingPolicy(primaryRoot)
   const mode = verified ? 'isolated' : request.mode ?? 'lazy'
 
-  if (mode === 'lazy') {
-    // ponytail: one lock per repository, so an explicit request waits for a landing's check. Lock per slot if that wait is felt.
-    const stay = !request.mainBusy ? 'main_available'
-      : repoLocks.has(primaryRoot) ? 'pool_busy'
-        : (await collectChangedFiles(primaryRoot, primaryRoot)).dirty ? 'primary_dirty' : null
-    if (stay) {
-      return { isolated: false, reason: stay, cwd: primaryRoot, durationMs: Number((performance.now() - started).toFixed(2)) }
-    }
+  if (mode === 'lazy' && !request.mainBusy) {
+    return { isolated: false, reason: 'main_available', cwd: primaryRoot, durationMs: performance.now() - started }
   }
 
   const reason: WorktreeAcquireResult['reason'] = mode === 'isolated' ? 'requested' : 'main_busy'
@@ -1091,10 +1080,14 @@ export async function acquireWorktreeSlot(
 
     const state = await loadPoolState(primaryRoot, context.maxSlots ?? DEFAULT_MAX_SLOTS)
 
-    if (verified) {
+    // A retried reservation can arrive after the first response was lost.
+    if (verified || (request.tabId && context.account && !request.baseRef && (context.ownerKind ?? 'tab') === 'tab')) {
       const existing = Object.values(state.slots).find(item => item.state === 'in_use' && item.ownerTabId === request.tabId && item.ownerAccount === context.account)
       if (existing) {
-        if (existing.journalOwner !== journalOwner || existing.closed || !existing.landingKey || existing.ownerKind !== (context.ownerKind ?? 'tab')) throw new WorktreePoolError('Previous slot still in use', 409)
+        if (existing.closed || existing.ownerKind !== (context.ownerKind ?? 'tab')
+          || (verified ? existing.journalOwner !== journalOwner || !existing.landingKey : !!existing.landingKey)) {
+          throw new WorktreePoolError('Previous slot still in use', 409)
+        }
         const slot = (await inspectWorktreePool(primaryRoot)).slots.find(item => item.slotId === existing.slotId)
         if (!slot) throw new WorktreePoolError('Slot needs recovery', 409)
         return { isolated: true, reason, cwd: slot.path, slot, durationMs: performance.now() - started }

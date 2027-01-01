@@ -64,6 +64,24 @@ async function fixture(t: test.TestContext) {
   return { repo, open, stateOf }
 }
 
+test('simultaneous writers land once each alongside a dirty primary checkout', async t => {
+  const { repo, open } = await fixture(t)
+  write(repo, 'a.txt', 'local edit\n')
+  const sessions = await Promise.all(['first', 'second', 'third'].map(id => open(id, { title: id })))
+  assert.equal(new Set(sessions.map(item => item.slot.path)).size, 3)
+  await saveAgentTabs(EMAIL, repo, { tabs: sessions.map(item => item.tab), activeId: 'first' })
+  for (const { tab, slot } of sessions) {
+    assert.equal(fs.readFileSync(path.join(slot.path, 'a.txt'), 'utf8'), 'a\n')
+    await fakeHost(t, tab.id, slot.path, {})
+    write(slot.path, tab.id + '.txt', tab.id)
+  }
+  await Promise.all(sessions.map(item => landFinishedSlots(item.slot.path)))
+  assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), '4')
+  assert.equal(git(repo, 'status', '--porcelain'), 'M a.txt')
+  assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'local edit\n')
+  for (const { tab } of sessions) assert.equal(git(repo, 'show', 'HEAD:' + tab.id + '.txt'), tab.id)
+})
+
 test('a finished turn lands under the session title, while a running one is left alone', async t => {
   const { repo, open, stateOf } = await fixture(t)
   const { slot, tab } = await open('one', { title: 'Tidy the parser' })

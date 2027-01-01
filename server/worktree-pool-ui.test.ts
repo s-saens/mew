@@ -21,7 +21,7 @@ class Socket {
  emit(value){this.onmessage?.({data:JSON.stringify(value)})}
  open(){this.readyState=1;this.onopen?.();this.work(this.tab.startsWith('main-tab'))}
  work(busy){this.emit({type:'meta',meta:{sessionId:this.session,startedAt:new Date().toISOString(),turns:1,busy,queued:[],usage:null,canLoad:true,canList:true}})}
- send(raw){window.messages.push({tab:this.tab,...JSON.parse(raw)})}
+ send(raw){window.messages.push({tab:this.tab,cwd:new URL(this.url).searchParams.get('cwd'),...JSON.parse(raw)})}
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
@@ -227,6 +227,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-session-add]').click()
       const toggle = page.locator('[data-worktree-isolation-toggle]:visible').first()
       await toggle.waitFor()
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+      await toggle.click()
       assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
       await page.route('**/api/git/worktree-pool/acquire', route => route.fulfill({ status: 409, json: { error: 'Slot unavailable' } }), { times: 1 })
       const failed = page.waitForResponse('**/api/git/worktree-pool/acquire')
@@ -324,7 +326,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       dirty: false, changedFiles: ['src/left.ts'], aheadCommits: 0, portOffset: 1, bootstrapStrategy: 'warm-reuse', bootstrapMs: 6, bootstrapLinked: [], overlappingSlots: [],
     })
     const tab = (id: string, cwd = '/workspace') => ({ id, label: id, renamed: true, runtime: 'codex', cwd })
-    const open = async (options: { tabs: object[]; pool?: object; acquire?: { status?: number; json: object } }) => {
+    const open = async (options: { tabs: object[]; pool?: object; discovery?: Promise<void>; acquire?: { status?: number; json: object } }) => {
       const page = await browser.newPage({ viewport: { width: 1100, height: 844 } })
       page.setDefaultTimeout(8_000)
       const errors: string[] = []
@@ -343,6 +345,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           return route.fulfill({ json: { state: ledger, claims: [] } })
         }
         if (url.pathname === '/api/git/worktree-pool') {
+          await options.discovery
           return route.fulfill({
             json: {
               supported: true, primaryRoot: '/workspace', defaultBranch: 'main', headCommit: 'abcdef1234567890',
@@ -370,12 +373,31 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     }
 
     const moved = { isolated: true, reason: 'main_busy', cwd: SLOT, durationMs: 8, slot: slot('slot-1', 'in_use') }
-    const stayed = { isolated: false, reason: 'primary_dirty', cwd: '/workspace', durationMs: 1 }
+    // A new tab can submit before pool discovery or any busy notifications arrive.
+    {
+      let finishDiscovery!: () => void
+      const discovery = new Promise<void>(resolve => { finishDiscovery = resolve })
+      const { page, errors, acquireBodies } = await open({
+        tabs: [tab('main-tab')], discovery,
+        pool: { primaryDirtyFiles: ['draft.ts'] }, acquire: { json: moved },
+      })
+      await page.locator('[data-agent-session-add]').click()
+      const editor = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
+      await editor.fill('New session with dirty main')
+      await editor.press('Control+Enter')
+      await page.getByText('격리 슬롯을 기다리는 중입니다.', { exact: false }).waitFor()
+      assert.equal(await page.evaluate('window.messages.some(m=>m.type==="prompt")'), false)
+      assert.equal(acquireBodies.length, 0)
+      finishDiscovery()
+      await page.waitForFunction('window.messages.some(m=>m.type==="prompt")')
+      assert.deepEqual(await page.evaluate('window.messages.filter(m=>m.type==="prompt").map(m=>m.cwd)'), [SLOT])
+      assert.equal(acquireBodies.length, 1)
+      assert.deepEqual(errors, [])
+      await page.close()
+    }
     const scenarios = [
       { name: 'an idle session moves', from: 'idle-main', acquire: { json: moved }, acquired: 1, cwd: SLOT },
-      { name: 'uncommitted changes keep it in main', from: 'idle-main', acquire: { json: stayed }, acquired: 1, cwd: '/workspace' },
-      { name: 'no free slot keeps it in main', from: 'idle-main', acquire: { status: 409, json: { error: 'limit' } }, acquired: 1, cwd: '/workspace' },
-      { name: 'a running session is not interrupted', from: 'main-tab-2', acquired: 0, cwd: '/workspace' },
+      { name: 'a running session finishes before moving', from: 'main-tab-2', acquire: { json: moved }, acquired: 1, cwd: SLOT },
       { name: 'a session in another folder is left alone', from: 'idle-main', tabCwd: '/elsewhere', acquired: 0, cwd: '/elsewhere' },
     ]
     await Promise.all(scenarios.map(async ({ name, from, acquire, acquired, cwd, tabCwd }) => {
@@ -389,9 +411,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await page.keyboard.type(text)
         await page.keyboard.press('Control+Enter')
       }
+      if (from === 'main-tab-2') {
+        assert.equal(acquireBodies.length, 0)
+        assert.equal(await page.evaluate('window.messages.some(m=>m.type==="prompt" || m.type==="close_session")'), false)
+        await page.evaluate('window.sockets["main-tab-2"].work(false)')
+      }
       await page.waitForFunction('window.messages.filter(message => message.type === "prompt").length >= 2')
       await page.waitForTimeout(200)
-      const mine = (await page.evaluate('window.messages') as Array<{ tab: string; type: string; text?: string }>).filter(message => message.tab === from)
+      const mine = (await page.evaluate('window.messages') as Array<{ tab: string; type: string; text?: string; cwd: string }>).filter(message => message.tab === from)
+      assert.ok(mine.filter(message => message.type === 'prompt').every(message => message.cwd === cwd), name)
       const prompts = mine.filter(message => message.type === 'prompt').map(message => message.text)
       const closed = mine.filter(message => message.type === 'close_session').length
       const query = Object.fromEntries(new URL(await page.evaluate(`window.sockets[${JSON.stringify(from)}].url`) as string).searchParams)
@@ -400,23 +428,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(acquireBodies.length, acquired, name)
       assert.equal(closed, cwd === SLOT ? 1 : 0, `${name}: only a moved session is restarted`)
       if (cwd === SLOT) {
-        assert.equal(acquireBodies[0].mode, 'lazy', 'the server decides whether main can be left')
+        assert.equal(acquireBodies[0].mode, 'isolated', 'a prompt must wait for its own checkout')
         // The old session belongs to another folder: continue its conversation instead of resuming its ID.
-        assert.deepEqual([query.continue, query.resume], ['codex:idle-main-session', undefined])
+        assert.deepEqual([query.continue, query.resume], ['codex:' + from + '-session', undefined])
         while (!saved().find(item => item.id === from)?.worktreeSlot) await page.waitForTimeout(50)
         assert.deepEqual(saved().find(item => item.id === from)?.sessionIds, {
-          '["codex","/workspace"]': 'idle-main-session', [JSON.stringify(['codex', SLOT])]: 'idle-main-slot-session',
+          '["codex","/workspace"]': from + '-session', [JSON.stringify(['codex', SLOT])]: from + '-slot-session',
         }, 'each folder keeps its own session')
       }
       assert.deepEqual(errors, [], name)
       await page.close()
     }))
 
-    // Enrolled projects reserve on first submission. A busy pool must retain the message.
-    {
+    // A first submission must wait even without another busy tab or enrollment.
+    for (const verifiedLanding of [false, true]) {
       const options = {
         tabs: [tab('main-tab'), tab('isolated')],
-        pool: { verifiedLanding: true, primaryDirtyFiles: ['unfinished.ts'], slots: [{
+        pool: { verifiedLanding, primaryDirtyFiles: ['unfinished.ts'], slots: [{
           ...slot('slot-1', 'in_use'), autoLand: true, landing: { phase: 'repairing', checks: 0, repairs: 1, id: 'job' },
         }] },
         acquire: { status: 409, json: { error: 'busy' } as object },
@@ -436,7 +464,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.evaluate('new URL(window.sockets.isolated.url).searchParams.get("cwd")'), SLOT)
       assert.equal(await page.evaluate('window.messages.filter(m=>m.type==="prompt").length'), 1)
       assert.ok(acquireBodies.every(body => body.mode === 'isolated'))
-      await page.locator('[data-worktree-landing="repairing"]:visible').first().waitFor()
+      if (verifiedLanding) await page.locator('[data-worktree-landing="repairing"]:visible').first().waitFor()
       assert.deepEqual(view.errors, [])
       await page.close()
     }

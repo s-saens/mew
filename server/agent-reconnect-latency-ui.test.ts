@@ -55,6 +55,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'latency', label: 'latency', renamed: true, runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: 'latency' } }], activeId: 'latency' }, claims: [] } })
       if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
       if (pathname === '/api/projects') return route.fulfill({ json: [] })
+      if (pathname === '/api/git/worktree-pool') return route.fulfill({ json: { supported: false, slots: [], primaryDirtyFiles: [] } })
       if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="ko"><meta charset="utf-8"><style>html,body,#root{height:100%;margin:0}[hidden]{display:none!important}</style><div id="root"></div><script src="/app.js"></script></html>' })
     })

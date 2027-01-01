@@ -1,8 +1,8 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid, list, and tab views, including popup recovery during project switches and popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers the centered grid/list view toggle and the open session's project name in the top bar, compact borderless single-line list rows, file mentions scoped to that project, automatic expansion of the current project even when it has no sessions, project groups with an accent-colored divider for the current project, session cards with single-line previews and card footers showing working folders and line counts, worktree slots, team ownership, verified automatic landing, and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that open the conversation popup on click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid, list, and tab views, including popup recovery during project switches and popup tabs that show only the open session's title and close button and end with a new-session button, the outlined tab and grid icons and focus on the last session opened in the current project. Covers the centered grid/list view toggle and the open session's project name in the top bar, compact borderless single-line list rows, file mentions scoped to that project, automatic expansion of the current project even when it has no sessions, project groups with an accent-colored divider for the current project, session cards with single-line previews and card footers showing working folders and line counts, default worktree reservation on prompt submission, team ownership, verified automatic landing, and Local Merge Train, usage and tools, live previews, queues, the popup context controls above the input, the floating composer, cards that open the conversation popup on click, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
-updated: "2027-01-01"
+updated: "2027-01-02"
 상위파일: "ui-contracts.md"
 ---
 
@@ -98,9 +98,11 @@ A slot is an implementation detail. Users start work, and the server puts the fi
 
 ### Starting separate work
 
-In a Git repository with at least one commit, the composer's top-left toggle bar (`data-agent-composer-toggles`, placed above the input box and below the conversation area) shows the **Worktree isolation** icon toggle (`data-worktree-isolation-toggle`) alongside the **Build** and **Deploy** toggles. Turning it on while the session is idle acquires a detached-HEAD slot under `.worktrees/_pool/slot-<N>` through `POST /api/git/worktree-pool/acquire` (`mode: "isolated"`), stores `worktreeSlot` on the session entry, and continues the session in that slot. Turning it off releases a clean slot back to the pool and returns the session to the primary checkout; if the slot holds uncommitted changes or ahead commits, clicking the toggle opens the worktree slot dialog instead of discarding work.
+The composer enables **Worktree isolation** by default for agent conversations at the primary root of a Git repository with a commit and access to automatic landing ([ADR 0315](../decisions/0315-isolate-agent-prompts-by-default.md)). This applies to new and restored sessions, including other projects in the grid. The first prompt waits for pool discovery, any running turn, and an isolated slot. The panel preserves queued prompts through retries and continues the conversation through `continueFrom`. Opening a tab alone consumes no slot.
 
-A prompt sent from an idle `main` session while another `main` session is running moves that session to a slot. The conversation continues through `continueFrom` ([ADR 0293](../decisions/0293-adaptive-warm-worktree-pool.md)).
+`POST /api/git/worktree-pool/acquire` with `mode: "isolated"` reserves a detached checkout at the latest committed revision. Retries from the same account and tab reuse its reservation. A busy primary checkout also requires isolation for legacy lazy requests, even with uncommitted changes. The server serializes acquisition with landing.
+
+Use the composer toggle to work with uncommitted primary edits. Turning isolation off before sending opts that tab out until reload. Turning it off in a clean slot releases the slot. Pending changes open the review dialog. Verified projects lock isolation on. Other working folders and repositories without commits keep their current location.
 
 ### Automatic landing
 
@@ -184,6 +186,6 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 - `server/agent-teams.test.ts` and `server/agent-teams-ui.test.ts` cover Agent Team storage (icons, roles, multi-turn `tabId` sessions, live activity tracking, and session clearing), sequential pipelines with approval resume, coordinator `mew-team` MCP dispatch and guardrails, the split `Agent` / `Agent Team` `+` cell, the panel-internal Team Picker, the visual topology editor, unified Team Session cards and multi-turn conversation popups with floating composer mode, and the Agent Teams tab in Agent Settings at 1100px and 390px.
 - `server/agent-history-preview-ui.test.ts` covers history search, claims, and read-only restoration.
 - `server/theme-workspace-ui.test.ts` covers gradient themes.
-- `server/git-worktree-pool.test.ts` and `server/worktree-pool-ui.test.ts` cover lazy isolation, warm slot reuse, `.gitignore` gating, Touch-Zone overlap detection, the Local Merge Train, on-demand branch publishing, HTTP API routes, and desktop/mobile slot dialog controls.
+- `server/git-worktree-pool.test.ts` and `server/worktree-pool-ui.test.ts` cover concurrent reservations, queued retries, warm slot reuse, `.gitignore` gating, Touch-Zone overlap detection, the Local Merge Train, on-demand branch publishing, HTTP API routes, and desktop/mobile slot dialog controls.
 - `server/agent-edit-mcp.test.ts` and `server/agent-edit-permission.test.ts` cover the title tool and `titleOnly` managed slot bindings.
 - These checks use Chromium with simulated agents. No real provider session, build, server restart, or deployment was part of this change.

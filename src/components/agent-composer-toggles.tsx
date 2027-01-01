@@ -59,6 +59,7 @@ export function worktreePendingLabel(locale: keyof typeof copy, active: boolean)
 
 export type ComposerWorktreeToggle = {
   automatic?: boolean
+  reservedOnSend?: boolean
   active: boolean
   supported: boolean
   disabled?: boolean
@@ -98,16 +99,17 @@ export function AgentComposerToggles({
     if (focused instanceof HTMLElement && (focused.isContentEditable || focused.matches('input, textarea'))) focused.blur()
   }
 
+  const pendingLabel = worktreePendingLabel(locale, worktree.active && !worktree.reservedOnSend)
   const worktreeDisabled = disabled || worktree.automatic || worktree.disabled || !worktree.supported || !!worktree.pending
   const worktreeTip = worktree.automatic ? labels.automatic : !worktree.supported
     ? labels.worktreeUnsupported
     : worktree.pending
-      ? worktreePendingLabel(locale, worktree.active)
+      ? pendingLabel
       : worktree.active && worktree.hasWork
         ? labels.worktreeInspect
-        : !worktree.active && (worktree.uncommitted ?? 0) > 0
-          ? `${labels.worktree} off · ${labels.worktreeUncommitted(worktree.uncommitted!)}`
-          : `${labels.worktree} ${worktree.active ? 'on' : 'off'}`
+        : (!worktree.active || worktree.reservedOnSend) && (worktree.uncommitted ?? 0) > 0
+          ? `${worktree.reservedOnSend ? labels.automatic : labels.worktree + ' off'} · ${labels.worktreeUncommitted(worktree.uncommitted!)}`
+          : worktree.reservedOnSend ? labels.automatic : `${labels.worktree} ${worktree.active ? 'on' : 'off'}`
 
   const buttonClass = (active: boolean) =>
     `flex h-6 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 ${
@@ -127,7 +129,7 @@ export function AgentComposerToggles({
           <button
             type="button"
             data-worktree-isolation-toggle
-            aria-label={worktree.pending ? worktreePendingLabel(locale, worktree.active) : labels.worktree}
+            aria-label={worktree.pending ? pendingLabel : labels.worktree}
             aria-pressed={worktree.active}
             aria-busy={worktree.pending || undefined}
             disabled={worktreeDisabled}
