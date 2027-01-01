@@ -81,7 +81,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Square, Undo } from 'iconoir-react'
+import { ArrowLeft, Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Square, Undo } from 'iconoir-react'
 import { DEFAULT_AGENT_EXECUTION_OPTIONS, type AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
 import { AgentComposerToggles, worktreePendingLabel, type ComposerWorktreeToggle } from './agent-composer-toggles'
@@ -3271,6 +3271,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               const popupInfos = isMainTarget ? infos : applyTeamTabInfos(otherSnapshots[targetWs ?? '']?.infos ?? {}, popupTabs)
               return (
                 <AgentPopupTabs
+                  onBack={closeSurface}
                   tabs={popupTabs}
                   activeId={target?.id ?? null}
                   infos={popupInfos}
@@ -3625,6 +3626,7 @@ function AgentPopupTabs({
   teamsById,
   closing,
   skipEnter = false,
+  onBack,
   onActivate,
   onCloseTab,
   onRename,
@@ -3636,6 +3638,7 @@ function AgentPopupTabs({
   teamsById?: Record<string, AgentTeamConfig>
   closing: boolean
   skipEnter?: boolean
+  onBack: () => void
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
   onRename: (id: string, title: string) => void
@@ -3682,6 +3685,17 @@ function AgentPopupTabs({
           <PlusGlyph />
         </button>
       </div>
+      <button
+        type="button"
+        data-agent-popup-back
+        aria-label={uiText("뒤로 가기")}
+        data-tip={uiText("뒤로 가기")}
+        disabled={closing}
+        onClick={onBack}
+        className="absolute left-1 top-full mt-2 flex size-7 items-center justify-center rounded-full border border-edge/70 bg-surface-raised/95 text-ink-secondary shadow-sm hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-9"
+      >
+        <ArrowLeft width={17} height={17} aria-hidden="true" />
+      </button>
     </div>
   )
 }

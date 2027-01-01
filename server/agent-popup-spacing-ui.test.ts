@@ -82,6 +82,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await title.waitFor()
       const gap = await title.evaluate(el => el.getBoundingClientRect().width - el.firstElementChild!.getBoundingClientRect().width)
       assert.ok(gap > -0.1 && gap < 2, `the title box fits its text at zoom ${zoom} (gap ${gap})`)
+      const back = page.locator('[data-agent-popup-back]')
+      const stripBox = (await page.locator('[data-agent-popup-tabs]').boundingBox())!
+      const backBox = (await back.boundingBox())!
+      assert.ok(backBox.y >= stripBox.y + stripBox.height && backBox.x - stripBox.x < 10 * zoom)
+      await back.click()
+      await page.locator('[data-agent-session-host="chat"]').waitFor({ state: 'detached' })
+      await page.locator('[data-agent-session-card="one"] [data-agent-session-title]').click()
+      await title.waitFor()
       await page.close()
     }
 
