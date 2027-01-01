@@ -2,7 +2,7 @@
 title: "Unified release, launcher self-update, and container rollout plan"
 description: "Phased implementation plan and verification record for ADR 0231: Stage 1 unified vX.Y.Z releases and latest installers, Stage 2 launcher-supervised GUI self-updates and native Windows daemon parity, and Stage 3 Docker/Podman OCI distribution."
 created: "2026-12-02"
-updated: "2026-12-02"
+updated: "2027-01-02"
 ---
 
 # Unified release, launcher self-update, and container rollout plan
@@ -97,3 +97,7 @@ This record tracks the three-stage implementation of [ADR 0231](../decisions/023
 - 2026-12-02 (`v0.1.11` container first-owner setup ordering fix):
   - `v0.1.10` passed all 7 upstream jobs + `release`, and `mew-smoke-live` booted HTTP `200`, then failed `grep -F '#setup='` because `docker-entrypoint.sh` created `/data/{home,config,share,state,cache}` before calling `usersCli.js setup --json`, causing `hasExistingInstallationData()` to seal setup as an existing installation on fresh volumes.
   - Moved the `usersCli.js setup --json` step in `docker-entrypoint.sh` ahead of creating `/data` XDG subdirectories, added failure log output around the smoke-test `#setup=` check, added a regression ordering assertion in `server/container-distribution.test.ts`, and bumped `apps/cli` to `0.1.11`.
+- 2027-01-02 (`v0.1.19` release):
+  - A dispatched run on `main` before tagging exposed two blockers: runtime packaging included a build-only Vite plugin, and a CLI test assumed `PATH` casing on Windows. Both were fixed before the tag, so no version was abandoned.
+  - Windows ARM64 packaging, which is outside the release, now uses the x64 herdr-core. Packaging waits for its parallel steps before cleanup, so the original error stays visible.
+  - The [tag run](https://github.com/s-saens/mew/actions/runs/53168910001) passed every POSIX and Windows x64 job and published the release. Clean-host installation and in-app updating were not exercised.

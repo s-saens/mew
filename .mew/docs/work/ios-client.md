@@ -9,7 +9,7 @@ updated: "2027-01-02"
 
 ## Device-specific Mewlink frames (2027-01-02)
 
-The bridge validates the child frame URL against its HTTPS security origin and the [device host format](../decisions/0314-mewlink-device-origins.md). Seven JavaScript bridge tests passed on Linux. The new Swift frame tests and physical WebKit checks still require Xcode and an iOS device. No release was built or deployed.
+The bridge validates the child frame URL against its HTTPS security origin and the [device host format](../decisions/0314-mewlink-device-origins.md). Seven JavaScript bridge tests passed on Linux. All 18 XCTest cases, including the new frame tests, passed on an iOS 26.2 simulator with Xcode 26.3 in [CI](https://github.com/s-saens/mew/actions/runs/53168358816). That first CI run also showed that WebKit refused the local UI for direct connections; declaring `mew-app:` app-bound fixed it. Signing and physical-device checks remain. No iOS release was built or deployed.
 
 ## Purpose
 
@@ -34,7 +34,7 @@ The current checkout contains unrelated tracked/untracked changes, including cur
 
 ## Implementation status
 
-Source implementation and Linux verification are complete. The deliverable is an Xcode project and shared web integration, not a compiled or accepted iOS release. No Xcode or Swift toolchain is available in this Linux environment; native compilation, XCTest execution, signed installation, and physical iPhone acceptance remain incomplete.
+Source implementation and Linux verification are complete. The deliverable is an Xcode project and shared web integration, not a compiled or accepted iOS release. Native compilation and simulator tests run in CI; signed installation and physical iPhone acceptance remain incomplete.
 
 Implemented source:
 
@@ -57,7 +57,8 @@ Implemented source:
 | Native property lists and Xcode scheme XML | 3 files parsed successfully; native Node tests also check project source/resource references |
 | `npm run check:docs` | Metadata validation passed; repository-wide links failed with 40 errors in documents outside this task, including previously missing MOCs/decisions README and moved task links |
 | Task-owned document links | No errors in the changed canonical documents; the app README links were also inspected directly |
-| Xcode build / XCTest / physical iPhone | Not run: no macOS, Swift compiler, or Xcode SDK available |
+| Xcode build / XCTest | Passed in CI on 2027-01-02: 18 tests, iOS 26.2 simulator |
+| Physical iPhone | Not run |
 
 The focused combined command was:
 
@@ -73,7 +74,7 @@ The build updated local `dist/` assets under the repository's required build rul
 
 ## Remaining release and feature gates
 
-- macOS/Xcode build and XCTest; signed installation and physical iPhone acceptance from the operating guide.
+- Signed installation and physical iPhone acceptance from the operating guide.
 - Separate user-managed Mewlink central frontend application for changed root resource imports. Host build is not central rollout.
 - App Store policy review and distribution assets/signing; no publication performed.
 - Server-generated APNs remote notifications after suspension/termination. Local notification delivery is a separate, narrower capability.
