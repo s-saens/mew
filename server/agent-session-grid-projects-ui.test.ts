@@ -309,21 +309,24 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await cards.nth(2).waitFor()
       assert.deepEqual(await order(), ['/ws/alpha', '/ws/beta', '/ws/empty', '/ws/gamma'])
 
-      // The card size slider sits in the center of the top bar while the grid shows.
-      const sizeSlider = page.locator('[data-agent-tab-bar="agent"] [data-agent-grid-size]')
+      // The grid/list view toggle sits in the center of the top bar while the overview shows.
+      const layoutToggle = page.locator('[data-agent-tab-bar="agent"] [data-agent-grid-layout-toggle]')
+      const gridButton = layoutToggle.locator('[data-agent-grid-layout="grid"]')
+      const listButton = layoutToggle.locator('[data-agent-grid-layout="list"]')
       const gridBar = (await page.locator('[data-agent-tab-bar="agent"]').boundingBox())!
-      const sliderBox = (await sizeSlider.boundingBox())!
+      const toggleBox = (await layoutToggle.boundingBox())!
       const usageBox = (await page.locator('[data-agent-bar-leading]').boundingBox())!
       const gridToolsBox = (await page.locator('[data-agent-bar-tools]').boundingBox())!
-      assert.ok(Math.abs(sliderBox.x + sliderBox.width / 2 - gridBar.x - gridBar.width / 2) <= 1, 'the size slider is centered in the bar')
-      assert.ok(usageBox.x + usageBox.width <= sliderBox.x && sliderBox.x + sliderBox.width <= gridToolsBox.x, 'the size slider overlaps nothing')
-      if (process.env.MEW_TEST_SHOT) await page.screenshot({ path: `${process.env.MEW_TEST_SHOT}-size-${width}.png` })
-      // Resizing under the floating composer keeps the card it belongs to in view.
+      assert.equal(await page.locator('[data-agent-grid-size]').count(), 0, 'the card size slider is removed')
+      assert.ok(Math.abs(toggleBox.x + toggleBox.width / 2 - gridBar.x - gridBar.width / 2) <= 1, 'the layout toggle is centered in the bar')
+      assert.ok(usageBox.x + usageBox.width <= toggleBox.x && toggleBox.x + toggleBox.width <= gridToolsBox.x, 'the layout toggle overlaps nothing')
+      if (process.env.MEW_TEST_SHOT) await page.screenshot({ path: `${process.env.MEW_TEST_SHOT}-layout-${width}.png` })
+      // Switching to list view under the floating composer keeps the highlighted row in view.
       await page.locator('[data-agent-session-card="g1"] [data-agent-session-compose]').click()
       await page.locator('[data-agent-session-host="composer"] [data-agent-composer]:visible').waitFor()
-      await sizeSlider.fill('200')
-      await page.waitForFunction(`(()=>{const grid=document.querySelector('[data-agent-session-grid]').getBoundingClientRect(),card=document.querySelector('[data-agent-session-card="g1"]').getBoundingClientRect(),composer=document.querySelector('[data-agent-session-host="composer"] [data-agent-composer]').getBoundingClientRect();return card.height>290&&card.top>=grid.top&&card.bottom<=composer.top})()`)
-      await sizeSlider.fill('100')
+      await listButton.click()
+      await page.waitForFunction(`(()=>{const grid=document.querySelector('[data-agent-session-grid]').getBoundingClientRect(),card=document.querySelector('[data-agent-session-card="g1"]').getBoundingClientRect(),composer=document.querySelector('[data-agent-session-host="composer"] [data-agent-composer]').getBoundingClientRect();return card.height<=42&&card.top>=grid.top&&card.bottom<=composer.top})()`)
+      await gridButton.click()
       await page.locator('[data-agent-session-card="g1"] [data-agent-session-compose]').click()
       await page.locator('[data-agent-session-host="composer"]').waitFor({ state: 'hidden' })
 
@@ -341,14 +344,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const leadingBox = (await page.locator('[data-agent-bar-leading]').boundingBox())!
       const toolsBox = (await page.locator('[data-agent-bar-tools]').boundingBox())!
       assert.equal(await barProject.textContent(), 'empty')
-      assert.equal(await sizeSlider.count(), 0, 'the project name replaces the size slider')
+      assert.equal(await layoutToggle.count(), 0, 'the project name replaces the layout toggle')
       assert.ok(Math.abs(nameBox.x + nameBox.width / 2 - bar.x - bar.width / 2) <= 1, 'the project name is centered in the bar')
       assert.ok(leadingBox.x + leadingBox.width <= nameBox.x && nameBox.x + nameBox.width <= toolsBox.x, 'the project name overlaps nothing')
       if (process.env.MEW_TEST_SHOT) await page.screenshot({ path: `${process.env.MEW_TEST_SHOT}-bar-${width}.png` })
       await page.keyboard.press('Escape')
       await chat.waitFor({ state: 'hidden' })
       assert.equal(await barProject.count(), 0, 'the grid names projects in its dividers instead')
-      await sizeSlider.waitFor()
+      await layoutToggle.waitFor()
       await page.locator('[data-agent-session-card="a1"]').click()
       await page.locator('[data-agent-bar-project="/ws/alpha"]').waitFor()
       const tabs = page.locator('[data-agent-popup-tabs]').getByRole('tab')

@@ -177,8 +177,7 @@ import { createSessionStore } from '../utils/agent-session-items'
 import { formatTime } from '../utils/agent-time'
 import { waitingMessages, type WaitingMessage } from '../utils/agent-waiting-messages'
 import { messageWords } from '../utils/agent-history-display'
-import { DEFAULT_AGENT_GRID_SIZE } from '../utils/agent-grid-size'
-import { AgentGridSizeSlider, AgentSessionGrid, AgentSessionHeading, WorktreeSlotBadge, slotNotice, labelOf, projectSectionLabel, sessionTitle, type AgentGridSection, type AgentTabInfo as TabInfo } from './agent-session-grid'
+import { AgentGridLayoutToggle, AgentSessionGrid, AgentSessionHeading, WorktreeSlotBadge, slotNotice, labelOf, projectSectionLabel, sessionTitle, type AgentGridSection, type AgentTabInfo as TabInfo } from './agent-session-grid'
 import { AgentTeamPickerPopup, AgentTeamRunPopup } from './agent-team-panel'
 import type { AgentTeamConfig, AgentTeamRun } from '../../shared/agent-teams'
 import { CommandButtonMenu } from './CommandButtonMenu'
@@ -3513,7 +3512,7 @@ function AgentPopupTabs({
   )
 }
 
-/** Top bar of the agent panel: desktop drag grip, optional leading status, card size or the open session's project, runtime-independent tools, and close. */
+/** Top bar of the agent panel: desktop drag grip, optional leading status, view toggle or the open session's project, runtime-independent tools, and close. */
 function AgentSessionBar({ leading, projectPath, onAdd, onCloseSession, onReopen, onClosePanel, children }: { leading?: ReactNode; projectPath: string | null; children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
   useUiLocale()
   const dock = useDock()
@@ -3531,7 +3530,7 @@ function AgentSessionBar({ leading, projectPath, onAdd, onCloseSession, onReopen
     </div>
     {projectPath
       ? <span data-agent-bar-project={projectPath} data-tip={projectPath} className="min-w-0 max-w-1/3 truncate px-2 text-xs font-medium text-ink">{projectSectionLabel(projectPath)}</span>
-      : <AgentGridSizeSlider min={!dock || dock.desktop ? undefined : DEFAULT_AGENT_GRID_SIZE} />}
+      : <AgentGridLayoutToggle />}
     <div className="flex flex-1 items-center justify-end">
       <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
       {(!dock || dock.desktop) && <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />}

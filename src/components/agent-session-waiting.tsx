@@ -16,11 +16,12 @@ import type { AgentTab } from '../utils/agentTabs'
 type Loaded = { queue: WaitingMessage[]; jobs: AgentScheduledPrompt[]; failed: boolean }
 
 /** Clock button of a session card. Its popup lists the session's queued and scheduled messages without opening it. */
-export function AgentSessionWaiting({ tab: { id, runtime, cwd }, workspacePath, store }: {
+export function AgentSessionWaiting({ tab: { id, runtime, cwd }, workspacePath, store, compact = false }: {
   tab: AgentTab
   workspacePath: string | null
   /** Queues of the sessions connected in this view; the server reports the others. */
   store: SessionStore<WaitingMessage[] | null>
+  compact?: boolean
 }) {
   const { t } = useI18n()
   const { fetchAgentScheduledPrompts, fetchAgentTabQueue } = useWorkspaceApi()
@@ -57,8 +58,8 @@ export function AgentSessionWaiting({ tab: { id, runtime, cwd }, workspacePath, 
   return <>
     <button ref={buttonRef} type="button" data-agent-session-waiting aria-label={label} data-tip={open ? undefined : label} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popupId : undefined}
       onClick={() => { if (open) close(); else { setLoaded(null); setExpanded(null); setOpen(true) } }}
-      className={`flex h-7 w-6 items-center justify-center rounded hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${open ? 'bg-surface-hover text-ink' : 'text-ink-secondary'}`}>
-      <Clock width={16} height={16} aria-hidden="true" />
+      className={`flex items-center justify-center rounded hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${compact ? 'h-6 w-6 pointer-coarse:h-7 pointer-coarse:w-7' : 'h-7 w-6'} ${open ? 'bg-surface-hover text-ink' : 'text-ink-secondary'}`}>
+      <Clock width={compact ? 14 : 16} height={compact ? 14 : 16} aria-hidden="true" />
     </button>
     {open && createPortal(<div ref={popupRef} id={popupId} role="dialog" aria-label={label} tabIndex={-1} data-agent-session-waiting-list style={position}
       className="mew-overlay-surface fixed z-[1201] w-80 overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface-raised p-2 text-xs text-ink shadow-lg outline-none">
