@@ -11,11 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { PassThrough } from 'node:stream'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { relaySharedMcp, createSharedMcpLocalTransport } from './shared-mcp-bridge.ts'
-import { markSharedMcpConnected, sharedMcpAuthStatus, sharedMcpEnvironment } from './shared-mcp-oauth.ts'
+import { createSharedMcpConnection, markSharedMcpConnected, sharedMcpAuthStatus, sharedMcpEnvironment } from './shared-mcp-oauth.ts'
 
 test('stdio bridge forwards notifications, server requests, responses and negotiated protocol without interpreting payloads', async () => {
   const input = new PassThrough(), output = new PassThrough()
@@ -62,6 +64,49 @@ test('shared environment resolves materialized references independent of field o
   const environment = sharedMcpEnvironment({ env: { TOKEN: '${MEW_SHARED_FIXTURE_SECRET}', MEW_SHARED_FIXTURE_SECRET: 'private-fixture' } })
   assert.equal(environment.TOKEN, 'private-fixture')
   assert.throws(() => sharedMcpEnvironment({ env: { MEW_SHARED_FIXTURE_A: '${MEW_SHARED_FIXTURE_B}', MEW_SHARED_FIXTURE_B: '${MEW_SHARED_FIXTURE_A}' } }), /circular reference/)
+})
+
+test('a remote connection survives protocol probes, version negotiation and single refused requests', { timeout: 10_000 }, async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-mcp-probe-'))
+  const requests: { method: string; version: string | undefined }[] = []
+  // Behaves like mcp.supabase.com: no stateless protocol, no GET stream, and strict version headers.
+  const server = http.createServer(async (req, res) => {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return }
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const message = JSON.parse(body), version = req.headers['mcp-protocol-version'] as string | undefined
+    requests.push({ method: message.method, version })
+    const refuse = () => { res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"Bad Request"}') }
+    if (message.method !== 'initialize' && version !== '2025-06-18') return refuse()
+    if (message.method === 'unsupported/method') return refuse()
+    if (message.id === undefined) { res.writeHead(202).end(); return }
+    const result = message.method === 'initialize' ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } } : { tools: [] }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  fs.writeFileSync(path.join(directory, 'servers.json'), JSON.stringify({ mcpServers: { fixture: { type: 'http', url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp` } } }))
+  const input = new PassThrough(), output = new PassThrough(), failures: unknown[] = []
+  const lines = createInterface({ input: output })[Symbol.asyncIterator]()
+  const connection = createSharedMcpConnection(directory, 'fixture')
+  const close = await relaySharedMcp(new StdioServerTransport(input, output), connection.transport, { onFailure: error => failures.push(error) })
+  t.after(async () => { await close(); await connection.close(); server.close(); server.closeAllConnections(); fs.rmSync(directory, { recursive: true, force: true }) })
+  const call = async (id: number, method: string, params = {}) => {
+    input.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    const reply = JSON.parse((await lines.next()).value ?? '')
+    assert.equal(reply.id, id)
+    return reply
+  }
+  assert.equal((await call(1, 'server/discover')).error.code, -32601, 'the client can fall back to initialize')
+  assert.equal((await call(2, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'client', version: '1' } })).result.protocolVersion, '2025-06-18')
+  input.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
+  assert.deepEqual((await call(3, 'tools/list')).result, { tools: [] })
+  assert.ok((await call(4, 'unsupported/method')).error)
+  assert.deepEqual((await call(5, 'tools/list')).result, { tools: [] }, 'the connection stays open')
+  connection.transport.onerror?.(new Error('SSE stream disconnected: TypeError: terminated'))
+  assert.deepEqual((await call(6, 'tools/list')).result, { tools: [] }, 'a stream the SDK reopens does not close the connection')
+  assert.deepEqual(requests.filter(request => request.method !== 'initialize').map(request => request.version), Array(5).fill('2025-06-18'))
+  assert.deepEqual(failures, [])
+  assert.equal(sharedMcpAuthStatus(directory, 'fixture').status, 'connected')
 })
 
 test('stdio bridge notifies onFailure when upstream send fails so cached status can degrade', async () => {

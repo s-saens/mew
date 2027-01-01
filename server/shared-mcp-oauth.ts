@@ -7,7 +7,7 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike, Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/shared/transport.js'
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import type { JSONRPCMessage, JSONRPCRequest } from '@modelcontextprotocol/sdk/types.js'
 import { readSharedMcpConfig, sharedMcpConfigIdentity } from './shared-mcp.ts'
 
 import { SharedMcpEnvError, expandSharedMcpValue, sharedMcpEnvironment } from './shared-mcp-environment.ts'
@@ -92,6 +92,13 @@ export function classifySharedMcpError(error: unknown, kind: 'remote' | 'stdio' 
     return { status: 'error', message: 'MCP 서버 응답 시간이 초과되었습니다. 네트워크와 서버 상태를 확인하세요.' }
   }
   return { status: 'error', message: 'MCP에 연결하지 못했습니다. 서버 주소, 실행 명령 및 인증 설정을 확인하세요.' }
+}
+
+/** One refused request, such as an unsupported method, says nothing about whether the connection works. */
+export function rejectedSharedMcpRequest(message: JSONRPCMessage, error: unknown): message is JSONRPCRequest {
+  const status = (error as { code?: unknown } | null)?.code
+  return 'id' in message && 'method' in message && message.method !== 'initialize'
+    && typeof status === 'number' && status >= 400 && status < 500 && ![401, 403, 404].includes(status)
 }
 
 function privateDirectory(directory: string) {
@@ -390,7 +397,7 @@ export function createSharedMcpConnection(directory: string, name: string, optio
         update({ status: { status: 'connected', checkedAt: new Date().toISOString(), ...sanitizeToolSummary(previous) } })
       }
     } catch (error) {
-      if (!(error instanceof SharedMcpLoginRequiredError)) {
+      if (!(error instanceof SharedMcpLoginRequiredError) && !rejectedSharedMcpRequest(message, error)) {
         try {
           if (load().status?.status !== 'needs_auth') {
             const classified = classifySharedMcpError(error, 'remote')
