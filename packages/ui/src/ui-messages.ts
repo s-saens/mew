@@ -1754,6 +1754,7 @@ export const uiMessages = {
   "고음질": ["High quality", "高音质", "高音質"],
   "원본": ["Original", "原文件", "オリジナル"],
   "크기": ["Scale", "缩放", "サイズ"],
+  "카드 크기": ["Card size", "卡片大小", "カードサイズ"],
   "품질": ["Quality", "质量", "品質"],
   "화질": ["Quality", "画质", "画質"],
   "재생 속도": ["Playback speed", "播放速度", "再生速度"],

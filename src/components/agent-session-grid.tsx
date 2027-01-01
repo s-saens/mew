@@ -1,6 +1,6 @@
 import { landingLabel } from './landing-status'
 import { workspaceZoomRatio } from '../utils/workspace-zoom'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties } from 'react'
 import { ArrowUpRight, ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, Group, NavArrowRight, Plus, Xmark } from 'iconoir-react'
 import { HoverTipLayer, reorderLayoutRect, useDragReorder, useReorderAnimation, type DragItemProps } from '@mew/ui'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
@@ -15,6 +15,7 @@ import type { WorktreeSlotStatus } from '../../shared/worktree-pool'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
 import { summarizeWorkDetails } from '../utils/agent-tool-format'
+import { MAX_AGENT_GRID_SIZE, MIN_AGENT_GRID_SIZE, agentCardHeight, agentCardLines, setAgentGridSize, useAgentGridSize } from '../utils/agent-grid-size'
 import { lastExchange, questionText } from '../utils/agent-tab-summary'
 import { hasAgentInputDraft, subscribeAgentInputDrafts, type AgentInputDraftScope } from '../utils/agentInputDrafts'
 import { isCutName, messageName, messageWords } from '../utils/agent-history-display'
@@ -33,8 +34,8 @@ export type AgentTabInfo = { busy: boolean; awaitingApproval: boolean; sessionId
 
 const NO_ITEMS: Item[] = []
 const MAX_TITLE = 60
-/** 칸에는 몇 줄만 보인다 — 긴 답변 전체를 매 프레임 다듬지 않는다. */
-const PREVIEW_CHARS = 200
+/** 칸에는 몇 줄만 보인다 — 긴 답변 전체를 매 프레임 다듬지 않는다. 서버가 보내는 미리보기 한도와 같다. */
+const PREVIEW_CHARS = 1000
 const cleanText = (text: string) => text.slice(0, PREVIEW_CHARS).replace(/[`*#>|]+/g, ' ').replace(/\s+/g, ' ')
 const plainText = (text: string) => cleanText(text).trim()
 
@@ -164,12 +165,23 @@ export function AgentSessionHeading({ info, worktreeSlot, onOpenWorktreeSlot, ..
   </div>
 }
 
+/** Resizes the session cards. Phones start at the default size, which already packs two cards per row. */
+export function AgentGridSizeSlider({ min = MIN_AGENT_GRID_SIZE }: { min?: number }) {
+  useI18n()
+  const size = Math.max(min, useAgentGridSize())
+  const label = uiText('카드 크기')
+  return <input type="range" data-agent-grid-size min={min} max={MAX_AGENT_GRID_SIZE} step={5} value={size}
+    aria-label={label} aria-valuetext={`${size}%`} data-tip={label} onChange={event => setAgentGridSize(event.currentTarget.valueAsNumber)}
+    className="mx-2 h-8 w-24 min-w-12 shrink cursor-pointer rounded accent-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
+}
+
 /** Speech bubble whose tail points at its speaker's top corner. */
 function Bubble({ speaker, children }: { speaker: 'user' | 'agent'; children: ReactNode }) {
+  const lines = agentCardLines(useAgentGridSize())
   return <p data-agent-session-bubble={speaker} className={`relative w-fit max-w-full rounded-lg px-2 py-1 leading-[18px] text-ink before:absolute before:top-0 before:size-1.5 before:bg-inherit ${speaker === 'user'
     ? 'ml-auto rounded-tr-none bg-surface-hover before:left-full before:[clip-path:polygon(0_0,100%_0,0_100%)]'
     : 'rounded-tl-none bg-surface-raised before:right-full before:[clip-path:polygon(0_0,100%_0,100%_100%)]'}`}>
-    <span className="block truncate">{children}</span>
+    <span className={lines > 1 ? 'line-clamp-(--agent-card-lines) wrap-anywhere' : 'block truncate'}>{children}</span>
   </p>
 }
 
@@ -739,7 +751,7 @@ function TeamRunCard({ run, open, onOpen, onDelete }: {
         ><Xmark width={13} height={13} aria-hidden="true" /></button>}
       </div>
       <p className="mt-1.5 line-clamp-1 text-[11px] font-medium text-ink-secondary">{run.task}</p>
-      <p className="mt-0.5 line-clamp-2 min-h-0 flex-1 text-[11px] text-ink-muted">
+      <p className="mt-0.5 line-clamp-(--agent-team-card-lines) min-h-0 flex-1 text-[11px] text-ink-muted">
         {preview || (activeStep ? `${activeStep.memberName} · ${status.label}` : status.label)}
       </p>
       <div className="mt-1.5 flex items-center justify-between gap-1.5 text-[10px] text-ink-muted">
@@ -780,7 +792,10 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   const hasBusy = section.tabs.some(tab => section.infos[tab.id]?.busy) || teamRuns.some(run => run.state === 'running')
   const isTarget = (target: { workspacePath: string | null; id: string } | null, id: string) =>
     !!target && target.id === id && (target.workspacePath === section.workspacePath || (section.main && target.workspacePath === null))
-  const list = <ul className="grid auto-rows-[9.25rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
+  const size = useAgentGridSize()
+  const lines = agentCardLines(size)
+  const list = <ul style={{ '--agent-card-narrow': `${10.5 * size / 100}rem`, '--agent-card-wide': `${15 * size / 100}rem`, '--agent-card-lines': lines, '--agent-team-card-lines': 2 * lines, gridAutoRows: `${agentCardHeight(size)}rem` } as CSSProperties}
+    className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--agent-card-narrow)),1fr))] gap-2 @2xl:grid-cols-[repeat(auto-fill,minmax(var(--agent-card-wide),1fr))] ${size > 100 ? '' : 'max-md:@max-md:grid-cols-2'}`}>
     {orderedTabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={numberBase + index} info={section.infos[tab.id]} workspacePath={section.workspacePath} queues={section.queues}
       worktreeSlot={tab.worktreeSlot ? section.worktreeSlots?.[tab.worktreeSlot] : undefined}
       onOpenWorktreeSlot={tab.worktreeSlot && section.onOpenWorktreeSlot ? () => section.onOpenWorktreeSlot!(tab) : undefined}
@@ -994,6 +1009,7 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
     }
   }
   const gridRef = useRef<HTMLDivElement>(null)
+  const size = useAgentGridSize()
   useLayoutEffect(() => {
     const grid = gridRef.current
     if (!grid || !composingId) return
@@ -1032,7 +1048,7 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
       inset.disconnect()
       grid.style.removeProperty('padding-bottom')
     }
-  }, [composingId, composingWorkspacePath])
+  }, [composingId, composingWorkspacePath, size])
 
   const openByNumber = (event: ReactKeyboardEvent<HTMLElement>) => {
     // Keys pressed in a card's popup bubble here through React although it lives outside the grid.
