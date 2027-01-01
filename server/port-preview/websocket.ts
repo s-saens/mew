@@ -4,6 +4,8 @@ import type { Duplex } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { watchSocketAccess } from '../access-socket.ts'
 import { PORT_PREVIEW_API, PORT_PREVIEW_WS_PREFIX } from '../../shared/port-preview.ts'
+import { appHostPort } from './address.ts'
+import { appHostHeaders, appHostToken } from './app-host.ts'
 import { pathOnOrigin, PreviewError, previewAlive, registerPreviewListener, requirePreview } from './session.ts'
 
 function reject(socket: Duplex, status: number) {
@@ -30,6 +32,14 @@ export function attachPortPreviewWebSocket(server: Server | Http2SecureServer) {
   const selected = new WeakMap<IncomingMessage, string>()
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024, handleProtocols: (_offered, req) => selected.get(req) || false })
 
+  // Other socket handlers select requests by path alone. Move an app host's
+  // sockets under the preview path first, so the app can use any path it likes.
+  server.prependListener('upgrade', (req: IncomingMessage) => {
+    if (appHostPort(req) === null) return
+    const token = appHostToken(req)
+    req.url = PORT_PREVIEW_WS_PREFIX + '/' + (token && /^v1\.[\w-]+$/.test(token) ? token : 'none') + req.url
+  })
+
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const address = new URL(req.url ?? '/', 'http://mew.invalid')
     const remote = address.pathname === PORT_PREVIEW_API + '/ws'
@@ -38,12 +48,14 @@ export function attachPortPreviewWebSocket(server: Server | Http2SecureServer) {
       const [, token, path] = /^\/__mew_port_preview_ws\/([^/]+)(\/.*)?$/.exec(address.pathname) ?? []
       const session = requirePreview(req, remote ? address.searchParams.get('token') : token, remote)
       const target = pathOnOrigin(session, remote ? address.searchParams.get('path') || '/' : (path ?? '/') + address.search)
-      const cookie = await session.cookies.getCookieString(target.href)
+      const app = session.appHost ? appHostHeaders(req, session) : null
+      const origin = app ? app.origin : session.origin
+      const cookie = app ? app.cookie : await session.cookies.getCookieString(target.href)
       if (socket.destroyed || !previewAlive(session)) { reject(socket, 403); return }
       target.protocol = target.protocol === 'https:' ? 'wss:' : 'ws:'
       const protocols = req.headers['sec-websocket-protocol']?.split(',').map(value => value.trim())
       const upstream = new WebSocket(target, protocols, {
-        headers: { Origin: session.origin, ...(cookie ? { Cookie: cookie } : {}) },
+        headers: { ...(origin ? { Origin: origin } : {}), ...(cookie ? { Cookie: cookie } : {}) },
         handshakeTimeout: 10_000, maxPayload: 16 * 1024 * 1024,
       })
       let upgraded = false

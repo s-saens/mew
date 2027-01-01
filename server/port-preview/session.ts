@@ -9,6 +9,7 @@ import { getSession } from '../auth.ts'
 import { resolveAuth } from '../reqAuth.ts'
 import { sessionTokenFromRequest } from '../authRoutes.ts'
 import { remoteContext, remoteTransport } from '../remote-access-context.ts'
+import { appHostPort, appPort } from './address.ts'
 
 export class PreviewError extends Error {
   readonly status: number
@@ -27,7 +28,7 @@ export function registerPreviewListener(server: Listener) {
 }
 
 function allowedPort(url: URL, requestPort?: number): boolean {
-  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+  const port = appPort(url)
   if (port === requestPort || port === 4999 || port === Number(process.env.MEW_TEAM_PORT ?? 5000)) return false
   for (const server of listeners) {
     const address = server.address()
@@ -43,6 +44,10 @@ export interface PreviewSession {
   expires: number
   active(): boolean
   account: string
+  /** The Mew login that opened a direct session. */
+  login: string | null
+  /** Served on the app's own origin instead of in the isolated frame. */
+  appHost?: boolean
   handoff?: { key: string; target: URL; expires: number }
   cookies: CookieJar
   storage: { local: Map<string, string>; session: Map<string, string> }
@@ -75,7 +80,7 @@ export function openPreview(req: IncomingMessage, raw: unknown): { session: Prev
   const sessionId = remote ? null : sessionTokenFromRequest(req)
   const account = auth.email
   const session: PreviewSession = {
-    token: 'v1.' + randomBytes(32).toString('base64url'), account, origin: target.origin,
+    token: 'v1.' + randomBytes(32).toString('base64url'), account, login: sessionId, origin: target.origin,
     remote: !!remote, expires: Date.now() + TTL_MS, cookies: new (createRequire(import.meta.url)('tough-cookie') as typeof import('tough-cookie')).CookieJar(),
     storage: { local: new Map(), session: new Map() },
     active() {
@@ -90,9 +95,22 @@ export function openPreview(req: IncomingMessage, raw: unknown): { session: Prev
   return { session, target }
 }
 
+/** Tabs of one app host share its cookie, so each login keeps one session per app until it signs out. */
+export function shareAppHostSession(opened: PreviewSession): PreviewSession {
+  for (const session of sessions.values()) {
+    if (!session.appHost || session.login !== opened.login || session.origin !== opened.origin || !activeSession(session)) continue
+    sessions.delete(opened.token)
+    return session
+  }
+  opened.appHost = true
+  opened.expires = Infinity
+  return opened
+}
+
 export function requirePreview(req: IncomingMessage, token: unknown, remote: boolean): PreviewSession {
   const session = typeof token === 'string' ? sessions.get(token) : undefined
   if (!session || !activeSession(session) || remote !== session.remote || remote !== !!remoteContext(req)) throw new PreviewError(403, '앱 세션이 만료되었습니다. 명령 메뉴에서 다시 열어 주세요.')
+  if (appHostPort(req) !== (session.appHost ? appPort(new URL(session.origin)) : null)) throw new PreviewError(403, '앱 연결 권한이 없습니다.')
   const auth = resolveAuth(req)
   if (remote && (!remoteTransport(req) || remoteContext(req)?.capability !== 'port-preview' || auth.email !== session.account)) throw new PreviewError(403, '앱 연결 권한이 없습니다.')
   if (auth.email && (auth.email !== session.account || !canUse(auth, 'terminal'))) throw new PreviewError(403, '앱 연결 권한이 없습니다.')

@@ -1,7 +1,7 @@
 ---
 title: "서버 환경 변수 및 CLI 설정"
 description: "호스트 설정 파일 우선순위, 환경 변수, 선택적 워크로드 프로파일링, 검색 읽기 시험, 선택적 대화 기록 파싱 및 로컬 공통 MCP 릴레이 선택, 데이터 위치, 기본 및 기존 Mewlink 출처, OAuth, 사전 빌드 CLI 옵션을 다룹니다. 모듈 초기화 계약은 개발 문서에서 관리합니다."
-updated: "2026-12-17"
+updated: "2027-01-01"
 상위파일: "MOC.md"
 ---
 
@@ -30,6 +30,7 @@ updated: "2026-12-17"
 | `MEW_AGENT_MEMORY_SCOPE` | `auto` | 설치된 systemd slice를 통해 ACP와 CLI 작업에 메모리 제한을 적용합니다. `required`는 미설치 시 실행을 거부하며, `off`는 OS 제한만 끕니다. 자세한 내용은 [설치 및 메모리 보호](../operations/agent-memory.md)를 참고합니다. |
 | `MEW_REMOTE_ORIGIN` | `https://link.mew.run` | 신규 원격 기기 등록에 사용하는 중앙 HTTPS 출처입니다. 등록 후에는 저장된 출처를 사용합니다. 기존 `mew.run`과 `mew.saens.kr` 등록은 중앙 서비스의 허용된 이전 출처 지원을 통해 유지됩니다. 임의 서비스로 전환하려면 등록을 해제한 뒤 다시 등록합니다. 자세한 내용은 중앙 서비스 운영 문서(비공개 `mew-link/docs/operations/remote-central.md`)를 참고합니다. |
 | `MEW_TEAM_PORT` | 5000 | 서버 포트 |
+| `MEW_PREVIEW_ORIGIN` | 미설정 | `https://p{port}.example.com` 형식의 [앱 포트별 주소](../guides/browser.md#give-each-app-its-own-address)입니다. Mew로 연결되는 와일드카드 DNS가 필요합니다. 설정하지 않으면 앱을 격리된 프레임에서 엽니다. |
 | `MEW_BIND` | `127.0.0.1` | 서버 수신 주소입니다. 기본값은 loopback이며, LAN 직접 접속이 꼭 필요할 때만 외부 노출 주소를 지정합니다. 서버 배포 환경에서는 HTTPS 프록시나 터널 뒤에서 `127.0.0.1`을 유지합니다. |
 | `MEW_COLLAB_RUST` | 미설정(=JS Yjs) | `1`로 설정하면 협업 룸 상태에 Rust(yrs)를 사용합니다. 먼저 `npm run build:native`를 실행해야 합니다([협업 룸](../../../.mew/docs/development/collaboration.md)). |
 | `DATABASE_URL` | 미설정 | `/db`용 Postgres 연결 주소입니다. 미설정이거나 연결할 수 없으면 `/db` API만 503을 반환합니다. |

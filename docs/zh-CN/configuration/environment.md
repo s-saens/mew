@@ -1,7 +1,7 @@
 ---
 title: "服务器环境变量与 CLI 设置"
 description: "说明宿主机配置文件优先级、环境变量、可选负载性能分析、搜索并行读取试验、可选历史解析与本地共享 MCP 中继选择、数据目录位置、规范与旧版 Mewlink 源站、OAuth 及预构建 CLI 选项。模块初始化契约由开发文档维护。"
-updated: "2026-12-17"
+updated: "2027-01-01"
 상위파일: "MOC.md"
 ---
 
@@ -29,6 +29,7 @@ updated: "2026-12-17"
 | `MEW_AGENT_MEMORY_SCOPE` | `auto` | 通过已安装的 systemd slice 对 ACP 和 CLI 任务施加内存限制。设为 `required` 时，若未安装则拒绝执行；设为 `off` 时仅禁用操作系统级限制。详见[安装与内存保护](../operations/agent-memory.md)。 |
 | `MEW_REMOTE_ORIGIN` | `https://link.mew.run` | 新建远程注册使用的中心 HTTPS 源站。完成注册后将使用已保存的源站。既有的 `mew.run` 与 `mew.saens.kr` 注册通过中心服务对旧版允许源站的支持继续有效。如需切换至其他服务，请先取消注册再重新注册。详见中心服务运维文档（私有 `mew-link/docs/operations/remote-central.md`）。 |
 | `MEW_TEAM_PORT` | 5000 | 服务器监听端口。 |
+| `MEW_PREVIEW_ORIGIN` | 未设置 | [每个应用端口的独立地址](../guides/browser.md#give-each-app-its-own-address)，格式如 `https://p{port}.example.com`。需要将通配符 DNS 指向 Mew。未设置时，应用在隔离框架中打开。 |
 | `MEW_BIND` | `127.0.0.1` | 服务器绑定的监听地址。公开发布默认仅绑定回环地址；仅在确需局域网直连时才指定对外地址。服务器部署应保持监听 `127.0.0.1` 并前置 HTTPS 代理或隧道。 |
 | `MEW_COLLAB_RUST` | 未设置（= JS Yjs） | 设为 `1` 时使用 Rust（yrs）维护协作房间状态——需先运行 `npm run build:native`（详见[协作房间](../../../.mew/docs/development/collaboration.md)）。 |
 | `DATABASE_URL` | 未设置 | `/db` 功能使用的 Postgres 连接地址。未设置或不可达时，仅 `/db` API 返回 503。 |

@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { isDirectPreviewEntry, PORT_PREVIEW_ENTRY, PORT_PREVIEW_PREFIX, portPreviewShortcut } from '../shared/port-preview.ts'
+import { appHostPort, appPort } from './port-preview/address.ts'
+import { appHostEntry, serveAppHost } from './port-preview/app-host.ts'
 import { directResponseHeaders, frameCors, proxyAppHttp } from './port-preview/http.ts'
 import { closeDirectPreview, closePreview, consumePreviewHandoff, createPreviewHandoff, openPreview, pathOnOrigin, PreviewError, PreviewLoginRequired, requirePreview, type PreviewSession } from './port-preview/session.ts'
 export { attachPortPreviewWebSocket } from './port-preview/websocket.ts'
@@ -21,12 +23,22 @@ const pathWithToken = (session: PreviewSession, target: URL) => PORT_PREVIEW_PRE
 export function createPortPreviewMiddleware(): express.Router {
   const app = express.Router()
   const shortcutPath = /^\/p:.*$/
+  app.use(async (req: Request, res: Response, next: NextFunction) => {
+    const port = appHostPort(req)
+    if (port === null) next()
+    else await serveAppHost(req, res, port)
+  }, previewError)
   app.get([PORT_PREVIEW_ENTRY, shortcutPath], (req: Request, res: Response) => {
     if (req.method !== 'GET') { res.sendStatus(405); return }
     const shortcut = shortcutPath.test(req.path)
     const { session, target } = !shortcut && req.query.handoff !== undefined
       ? consumePreviewHandoff(req, req.query.handoff)
       : openPreview(req, shortcut ? portPreviewShortcut(req.url) : req.query.url)
+    const hosted = appHostEntry(req, session, target)
+    if (hosted) {
+      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(302, hosted)
+      return
+    }
     const url = pathWithToken(session, target).replaceAll('&', '&amp;').replaceAll('"', '&quot;')
     const nonce = randomBytes(16).toString('base64')
     res.set('Content-Security-Policy', `default-src 'none'; frame-src 'self'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`)
@@ -97,7 +109,7 @@ export function createPortPreviewRoutes(): express.Router {
       return
     }
     const { session, target } = openPreview(req, req.body?.url)
-    res.set('Cache-Control', 'no-store').json({ token: session.token, port: Number(target.port || (target.protocol === 'https:' ? 443 : 80)), url: pathWithToken(session, target) })
+    res.set('Cache-Control', 'no-store').json({ token: session.token, port: appPort(target), url: pathWithToken(session, target) })
   })
   app.delete('/session', express.json({ limit: '4kb' }), (req, res) => {
     closePreview(req, req.body?.token); res.sendStatus(204)

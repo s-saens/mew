@@ -86,7 +86,7 @@ function clientIp(req: express.Request): string {
   return req.socket.remoteAddress ?? 'unknown'
 }
 
-function isSecureRequest(req: express.Request): boolean {
+export function isSecureRequest(req: express.Request): boolean {
   return req.secure || req.headers['x-forwarded-proto'] === 'https'
 }
 

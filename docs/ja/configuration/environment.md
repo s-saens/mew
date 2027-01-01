@@ -1,7 +1,7 @@
 ---
 title: "サーバー環境変数と CLI 設定"
 description: "ホスト設定ファイルの優先順位、環境変数、任意のワークロードプロファイリング、検索の並列先読み試行、任意の History 解析やローカル共有 MCP リレー選択、データ保存先、正規・旧来の Mewlink オリジン、OAuth、事前ビルド CLI オプションを説明します。モジュール初期化の仕様は開発ドキュメントで管理します。"
-updated: "2026-12-17"
+updated: "2027-01-01"
 상위파일: "MOC.md"
 ---
 
@@ -29,6 +29,7 @@ updated: "2026-12-17"
 | `MEW_AGENT_MEMORY_SCOPE` | `auto` | インストール済みの systemd スライスを通じて ACP および CLI タスクのメモリー上限を適用します。`required` は未インストール時に実行を拒否し、`off` は OS レベルの上限のみ無効にします。[インストールとメモリー保護](../operations/agent-memory.md) |
 | `MEW_REMOTE_ORIGIN` | `https://link.mew.run` | 新規リモート登録に使う中央 HTTPS オリジンです。登録後は保存済みのオリジンが使われます。既存の `mew.run` や `mew.saens.kr` での登録は、中央サービスが許可済みの旧オリジンに対応しているため維持されます。別のサービスへ切り替えるには、登録解除してから再登録してください。中央サービスの運用（非公開の `mew-link/docs/operations/remote-central.md`） |
 | `MEW_TEAM_PORT` | 5000 | サーバーポート |
+| `MEW_PREVIEW_ORIGIN` | 未設定 | `https://p{port}.example.com` 形式の[アプリのポートごとのアドレス](../guides/browser.md#give-each-app-its-own-address)です。Mew に届くワイルドカード DNS が必要です。未設定の場合、アプリは分離されたフレームで開きます。 |
 | `MEW_BIND` | `127.0.0.1` | サーバーが待ち受けるアドレスです。公開時の既定値はループバックです。LAN からの直接アクセスが不可欠な場合のみ公開アドレスを指定してください。サーバー運用時は HTTPS プロキシまたはトンネルの背後に `127.0.0.1` で配置してください。 |
 | `MEW_COLLAB_RUST` | 未設定（= JS Yjs） | `1` を指定すると、共同編集ルームの状態管理に Rust（yrs）を使います。事前に `npm run build:native` を実行してください（[共同編集ルーム](../../../.mew/docs/development/collaboration.md)）。 |
 | `DATABASE_URL` | 未設定 | `/db` 用の Postgres 接続先です。未設定または到達不能な場合、`/db` API のみが 503 を返します。 |
