@@ -93,7 +93,7 @@ test('iOS app-bound origins and localized device guidance use the canonical Mewl
   const plist = readFileSync(new URL('Mew/Info.plist', root), 'utf8')
   const domains = plist.match(/<key>WKAppBoundDomains<\/key>\s*<array>([\s\S]*?)<\/array>/)?.[1]
   assert.ok(domains, 'app-bound domain declarations exist')
-  assert.deepEqual([...domains.matchAll(/<string>([^<]+)<\/string>/g)].map(match => match[1]).sort(), ['app.mew.run', 'link.mew.run'])
+  assert.deepEqual([...domains.matchAll(/<string>([^<]+)<\/string>/g)].map(match => match[1]).sort(), ['app.mew.run', 'link.mew.run', 'mew-app:'])
   for (const locale of ['en', 'ko', 'ja', 'zh-Hans']) {
     const strings = readFileSync(new URL(`Mew/Resources/${locale}.lproj/Localizable.strings`, root), 'utf8')
     assert.ok(strings.includes('https://link.mew.run/username/device.'), `${locale} guidance uses the new origin`)
