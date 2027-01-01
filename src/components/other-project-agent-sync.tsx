@@ -151,8 +151,8 @@ export function OtherProjectAgentSync({
         if (!state) return { tabs: [], activeId: null }
         const restoredTabs = state.tabs
           .filter(tab => !(tab.runtime === null && tab.label === LEGACY_PENDING_TAB_LABEL))
-          .filter(tab => tab.runtime === null || tab.runtime === undefined || RUNTIMES.some(runtime => runtime.id === tab.runtime))
-          .map(tab => tab.label === LEGACY_PENDING_TAB_LABEL && tab.runtime
+          .filter(tab => !!tab.teamId || tab.runtime === null || tab.runtime === undefined || RUNTIMES.some(runtime => runtime.id === tab.runtime))
+          .map(tab => !tab.teamId && tab.label === LEGACY_PENDING_TAB_LABEL && tab.runtime
             ? { ...tab, label: runtimeOf(tab.runtime).label, renamed: true }
             : tab)
         const restoredActiveId = state.activeId && restoredTabs.some(tab => tab.id === state.activeId)

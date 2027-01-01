@@ -114,7 +114,7 @@ Each settings category has an icon, and panels separate groups with a divider un
 
 ### Agent settings popups
 
-Agent guidance, Skills, MCP, and external connections are app popups under the [popup standard](ui-style.md#popups): a container on desktop and the full screen on phones. `src/components/agent-settings-list.tsx` provides their scrim and container classes, pill tabs, search field, group headings, rows, and switches. Agent guidance uses `DialogFrame` with the shared `popupFrame` size. Containers are `80vh` high.
+Agent guidance, Skills, MCP, and external connections are app popups under the [popup standard](ui-style.md#popups): a container on desktop and the full screen on phones. `src/components/agent-settings-list.tsx` provides their scrim and container classes, pill tabs, search field, group headings, rows, and switches. Agent guidance uses `DialogFrame` with the shared `popupFrame` size and includes an **Agent Teams** (`teams`) tab (`AgentTeamManager` / `AgentTeamEditor`) alongside Global and Project instructions. Containers are `80vh` high.
 
 - Lists are one column up to 576px wide. Rows sit in a translucent bordered group per section; there is no card grid.
 - Pressing anywhere on a Skills or MCP row opens its details; its switch and quick action stay separate controls. MCP rows show saved readiness with a colored dot and text, and rows that are off are dimmed. Row icons stay neutral.

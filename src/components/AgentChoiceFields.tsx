@@ -7,12 +7,13 @@ import { useI18n } from '../i18n'
 import { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
 
 /** 런타임 + 모델 + 노력도 선택. unsetLabel이 있으면 "고르지 않음"도 고를 수 있다. */
-export function AgentChoiceFields({ label, value, unsetLabel, disabled = false, onChange }: {
+export function AgentChoiceFields({ label, value, unsetLabel, disabled = false, portalContainer, onChange }: {
   /** 같은 화면에 여러 벌이 있을 때 접근성 이름을 가르는 앞머리 */
   label: string
   value: AgentChoice | null
   unsetLabel?: string
   disabled?: boolean
+  portalContainer?: HTMLElement | null
   onChange: (value: AgentChoice | null) => void
 }) {
   useUiLocale()
@@ -38,7 +39,7 @@ export function AgentChoiceFields({ label, value, unsetLabel, disabled = false, 
     <div className="grid min-w-0 gap-2">
       <div>
         <div className="mb-1 text-xs text-ink-muted">{t('agentChoice.agent')}</div>
-        <SelectField label={field(t('agentChoice.agent'))} value={runtime} disabled={disabled}
+        <SelectField portalContainer={portalContainer} label={field(t('agentChoice.agent'))} value={runtime} disabled={disabled}
           onChange={(next) => onChange(next ? { runtime: next, modelId: '' } : null)}
           options={[
             ...(unsetLabel ? [{ value: '', label: unsetLabel }] : value ? [] : [{ value: '', label: uiText('에이전트 선택'), disabled: true }]),
@@ -48,7 +49,7 @@ export function AgentChoiceFields({ label, value, unsetLabel, disabled = false, 
       {value && <>
         <div>
           <div className="mb-1 text-xs text-ink-muted">{t('agentChoice.model')}</div>
-          <SelectField key={runtime} editable label={field(t('agentChoice.model'))} value={selected.model} options={modelOptions} disabled={disabled} onChange={changeModel} />
+          <SelectField key={runtime} portalContainer={portalContainer} editable label={field(t('agentChoice.model'))} value={selected.model} options={modelOptions} disabled={disabled} onChange={changeModel} />
           {currentCatalog?.failed && <div className="mt-1 flex items-center gap-2 text-xs">
             <span role="alert" className="text-danger">{t('agentChoice.modelsFailed')}</span>
             <button type="button" disabled={disabled} onClick={retry} className="shrink-0 rounded px-1 py-1 text-accent hover:bg-surface-raised disabled:opacity-40">{t('project.retry')}</button>
@@ -56,7 +57,7 @@ export function AgentChoiceFields({ label, value, unsetLabel, disabled = false, 
         </div>
         {(efforts.length > 0 || (!compositeModel && value.thinkingId)) && <div>
           <div className="mb-1 text-xs text-ink-muted">{t('agentChoice.effort')}</div>
-          <SelectField label={field(t('agentChoice.effort'))} disabled={disabled} value={compositeModel ? selected.effort ?? '' : value.thinkingId ?? ''}
+          <SelectField portalContainer={portalContainer} label={field(t('agentChoice.effort'))} disabled={disabled} value={compositeModel ? selected.effort ?? '' : value.thinkingId ?? ''}
             options={[
               ...(!compositeModel ? [{ value: '', label: t('agentChoice.defaultEffort') }] : []),
               ...efforts.map(option => ({ value: option.id, label: option.name })),

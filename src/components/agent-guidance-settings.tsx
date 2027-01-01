@@ -1,12 +1,15 @@
 import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { mewFetch } from '../utils/remote-transport.ts'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { AlignLeft, Book, Bug, CheckCircle, ClipboardCheck, CodeBrackets, Community, EditPencil, Folder, GitCommit, Globe, Journal, Label, Link, MultiplePages, NavArrowDown, PageEdit, RefreshDouble, Settings, TestTube, Xmark } from 'iconoir-react'
+import { AlignLeft, Book, Bug, CheckCircle, ClipboardCheck, CodeBrackets, Community, EditPencil, Folder, GitCommit, Globe, Group, Journal, Label, Link, MultiplePages, NavArrowDown, PageEdit, RefreshDouble, Settings, TestTube, Xmark } from 'iconoir-react'
 import { ConfirmDialog, DialogFrame, HoverTipLayer, SelectField } from '@mew/ui'
+import { uiText } from '@mew/ui/i18n-core'
 import { useI18n } from '../i18n'
 import { documentationGuidanceKeys, guidanceOptions, languageGuidanceKeys, type GuidanceKey, type GuidanceSnapshot, type LanguageGuidanceKey } from '../../shared/agent-guidance'
 import { defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../../shared/agent-capacity-retry'
+import type { AgentTeamConfig } from '../../shared/agent-teams'
 import { AgentCapacityRetryFields, type CapacityRetryDraft } from './agent-capacity-retry-fields'
+import { AgentTeamManager } from './agent-team-editor'
 import { popupBox, popupFrame, roundButton, SettingsGroup, SettingsHint, SettingsList, SettingsTabs } from './agent-settings-list'
 import { DefaultGuidanceTip } from './agent-default-guidance-tip'
 import { guidanceScopeCopy } from './agent-guidance-scope-copy'
@@ -46,21 +49,49 @@ export async function requestAgentGuidance(init?: RequestInit): Promise<Guidance
   return body
 }
 
-export function AgentGuidanceButton({ onOpenFile, workspacePath }: { onOpenFile: (path: string) => void; workspacePath?: string | null }) {
+export function AgentGuidanceButton({
+  onOpenFile,
+  workspacePath,
+  openRequest,
+}: {
+  onOpenFile: (path: string) => void
+  workspacePath?: string | null
+  openRequest?: { scope: 'global' | 'project' | 'teams'; id: number } | null
+}) {
   const { locale } = useI18n(), text = copy[locale]
   const [open, setOpen] = useState(false)
+  const [initialScope, setInitialScope] = useState<'global' | 'project' | 'teams'>('global')
+  const [seenRequestId, setSeenRequestId] = useState(0)
+  if (openRequest && openRequest.id !== seenRequestId) {
+    setSeenRequestId(openRequest.id)
+    setInitialScope(openRequest.scope)
+    setOpen(true)
+  }
   return <>
-    <button type="button" aria-label={text.title} title={text.title} data-tip={text.title} onClick={() => setOpen(true)} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"><Settings width={14} height={14} aria-hidden /></button>
-    {open && <AgentGuidanceSettings key={workspacePath} workspacePath={workspacePath} onClose={() => setOpen(false)} onOpenFile={onOpenFile} />}
+    <button type="button" aria-label={text.title} title={text.title} data-tip={text.title} onClick={() => { setInitialScope('global'); setOpen(true) }} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"><Settings width={14} height={14} aria-hidden /></button>
+    {open && <AgentGuidanceSettings key={`${workspacePath ?? ''}:${seenRequestId}:${initialScope}`} workspacePath={workspacePath} initialScope={initialScope} onClose={() => setOpen(false)} onOpenFile={onOpenFile} />}
   </>
 }
 
-export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { onClose: () => void; onOpenFile: (path: string) => void; workspacePath?: string | null }) {
-  const { fetchProjectSetup, saveProjectGuidance } = useWorkspaceApi()
+export function AgentGuidanceSettings({
+  onClose,
+  onOpenFile,
+  workspacePath,
+  initialScope = 'global',
+}: {
+  onClose: () => void
+  onOpenFile: (path: string) => void
+  workspacePath?: string | null
+  initialScope?: 'global' | 'project' | 'teams'
+}) {
+  const { fetchProjectSetup, saveProjectGuidance, fetchAgentTeams } = useWorkspaceApi()
   const { locale } = useI18n(), text = copy[locale], scopeText = guidanceScopeCopy[locale], docText = documentationGuidanceCopy[locale]
   const titleId = useId()
   const [data, setData] = useState<GuidanceSnapshot | null>(null)
-  const [scope, setScope] = useState<'global' | 'project'>('global')
+  const [scope, setScope] = useState<'global' | 'project' | 'teams'>(initialScope)
+  const [teams, setTeams] = useState<AgentTeamConfig[]>([])
+  const [teamsLoaded, setTeamsLoaded] = useState(false)
+  const [teamsLoading, setTeamsLoading] = useState(false)
   const [globalDraft, setGlobalDraft] = useState('')
   const [retryDraft, setRetryDraft] = useState(() => capacityRetryDraft(defaultAgentCapacityRetrySettings))
   const [projectData, setProjectData] = useState<ProjectGuidanceSnapshot | null>(null)
@@ -94,8 +125,15 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
     const version = ++generation.current
     parkFocus()
     setBusy(true); setError(''); setNotice('')
+    if (target === 'teams') setTeamsLoading(true)
     try {
-      if (target === 'project') {
+      if (target === 'teams') {
+        const result = await fetchAgentTeams()
+        if (generation.current === version) {
+          setTeams(Array.isArray(result?.teams) ? result.teams : [])
+          setTeamsLoaded(true)
+        }
+      } else if (target === 'project') {
         const next = await fetchProjectSetup()
         if (workspacePath && next.projectRoot !== workspacePath) throw new Error(scopeText.changed)
         if (generation.current === version) { setProjectData(next); setProjectDraft(next.settings.instructions); setProjectEnabled(next.settings.enabled) }
@@ -110,7 +148,12 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
       }
     }
     catch (cause) { if (generation.current === version) setError(`${text.error} ${cause instanceof Error ? cause.message : ''}`) }
-    finally { if (generation.current === version) setBusy(false) }
+    finally {
+      if (generation.current === version) {
+        setBusy(false)
+        setTeamsLoading(false)
+      }
+    }
   }
   useEffect(() => {
     void load()
@@ -137,10 +180,10 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
     } catch (cause) { if (generation.current === version) setError(cause instanceof Error ? cause.message : text.error) }
     finally { pending.current = false; if (generation.current === version) { setBusy(false); setSaving(false) } }
   }
-  const selectScope = (next: 'global' | 'project') => {
+  const selectScope = (next: 'global' | 'project' | 'teams') => {
     if (pending.current || busy || next === scope) return
     setScope(next); setError(''); setNotice('')
-    if ((next === 'project' && !projectData) || (next === 'global' && !data)) void load(next)
+    if ((next === 'project' && !projectData) || (next === 'global' && !data) || (next === 'teams' && !teamsLoaded)) void load(next)
   }
   const saveProject = async () => {
     if (!projectData || pending.current || busy) return
@@ -200,8 +243,14 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
         </header>
         <div className="shrink-0">
           <SettingsTabs label={scopeText.scope} value={scope} disabled={busy} onChange={selectScope}
-            options={[{ value: 'global', label: scopeText.global, icon: Globe }, { value: 'project', label: scopeText.project, icon: Folder, disabled: !workspacePath }]} />
-          <p className="mt-2 px-1 text-[11px] leading-4 text-ink-secondary">{scope === 'global' ? scopeText.globalHint : scopeText.projectHint}</p>
+            options={[
+              { value: 'global', label: scopeText.global, icon: Globe },
+              { value: 'project', label: scopeText.project, icon: Folder, disabled: !workspacePath },
+              { value: 'teams', label: uiText('에이전트 팀'), icon: Group, ...(teamsLoaded ? { count: teams.length } : {}) },
+            ]} />
+          {scope !== 'teams' && (
+            <p className="mt-2 px-1 text-[11px] leading-4 text-ink-secondary">{scope === 'global' ? scopeText.globalHint : scopeText.projectHint}</p>
+          )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain" aria-busy={busy}>
           {error && <p role="alert" className="rounded border border-danger/40 bg-surface/90 p-2 text-xs text-danger-ink select-text">{error}</p>}
@@ -225,6 +274,14 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
             <label className="mt-3 mb-1.5 block px-1 text-xs font-semibold" htmlFor={`${titleId}-project-instructions`}>{scopeText.instructions}</label>
             <textarea id={`${titleId}-project-instructions`} aria-label={`${scopeText.project} ${scopeText.instructions}`} className="agent-guidance-text" rows={9} maxLength={8000} disabled={busy} value={projectDraft} onChange={event => { setProjectDraft(event.target.value); setError(''); setNotice('') }} />
           </SettingsGroup>}
+          {scope === 'teams' && (
+            <AgentTeamManager
+              teams={teams}
+              loading={teamsLoading}
+              portalContainer={panel}
+              onTeamsChanged={setTeams}
+            />
+          )}
         </div>
         <footer className="flex shrink-0 items-center gap-2">
           {scope === 'global' && <button type="button" className={button} disabled={busy || !data} onClick={() => { if (data) guard(() => { onClose(); onOpenFile(data.path) }) }}><PageEdit width={14} height={14} aria-hidden />{text.file}</button>}

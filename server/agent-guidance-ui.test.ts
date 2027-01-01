@@ -20,7 +20,20 @@ window.fixtureTheme(false);
 function Fixture(){return <I18nProvider><AgentGuidanceButton workspacePath="/project" onOpenFile={p=>{window.opened=p}}/></I18nProvider>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({ input: 'virtual:guidance.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
-    name: 'fixture', resolveId(id) { if (id === 'virtual:guidance.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:guidance.tsx') return source; if (id === 'virtual:style') return '' },
+    name: 'fixture',
+    async resolveId(id, importer) {
+      if (id === 'virtual:guidance.tsx') return id
+      if (id.endsWith('.css')) return 'virtual:style'
+      if (id.endsWith('?raw')) {
+        const resolved = await this.resolve(id.slice(0, -4), importer, { skipSelf: true })
+        if (resolved) return `${resolved.id}?raw`
+      }
+    },
+    async load(id) {
+      if (id === 'virtual:guidance.tsx') return source
+      if (id === 'virtual:style') return ''
+      if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
+    },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const content = (await Promise.all(['src/components/agent-guidance-settings.tsx', 'src/components/agent-capacity-retry-fields.tsx', 'src/components/agent-settings-list.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')

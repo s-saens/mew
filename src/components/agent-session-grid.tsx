@@ -10,8 +10,9 @@ import { useI18n } from '../i18n'
 import type { Item } from '../utils/agentFold'
 import type { AgentTab } from '../utils/agentTabs'
 import type { AgentCardSnapshot } from '../../shared/agent-tabs'
-import type { AgentTeamRun } from '../../shared/agent-teams'
+import type { AgentTeamConfig, AgentTeamRun } from '../../shared/agent-teams'
 import type { WorktreeSlotStatus } from '../../shared/worktree-pool'
+import { AgentTeamGlyph } from './agent-team-icons'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
 import { summarizeWorkDetails } from '../utils/agent-tool-format'
@@ -46,16 +47,19 @@ export function labelOf(items: readonly Item[]): string {
   return first?.kind === 'user' ? messageName(questionText(first)) : ''
 }
 
-/** Manual name, then the agent's title, then the first question, then the runtime. */
-function taggedTitle(tab: AgentTab, items: readonly Item[]): string {
+/** Manual name, then the agent's title, then the first question, then the runtime (or team name). */
+function taggedTitle(tab: AgentTab, items: readonly Item[], team?: AgentTeamConfig): string {
+  if (tab.teamId) {
+    return (tab.renamed && tab.label) || tab.title || tab.label || team?.name || uiText('에이전트 팀')
+  }
   const own = RUNTIMES.some(runtime => runtime.label === tab.label) ? '' : tab.label
   return (tab.renamed && own) || tab.title || (isCutName(own) ? labelOf(items) : '') || own || labelOf(items) || runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID).label
 }
 
 /** Session title as plain text. */
 // eslint-disable-next-line react-refresh/only-export-components
-export function sessionTitle(tab: AgentTab, items: readonly Item[] = NO_ITEMS): string {
-  return messageWords(taggedTitle(tab, items)) || uiText("(파일)")
+export function sessionTitle(tab: AgentTab, items: readonly Item[] = NO_ITEMS, team?: AgentTeamConfig): string {
+  return messageWords(taggedTitle(tab, items, team)) || uiText("(파일)")
 }
 
 /** Live conversation once the session was opened here, otherwise its saved preview. */
@@ -65,6 +69,7 @@ function useSessionItems(id: string, store: SessionItems, saved: Item[] | null):
 
 type SessionSource = {
   tab: AgentTab
+  team?: AgentTeamConfig
   store: SessionItems
   /** Turns read from the account transcript for sessions this view has not opened. */
   saved: Item[] | null
@@ -72,9 +77,9 @@ type SessionSource = {
 }
 
 /** Session name that turns into a text field on double-click. An empty name returns naming to the agent. */
-function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: SessionSource & { className?: string }) {
+function AgentSessionTitle({ tab, team, store, saved, onRename, className = '' }: SessionSource & { className?: string }) {
   const items = useSessionItems(tab.id, store, saved)
-  const title = sessionTitle(tab, items)
+  const title = sessionTitle(tab, items, team)
   const [draft, setDraft] = useState<string | null>(null)
   const finish = (save: boolean) => {
     if (draft === null) return
@@ -82,7 +87,7 @@ function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: Sess
     if (save && draft.trim() !== title) onRename(tab.id, draft)
   }
   if (draft === null) return <button type="button" data-agent-session-title data-tip={uiText("더블클릭해서 제목 수정")} onDoubleClick={() => setDraft(title)}
-    className={`min-w-0 truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent ${className}`}><AgentMessageTags text={taggedTitle(tab, items)} /></button>
+    className={`min-w-0 truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent ${className}`}><AgentMessageTags text={taggedTitle(tab, items, team)} /></button>
   return <input autoFocus data-agent-session-title-input value={draft} maxLength={MAX_TITLE} aria-label={uiText("세션 제목")}
     onFocus={event => event.currentTarget.select()}
     onChange={event => setDraft(event.target.value)}
@@ -96,10 +101,17 @@ function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: Sess
     className={`min-w-0 flex-1 rounded bg-surface-deep px-1 text-ink outline-none select-text ${className}`} />
 }
 
-/** Runtime icon that also carries the session's state. */
-function AgentSessionIcon({ tab, info, state }: { tab: AgentTab; info?: AgentTabInfo; state: BubbleState | null }) {
+/** Runtime or Agent Team icon that also carries the session's state. */
+function AgentSessionIcon({ tab, team, info, state }: { tab: AgentTab; team?: AgentTeamConfig; info?: AgentTabInfo; state: BubbleState | null }) {
+  const color = state === 'awaitingApproval' ? 'text-orange-500' : state === 'running' ? 'agent-tab-working text-accent' : state === 'failed' ? 'text-danger' : tab.teamId ? 'text-accent' : 'text-ink-secondary'
+  if (tab.teamId) {
+    const label = state && state !== 'done' ? BUBBLE_LABEL[state] : (team?.name ?? uiText('에이전트 팀'))
+    return <span data-agent-session-team={tab.teamId} data-agent-session-state={state ?? undefined} role="img" aria-label={label} title={label}
+      className={`flex h-4 w-4 shrink-0 items-center justify-center ${color}`}>
+      <AgentTeamGlyph icon={team?.icon ?? tab.teamIcon} size={15} />
+    </span>
+  }
   const runtime = runtimeOf(info?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-  const color = state === 'awaitingApproval' ? 'text-orange-500' : state === 'running' ? 'agent-tab-working text-accent' : state === 'failed' ? 'text-danger' : 'text-ink-secondary'
   const label = state && state !== 'done' ? BUBBLE_LABEL[state] : runtime.label
   return <span data-agent-session-runtime={runtime.id} data-agent-session-state={state ?? undefined} role="img" aria-label={label} title={label}
     className={`flex h-4 w-4 shrink-0 items-center justify-center ${color}`}><runtime.Glyph /></span>
@@ -159,7 +171,7 @@ export function AgentSessionHeading({ info, worktreeSlot, onOpenWorktreeSlot, ..
 }) {
   const items = useSessionItems(source.tab.id, source.store, source.saved)
   return <div className="flex min-w-0 items-center gap-1.5 text-xs">
-    <AgentSessionIcon tab={source.tab} info={info} state={sessionState(items, info)} />
+    <AgentSessionIcon tab={source.tab} team={source.team} info={info} state={sessionState(items, info)} />
     <AgentSessionTitle {...source} className="font-medium text-ink" />
     {source.tab.worktreeSlot && <WorktreeSlotBadge slotId={source.tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
   </div>
@@ -280,6 +292,7 @@ export type AgentGridSection = {
   savedItems: (tab: AgentTab) => Item[] | null
   adding?: boolean
   addingTeam?: boolean
+  teamsById?: Record<string, AgentTeamConfig>
   teamRuns?: AgentTeamRun[]
   openTeamRunId?: string | null
   onOpen: (id: string) => void
@@ -652,12 +665,18 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const { tab } = source
+  const { tab, team } = source
   const items = useSessionItems(tab.id, source.store, source.saved)
   const drafting = useSyncExternalStore(subscribeAgentInputDrafts, () => hasAgentInputDraft(tab.id, draftScope))
   const { question, answer } = info?.card ?? lastExchange(items)
   const state = sessionState(items, info)
-  const title = sessionTitle(tab, items)
+  const title = sessionTitle(tab, items, team)
+  const teamMemberCount = team ? team.members.length + (team.mode === 'coordinator' && team.lead ? 1 : 0) : 0
+  const teamEmptySummary = team
+    ? (team.mode === 'pipeline'
+      ? team.members.map(member => member.name).join(' → ')
+      : `${team.lead?.name ?? uiText('리더')} ⇄ ${team.members.map(member => member.name).join(' · ')}`)
+    : ''
   const folder = (tab.cwd || workspacePath)?.split(/[\\/]/).filter(Boolean).pop()
   const last = items.at(-1)
   const diff = last?.kind === 'turn' ? summarizeWorkDetails(last.children).diff : null
@@ -671,7 +690,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
   const backgroundDot = !info?.busy && !info?.awaitingApproval && (info?.backgroundTasks ?? 0) > 0 && <span role="img" className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
     aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: info!.backgroundTasks })} title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: info!.backgroundTasks })} />
   if (layout === 'list') {
-    return <li ref={cellRef} data-agent-session-card={tab.id} data-agent-session-layout="list" data-agent-session-workspace={workspacePath ?? undefined} data-highlighted={highlighted || undefined} data-drag-placeholder={dragging || undefined}
+    return <li ref={cellRef} data-agent-session-card={tab.id} data-agent-session-team-card={tab.teamId || undefined} data-agent-session-layout="list" data-agent-session-workspace={workspacePath ?? undefined} data-highlighted={highlighted || undefined} data-drag-placeholder={dragging || undefined}
       onContextMenu={event => event.preventDefault()}
       className={`group relative isolate flex min-w-0 items-center rounded-lg px-1 py-1 text-xs select-none [-webkit-touch-callout:none] @sm:px-1.5 @md:px-2 ${
         dragging ? 'bg-accent/5 outline-1 -outline-offset-1 outline-dashed outline-accent' : highlighted ? 'bg-accent/10' : 'hover:bg-surface-raised/60'}`}>
@@ -679,7 +698,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
         aria-label={uiText("{p0} 대화 열기", { p0: title })}
         className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
       <div className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-1 @sm:gap-1.5 ${dragging ? 'opacity-0' : ''}`}>
-        <AgentSessionIcon tab={tab} info={info} state={state} />
+        <AgentSessionIcon tab={tab} team={team} info={info} state={state} />
         {backgroundDot}
         <span data-agent-session-number className="shrink-0 tabular-nums text-[11px] text-ink-muted">{index + 1}</span>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 @sm:gap-2">
@@ -689,9 +708,10 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
           {answerContent
             ? <span data-agent-session-bubble="agent" className="min-w-0 flex-1 truncate text-ink-secondary">{answerContent}</span>
             : !asked
-              ? <span className="min-w-0 flex-1 truncate text-ink-muted">{t('agent.emptyConversation')}</span>
+              ? <span className="min-w-0 flex-1 truncate text-ink-muted">{teamEmptySummary || t('agent.emptyConversation')}</span>
               : <span className="min-w-0 flex-1" aria-hidden="true" />}
         </div>
+        {tab.teamId && teamMemberCount > 0 && <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent">{uiText('{p0}명', { p0: String(teamMemberCount) })}</span>}
         {tab.worktreeSlot && <WorktreeSlotBadge slotId={tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
         {folder && <span data-agent-session-folder className="flex max-w-20 shrink-0 items-center gap-1 overflow-hidden rounded bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-secondary @sm:max-w-24 @md:max-w-36">
           <GitBranch width={12} height={12} className="shrink-0" aria-hidden="true" />
@@ -700,7 +720,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
           {diff && diff.removed > 0 && <span className="shrink-0 text-danger">-{diff.removed}</span>}
         </span>}
         <div className={`${dragging ? 'pointer-events-none' : 'pointer-events-auto'} flex shrink-0 items-center`}>
-          <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} compact />
+          {!tab.teamId && <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} compact />}
           <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose data-draft={drafting || undefined} aria-description={drafting ? uiText("작성 중인 메시지 있음") : undefined}
             className={`relative flex h-6 w-6 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-7 pointer-coarse:w-7 ${highlighted ? 'text-accent' : 'text-ink-secondary hover:text-ink'}`}>
             {highlighted ? <ChatBubbleEmptySolid width={14} height={14} aria-hidden="true" /> : <ChatBubbleEmpty width={14} height={14} aria-hidden="true" />}
@@ -716,7 +736,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
       </div>
     </li>
   }
-  return <li ref={cellRef} data-agent-session-card={tab.id} data-agent-session-layout="grid" data-agent-session-workspace={workspacePath ?? undefined} data-highlighted={highlighted || undefined} data-drag-placeholder={dragging || undefined}
+  return <li ref={cellRef} data-agent-session-card={tab.id} data-agent-session-team-card={tab.teamId || undefined} data-agent-session-layout="grid" data-agent-session-workspace={workspacePath ?? undefined} data-highlighted={highlighted || undefined} data-drag-placeholder={dragging || undefined}
     onContextMenu={event => event.preventDefault()}
     className={`group relative isolate flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border p-2 text-xs select-none [-webkit-touch-callout:none] ${
       dragging ? 'border-dashed border-accent bg-accent/5' : highlighted ? 'border-accent/40 bg-surface shadow-[0_0_6px_0px] shadow-accent-glow/60 dark:border-edge dark:shadow-[0_0_8px_1px] dark:shadow-accent-glow/45' : 'border-edge bg-surface hover:border-edge-bright'}`}>
@@ -724,7 +744,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
       aria-label={uiText("{p0} 대화 열기", { p0: title })}
       className="absolute inset-0 rounded-lg hover:bg-surface-raised/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
     <div className={`pointer-events-none relative flex h-6 shrink-0 items-center gap-1.5 ${dragging ? 'opacity-0' : ''}`}>
-      <AgentSessionIcon tab={tab} info={info} state={state} />
+      <AgentSessionIcon tab={tab} team={team} info={info} state={state} />
       {backgroundDot}
       <span className="flex min-w-0 flex-1"><AgentSessionTitle {...source} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} /></span>
       {tab.worktreeSlot && <WorktreeSlotBadge slotId={tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
@@ -736,11 +756,20 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
     <div className={`pointer-events-none relative flex min-h-0 flex-1 flex-col gap-1.5 px-1.5 ${dragging ? 'opacity-0' : ''}`}>
       {asked && <Bubble speaker="user">{question ? <AgentMessageTags text={question.slice(0, 5 * PREVIEW_CHARS)} clean={cleanText} /> : uiText("(파일)")}</Bubble>}
       {answerContent && <Bubble speaker="agent">{answerContent}</Bubble>}
-      {!asked && !answerContent && <p className="m-auto text-ink-muted">{t('agent.emptyConversation')}</p>}
+      {!asked && !answerContent && (
+        <p className="m-auto line-clamp-2 text-center text-ink-muted">
+          {teamEmptySummary || t('agent.emptyConversation')}
+        </p>
+      )}
     </div>
     <div className={`pointer-events-none relative flex shrink-0 items-center gap-2 pl-1 ${dragging ? 'opacity-0' : ''}`}>
       <span data-agent-session-number className="shrink-0 tabular-nums text-ink-muted">{index + 1}</span>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        {tab.teamId && teamMemberCount > 0 && (
+          <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+            {uiText('{p0}명', { p0: String(teamMemberCount) })}
+          </span>
+        )}
         {folder && <span data-agent-session-folder className="flex w-fit max-w-full items-center gap-1 overflow-hidden rounded bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-secondary">
           <GitBranch width={12} height={12} className="shrink-0" aria-hidden="true" />
           <span className="truncate">{folder}</span>
@@ -749,7 +778,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
         </span>}
       </div>
       <div className={`${dragging ? 'pointer-events-none' : 'pointer-events-auto'} flex shrink-0`}>
-        <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} />
+        {!tab.teamId && <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} />}
         <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose data-draft={drafting || undefined} aria-description={drafting ? uiText("작성 중인 메시지 있음") : undefined}
           className={`relative flex h-7 w-7 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'text-accent' : 'text-ink-secondary hover:text-ink'}`}>
           {highlighted ? <ChatBubbleEmptySolid width={16} height={16} aria-hidden="true" /> : <ChatBubbleEmpty width={16} height={16} aria-hidden="true" />}
@@ -893,7 +922,8 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   }, [section.workspacePath, consumeClick, onRegisterConsumeClick])
   const addLabel = section.main ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: section.label })
   const addTeamLabel = section.main ? uiText("에이전트 팀") : uiText("{p0} 에이전트 팀", { p0: section.label })
-  const teamRuns = section.teamRuns ?? []
+  const tabIds = new Set(section.tabs.map(tab => tab.id))
+  const teamRuns = (section.teamRuns ?? []).filter(run => !run.tabId || !tabIds.has(run.tabId))
   const hasAwaiting = section.tabs.some(tab => section.infos[tab.id]?.awaitingApproval) || teamRuns.some(run => run.state === 'waiting_approval')
   const hasBusy = section.tabs.some(tab => section.infos[tab.id]?.busy) || teamRuns.some(run => run.state === 'running')
   const isTarget = (target: { workspacePath: string | null; id: string } | null, id: string) =>
@@ -903,7 +933,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
     className={layout === 'list'
       ? 'flex flex-col gap-0.5'
       : 'grid auto-rows-[9.25rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]'}>
-    {orderedTabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={numberBase + index} info={section.infos[tab.id]} workspacePath={section.workspacePath} queues={section.queues}
+    {orderedTabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} team={tab.teamId ? section.teamsById?.[tab.teamId] : undefined} index={numberBase + index} info={section.infos[tab.id]} workspacePath={section.workspacePath} queues={section.queues}
       worktreeSlot={tab.worktreeSlot ? section.worktreeSlots?.[tab.worktreeSlot] : undefined}
       onOpenWorktreeSlot={tab.worktreeSlot && section.onOpenWorktreeSlot ? () => section.onOpenWorktreeSlot!(tab) : undefined}
       store={section.store} saved={section.savedItems(tab)} draftScope={section.draftScope}
@@ -1011,7 +1041,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
 }
 
 /** Every session of the workspace grouped by project. Current project is first. */
-export function AgentSessionGrid({ sections: providedSections, draftScope, tabs, workspacePath, queues, infos, worktreeSlots, store, savedItems, openId, openWorkspacePath = workspacePath, composingId, composingWorkspacePath = workspacePath, adding = false, addingTeam = false, teamRuns, openTeamRunId, onOpen, onCompose, onDismissComposer, onClose, onRename, onReorder, onAdd, onAddTeam, onOpenTeamRun, onDeleteTeamRun, onOpenWorktreeSlot }: {
+export function AgentSessionGrid({ sections: providedSections, draftScope, tabs, workspacePath, queues, infos, worktreeSlots, store, savedItems, openId, openWorkspacePath = workspacePath, composingId, composingWorkspacePath = workspacePath, adding = false, addingTeam = false, teamsById, teamRuns, openTeamRunId, onOpen, onCompose, onDismissComposer, onClose, onRename, onReorder, onAdd, onAddTeam, onOpenTeamRun, onDeleteTeamRun, onOpenWorktreeSlot }: {
   sections?: AgentGridSection[]
   draftScope?: AgentInputDraftScope
   tabs: AgentTab[]
@@ -1029,6 +1059,7 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
   /** Whether the new-session picker is open. */
   adding?: boolean
   addingTeam?: boolean
+  teamsById?: Record<string, AgentTeamConfig>
   teamRuns?: AgentTeamRun[]
   openTeamRunId?: string | null
   onOpen: (id: string) => void
@@ -1058,6 +1089,7 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
     savedItems,
     adding,
     addingTeam,
+    teamsById,
     teamRuns,
     openTeamRunId,
     onOpen,

@@ -176,10 +176,12 @@ import type { AgentTabPreview } from '../utils/agent-tab-previews'
 import { createSessionStore } from '../utils/agent-session-items'
 import { formatTime } from '../utils/agent-time'
 import { waitingMessages, type WaitingMessage } from '../utils/agent-waiting-messages'
-import { messageWords } from '../utils/agent-history-display'
+import { messageName, messageWords } from '../utils/agent-history-display'
 import { AgentGridLayoutToggle, AgentSessionGrid, AgentSessionHeading, WorktreeSlotBadge, slotNotice, labelOf, projectSectionLabel, sessionTitle, type AgentGridSection, type AgentTabInfo as TabInfo } from './agent-session-grid'
-import { AgentTeamPickerPopup, AgentTeamRunPopup } from './agent-team-panel'
-import type { AgentTeamConfig, AgentTeamRun } from '../../shared/agent-teams'
+import { AgentTeamPickerPopup, AgentTeamRunPopup, teamRunHeadline } from './agent-team-panel'
+import { AgentTeamSessionView } from './agent-team-session-view'
+import { AgentTeamGlyph } from './agent-team-icons'
+import { DEFAULT_TEAM_ICON, type AgentTeamConfig, type AgentTeamRun } from '../../shared/agent-teams'
 import { CommandButtonMenu } from './CommandButtonMenu'
 import { OtherProjectAgentSync, type OtherProjectSnapshot } from './other-project-agent-sync'
 import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
@@ -635,6 +637,7 @@ function loadTabs(workspacePath: string | null): AgentTab[] {
             ? Object.fromEntries(Object.entries(tab.sessionIds).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
             : undefined
           const normalized = sessionIds && Object.keys(sessionIds).length > 0 ? { ...tab, sessionIds } : { ...tab, sessionIds: undefined }
+          if (normalized.teamId) return [normalized]
           const upgraded = normalized.runtime === undefined ? { ...normalized, runtime: migratedRuntime } : normalized
           // Gemini 개인 계정 경로는 종료되어 런타임과 함께 제거됐다. 알 수 없는 옛 런타임도
           // fallback Claude 탭으로 바꾸지 않고 버린다 — 다른 CLI를 뜻없이 실행하면 안 된다.
@@ -1739,6 +1742,60 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const [openingRuntime, setOpeningRuntime] = useState<string | null>(null)
   const [openRuntimeError, setOpenRuntimeError] = useState<string | null>(null)
   const [liveInfos, setInfos] = useState<Record<string, TabInfo>>({})
+  const [agentTeams, setAgentTeams] = useState<AgentTeamConfig[]>([])
+  const [agentTeamsLoading, setAgentTeamsLoading] = useState(false)
+  const [agentTeamRuns, setAgentTeamRuns] = useState<AgentTeamRun[]>([])
+  const [teamPickerWorkspace, setTeamPickerWorkspace] = useState<string | null>(null)
+  const [teamPickerEditing, setTeamPickerEditing] = useState<AgentTeamConfig | null>(null)
+  const [openTeamRunId, setOpenTeamRunId] = useState<string | null>(null)
+  const [guidanceRequest, setGuidanceRequest] = useState<{ scope: 'global' | 'project' | 'teams'; id: number } | null>(null)
+  const teamsById = useMemo(() => Object.fromEntries(agentTeams.map(team => [team.id, team])) as Record<string, AgentTeamConfig>, [agentTeams])
+  const teamRunsByTab = useMemo(() => {
+    const map: Record<string, AgentTeamRun[]> = {}
+    for (const run of agentTeamRuns) {
+      if (!run.tabId) continue
+      ;(map[run.tabId] ??= []).push(run)
+    }
+    for (const list of Object.values(map)) list.sort((a, b) => a.startedAt - b.startedAt)
+    return map
+  }, [agentTeamRuns])
+  const applyTeamTabInfos = (base: Record<string, TabInfo>, tabList: AgentTab[]): Record<string, TabInfo> => {
+    let next: Record<string, TabInfo> | null = null
+    for (const tab of tabList) {
+      if (!tab.teamId) continue
+      const runs = teamRunsByTab[tab.id]
+      if (!runs?.length) continue
+      const latest = runs.at(-1)!
+      const busy = runs.some(item => item.state === 'running')
+      const awaitingApproval = runs.some(item => item.state === 'waiting_approval')
+      const outcome: 'done' | 'failed' | 'cancelled' | null = latest.state === 'failed' ? 'failed'
+        : latest.state === 'cancelled' ? 'cancelled'
+        : latest.state === 'succeeded' ? 'done'
+        : null
+      const answer = latest.state === 'running'
+        ? teamRunHeadline(latest)
+        : latest.state === 'waiting_approval'
+          ? ''
+          : (latest.error || latest.finalSummary || latest.steps.at(-1)?.summary || '')
+      next ??= { ...base }
+      next[tab.id] = {
+        sessionId: tab.id,
+        busy,
+        awaitingApproval,
+        backgroundTasks: 0,
+        card: {
+          sessionId: tab.id,
+          busy,
+          awaitingApproval,
+          backgroundTasks: 0,
+          question: latest.task,
+          answer,
+          outcome,
+        },
+      }
+    }
+    return next ?? base
+  }
   const [closeTarget, setCloseTarget] = useState<{ id: string; workspacePath: string | null; keepPopup?: boolean } | null>(null)
   const [closeScheduled, setCloseScheduled] = useState(0)
   const [closeLeftover, setCloseLeftover] = useState<WorktreeSlotStatus | null>(null)
@@ -1751,11 +1808,12 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }, [gridVisible])
   const connectedTabs = new Set([...opened].filter(id => liveInfos[id]?.connected && liveInfos[id]?.sessionId))
   const { previews: savedPreviews, cards } = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced, gridVisible, connectedTabs)
-  const infos = { ...liveInfos }
+  const baseInfos = { ...liveInfos }
   for (const card of cards) {
     const { sessionId, busy, awaitingApproval, backgroundTasks } = card
-    infos[card.id] = { sessionId, busy, awaitingApproval, backgroundTasks, card }
+    baseInfos[card.id] = { sessionId, busy, awaitingApproval, backgroundTasks, card }
   }
+  const infos = applyTeamTabInfos(baseInfos, tabs)
   // Opened sessions publish their conversation here without re-rendering the panel. It outlives the session view,
   // so a released session keeps its last exchange on its card.
   const [sessionItems] = useState(createSessionStore<Item[]>)
@@ -1770,7 +1828,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const preview = sessionId ? savedPreviews.get({ id: tab.id, runtime: tab.runtime!, cwd: tab.cwd!, sessionId }) : null
     return preview ? previewItems(preview) : null
   }
-  const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && infos[tab.id]?.busy).length
+  const running = tabs.filter(tab => allowAgent && tabsSynced && (tab.runtime || tab.teamId) && !isTerminalRuntime(tab.runtime) && infos[tab.id]?.busy).length
   useEffect(() => { onRunningAgentsChange?.(running) }, [running, onRunningAgentsChange])
   useEffect(() => () => onRunningAgentsChange?.(0), [onRunningAgentsChange])
   const [infoTabs, setInfoTabs] = useState<Set<string>>(() => new Set())
@@ -1843,8 +1901,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         if (!state) return null
         const restoredTabs = state.tabs
           .filter((tab) => !(tab.runtime === null && tab.label === LEGACY_PENDING_TAB_LABEL))
-          .filter((tab) => tab.runtime === null || tab.runtime === undefined || RUNTIMES.some((runtime) => runtime.id === tab.runtime))
-          .map((tab) => tab.label === LEGACY_PENDING_TAB_LABEL && tab.runtime
+          .filter((tab) => !!tab.teamId || tab.runtime === null || tab.runtime === undefined || RUNTIMES.some((runtime) => runtime.id === tab.runtime))
+          .map((tab) => !tab.teamId && tab.label === LEGACY_PENDING_TAB_LABEL && tab.runtime
             ? { ...tab, label: runtimeOf(tab.runtime).label, renamed: true }
             : tab)
         const restoredActiveId = state.activeId && restoredTabs.some((tab) => tab.id === state.activeId)
@@ -2218,7 +2276,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     }
     if (isMain && !nextPopupId) closingFocusGroup.current = dock ? group : ''
     closedTabs.current = [...closedTabs.current.slice(-49), { tab: closing, workspacePath: targetWs, group, index: list.indexOf(closing), mode: surface?.id === id && sameSurfaceWs ? surface.mode : undefined }]
-    if (closing.runtime && runtimeOf(closing.runtime).surface === 'terminal') {
+    if (closing.teamId) {
+      for (const run of teamRunsByTab[closing.id] ?? []) {
+        if (run.state === 'running' || run.state === 'waiting_approval') {
+          void api.cancelAgentTeamRun(run.runId).catch(console.error)
+        }
+      }
+    } else if (closing.runtime && runtimeOf(closing.runtime).surface === 'terminal') {
       void stopAgentTerminal(closing.runtime, closing.id).catch(console.error)
     } else {
       if (allowTerminal) void stopAgentTabCommands(id).catch(console.error)
@@ -2298,11 +2362,19 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const closeTab = (id: string, targetWs: string | null = workspacePath, keepPopup = false) => {
     const isMain = isMainWs(targetWs)
     const list = isMain ? tabs : (targetWs ? otherSnapshotsRef.current[targetWs]?.tabs ?? [] : [])
-    const tabInfos = isMain ? infos : (targetWs ? otherSnapshotsRef.current[targetWs]?.infos ?? {} : {})
+    const rawInfos = isMain ? infos : (targetWs ? otherSnapshotsRef.current[targetWs]?.infos ?? {} : {})
+    const tabInfos = isMain ? rawInfos : applyTeamTabInfos(rawInfos, list)
     const tab = list.find(candidate => candidate.id === id)
     if (!tab) return
     if (isTerminalRuntime(tab.runtime)) { finishCloseTab(id, targetWs, keepPopup); return }
     const working = tabInfos[id]?.busy || (tabInfos[id]?.backgroundTasks ?? 0) > 0
+    if (tab.teamId) {
+      if (!working && !tabInfos[id]?.awaitingApproval) { finishCloseTabRef.current(id, targetWs, keepPopup); return }
+      setCloseScheduled(0)
+      setCloseLeftover(null)
+      setCloseTarget({ id, workspacePath: targetWs, keepPopup })
+      return
+    }
     // An unreadable count must not block closing; the close still cancels server-side schedules.
     void Promise.all([
       countAgentTabScheduledPrompts(id).then(({ count }) => count > 0 ? count : 0, () => 0),
@@ -2317,11 +2389,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const closingIsMain = !closeTarget || isMainWs(closeTarget.workspacePath)
   const closingOwner = closeTarget && !closingIsMain && closeTarget.workspacePath ? otherSnapshots[closeTarget.workspacePath] : undefined
   const closingTab = closeTarget ? (closingOwner ? closingOwner.tabs : tabs).find(tab => tab.id === closeTarget.id) : undefined
-  const closingInfos = closingOwner ? closingOwner.infos : infos
+  const closingInfos = closingOwner ? applyTeamTabInfos(closingOwner.infos, closingOwner.tabs) : infos
   const closingItems = closingOwner ? closingOwner.sessionItems : sessionItems
   const closingBackgroundTasks = closingTab ? closingInfos[closingTab.id]?.backgroundTasks ?? 0 : 0
-  const closingWorking = !!closingTab && (closingInfos[closingTab.id]?.busy || closingBackgroundTasks > 0)
-  const closingTitle = closingTab ? sessionTitle(closingTab, closingItems.get(closingTab.id)) : ''
+  const closingWorking = !!closingTab && (closingInfos[closingTab.id]?.busy || closingInfos[closingTab.id]?.awaitingApproval || closingBackgroundTasks > 0)
+  const closingTitle = closingTab ? sessionTitle(closingTab, closingItems.get(closingTab.id), closingTab.teamId ? teamsById[closingTab.teamId] : undefined) : ''
   const closeConfirmation = closingTab && closeTarget && <ConfirmDialog
     message={closingWorking
       ? uiText("{p0} 세션이 작업 중입니다. 세션을 닫을까요?", { p0: closingTitle })
@@ -2580,11 +2652,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const renameTab = useCallback((id: string, label: string) => {
     setTabs((prev) => withRename(prev, id, label))
   }, [])
-  // Clearing a session's name hands naming back to its agent.
+  // Clearing a session's name hands naming back to its agent (or team).
   const renameSession = useCallback((id: string, title: string, targetWs: string | null = workspacePath) => {
     const update = isMainWs(targetWs) ? setTabs : (targetWs ? otherSnapshotsRef.current[targetWs]?.setTabs : undefined)
-    update?.((prev) => withRename(prev, id, title, runtimeOf(prev.find(tab => tab.id === id)?.runtime ?? DEFAULT_RUNTIME_ID).label))
-  }, [workspacePath, isMainWs])
+    update?.((prev) => {
+      const target = prev.find(tab => tab.id === id)
+      const fallback = target?.teamId
+        ? (teamsById[target.teamId]?.name ?? target.label)
+        : runtimeOf(target?.runtime ?? DEFAULT_RUNTIME_ID).label
+      return withRename(prev, id, title, fallback)
+    })
+  }, [workspacePath, isMainWs, teamsById])
 
   /** Positions count only the tabs of one group; the ledger keeps every kind in one list. */
   const reorderWithin = (list: AgentTab[], targetWs: string | null = workspacePath) => (from: number, to: number) => {
@@ -2801,6 +2879,72 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       uncommitted: sessionPool?.primaryDirtyFiles.length ?? 0,
       onToggle: () => toggleTabWorktree(tab.id, targetWs),
     }
+    if (tab.teamId) {
+      const targetApi = owner?.api ?? api
+      const team = teamsById[tab.teamId] ?? null
+      const viewMode = dock ? (viewOverride ?? (surface?.id === tab.id && surface.workspacePath === targetWs ? surface.mode : 'chat')) : 'chat'
+      const updateTargetTabs = isMain ? setTabs : owner!.setTabs
+      const targetWorkspacePath = isMain ? (workspacePath ?? tab.cwd!) : targetWs!
+      return (
+        <WorkspaceApiProvider client={targetApi}>
+          <AgentTeamSessionView
+            cacheAccount={cacheAccount}
+            tabId={tab.id}
+            teamId={tab.teamId}
+            team={team}
+            teams={agentTeams}
+            runs={teamRunsByTab[tab.id] ?? []}
+            workspacePath={targetWorkspacePath}
+            cwd={tab.cwd!}
+            project={isMain ? project : projectSectionLabel(targetWs)}
+            tree={isMain ? tree : NO_TREE}
+            otherProjectApi={owner?.api}
+            workspaceTree={isMain ? workspaceTree : undefined}
+            focusedFilePath={isMain ? focusedFilePath : null}
+            view={viewMode}
+            popup={!!dock && viewMode === 'chat'}
+            active={isActive}
+            visible={visible}
+            focusRequest={isActive && tab.id === inputFocus.id && inputFocus.workspacePath === targetWs ? inputFocus.count : 0}
+            worktreeSupported={sessionPool?.supported === true}
+            verifiedLanding={!!sessionPool?.verifiedLanding}
+            draftScope={inputScopeFor(targetWs)}
+            heading={dock ? <AgentSessionHeading tab={tab} team={team ?? undefined} info={sessionInfos[tab.id]}
+              store={sessionStore} saved={null} onRename={(id, title) => renameSession(id, title, targetWs)} /> : undefined}
+            onDismiss={dock ? closeSurface : undefined}
+            onRunStarted={run => {
+              setAgentTeamRuns(previous => [run, ...previous.filter(item => item.runId !== run.runId)])
+              if (!tab.renamed && !tab.title && (!team || tab.label === team.name)) {
+                const auto = messageName(run.task)
+                if (auto) setTabLabel(tab.id, auto, false, targetWs)
+              }
+            }}
+            onRunUpdated={next => {
+              setAgentTeamRuns(previous => previous.map(item => item.runId === next.runId ? next : item))
+            }}
+            onRunsCleared={clearedTabId => {
+              setAgentTeamRuns(previous => previous.filter(item => item.tabId !== clearedTabId))
+            }}
+            onSwitchTeam={nextTeam => {
+              updateTargetTabs(prev => prev.map(item => item.id !== tab.id ? item : {
+                ...item,
+                teamId: nextTeam.id,
+                teamIcon: nextTeam.icon ?? DEFAULT_TEAM_ICON,
+                ...(!item.renamed && (!team || item.label === team.name) ? { label: nextTeam.name } : {}),
+              }))
+            }}
+            onEditTeam={editTarget => {
+              setTeamPickerEditing(editTarget)
+              setTeamPickerWorkspace(targetWorkspacePath)
+              refreshAgentTeams(false)
+            }}
+            onOpenWorktreeSlot={slotId => setInspectingSlot({ slotId, workspacePath: targetWorkspacePath })}
+            onOpenFile={onOpenFile}
+            onOpenProject={onOpenProject}
+          />
+        </WorkspaceApiProvider>
+      )
+    }
     const revisions = owner ? owner.resumeRevisions : resumeRevisions
     const resumeSessionId = sessionIdOf(tab, tab.runtime!, tab.cwd!) ?? null
     return (runtimeOf(tab.runtime!).surface === 'terminal' ? (
@@ -2869,12 +3013,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onToggleInfo={() => toggleInfo(tab.id)}
             />)
   }
-  const [agentTeams, setAgentTeams] = useState<AgentTeamConfig[]>([])
-  const [agentTeamsLoading, setAgentTeamsLoading] = useState(false)
-  const [agentTeamRuns, setAgentTeamRuns] = useState<AgentTeamRun[]>([])
-  const [teamPickerWorkspace, setTeamPickerWorkspace] = useState<string | null>(null)
-  const [openTeamRunId, setOpenTeamRunId] = useState<string | null>(null)
-
   const refreshAgentTeams = useCallback((showLoading = false) => {
     if (!allowAgent) return
     if (showLoading) setAgentTeamsLoading(true)
@@ -2901,7 +3039,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
   useEffect(() => {
     if (!hasRunningTeam || (!gridVisible && !teamSurfaceOpen)) return
-    const timer = window.setInterval(() => refreshAgentTeams(false), 3000)
+    const timer = window.setInterval(() => refreshAgentTeams(false), 2000)
     return () => window.clearInterval(timer)
   }, [hasRunningTeam, gridVisible, teamSurfaceOpen, refreshAgentTeams])
 
@@ -2909,8 +3047,40 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     focusGroup('agent')
     setPickerOpen(false)
     setOpenTeamRunId(null)
+    setTeamPickerEditing(null)
     setTeamPickerWorkspace(targetWs ?? '')
     refreshAgentTeams(agentTeams.length === 0)
+  }
+
+  const addTeamSession = (team: AgentTeamConfig, targetWs: string | null = workspacePath) => {
+    const isMain = isMainWs(targetWs)
+    const owner = !isMain && targetWs ? otherSnapshotsRef.current[targetWs] : undefined
+    if (!isMain && !owner) return
+    const cwd = isMain ? (workingPath ?? workspacePath ?? defaultCwd ?? '') : targetWs!
+    if (!cwd) return
+    const tab: AgentTab = {
+      id: Math.random().toString(36).slice(2, 10),
+      label: team.name,
+      cwd,
+      teamId: team.id,
+      teamIcon: team.icon ?? DEFAULT_TEAM_ICON,
+    }
+    setTeamPickerWorkspace(null)
+    setTeamPickerEditing(null)
+    setOpenTeamRunId(null)
+    setPickerOpen(false)
+    focusGroup('agent')
+    if (!isMain && owner) {
+      owner.setTabs(prev => [...prev, tab])
+      owner.setActiveId(tab.id)
+      owner.setOpened(prev => new Set(prev).add(tab.id))
+      showSession(tab.id, 'chat', targetWs)
+      return
+    }
+    setTabs(prev => [...prev, tab])
+    selectLocalTab(tab)
+    setOpened(prev => new Set(prev).add(tab.id))
+    showSession(tab.id, 'chat', workspacePath)
   }
 
   const deleteTeamRun = (runId: string) => {
@@ -2990,6 +3160,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       savedItems,
       adding: pickingAgent && pickerIsMain,
       addingTeam: teamPickerWorkspace !== null && isMainWs(teamPickerWorkspace),
+      teamsById,
       teamRuns: teamRunsForWorkspace(workspacePath),
       openTeamRunId,
       onOpen: id => activate(id, undefined, workspacePath),
@@ -3013,7 +3184,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         label,
         main: false,
         tabs: list,
-        infos: snap?.infos ?? {},
+        infos: applyTeamTabInfos(snap?.infos ?? {}, list),
         worktreeSlots: slotsById(snap?.worktreePool),
         orphanSlots: orphanSlotsOf(snap?.worktreePool, snap?.tabs ?? [], !!snap?.tabsSynced),
         onOpenSlot: slotId => setInspectingSlot({ slotId, workspacePath: otherPath }),
@@ -3024,6 +3195,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         savedItems: snap?.savedItems ?? (() => null),
         adding: pickingAgent && activePickerWs === otherPath,
         addingTeam: teamPickerWorkspace === otherPath,
+        teamsById,
         teamRuns: teamRunsForWorkspace(otherPath),
         openTeamRunId,
         onOpen: id => activate(id, undefined, otherPath),
@@ -3068,11 +3240,14 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             <WorktreeSlotBadge slotId={activePopupTab.worktreeSlot} slot={worktreeSlotsById[activePopupTab.worktreeSlot]} onClick={() => openWorktreeSlot(activePopupTab)} />
           ) : null
         })()}
-        {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
+        {/* An open single-agent conversation fills this slot itself; team sessions keep workspace Skills/MCP available. */}
         <span ref={setHarnessSlot} className="flex items-center gap-1">
-          {shown?.mode !== 'chat' && workingPath && <AgentHarnessButtons cwd={workingPath} />}
+          {(shown?.mode !== 'chat' || !!(isMainWs(shown.workspacePath)
+            ? tabs.find(tab => tab.id === shown.id)?.teamId
+            : otherSnapshots[shown.workspacePath ?? '']?.tabs.find(tab => tab.id === shown.id)?.teamId))
+            && workingPath && <AgentHarnessButtons cwd={workingPath} />}
         </span>
-        {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+        {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} openRequest={guidanceRequest} />}
       </AgentSessionBar>
       {/* The popups dim the grid with a spread shadow, so their translucent surfaces keep the theme's own tint. */}
       <DockInlineBody ref={agentBodyRef} group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep [container-type:size]">
@@ -3104,12 +3279,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               const targetWs = target?.workspacePath ?? workspacePath
               const isMainTarget = isMainWs(targetWs)
               const popupTabs = isMainTarget ? agentTabs : (otherSnapshots[targetWs ?? '']?.agentTabs ?? [])
-              const popupInfos = isMainTarget ? infos : (otherSnapshots[targetWs ?? '']?.infos ?? {})
+              const popupInfos = isMainTarget ? infos : applyTeamTabInfos(otherSnapshots[targetWs ?? '']?.infos ?? {}, popupTabs)
               return (
                 <AgentPopupTabs
                   tabs={popupTabs}
                   activeId={target?.id ?? null}
                   infos={popupInfos}
+                  teamsById={teamsById}
                   closing={chatBackdropClosing}
                   skipEnter={returningToPanel}
                   onActivate={id => activate(id, 'chat', targetWs)}
@@ -3183,19 +3359,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               </div>
             </>}
             {teamPickerWorkspace !== null && <>
-              <AgentPopupLayer onScreen={onScreen} onClose={() => setTeamPickerWorkspace(null)} backdrop skipEnter={returningToPanel} />
+              <AgentPopupLayer onScreen={onScreen} onClose={() => { setTeamPickerWorkspace(null); setTeamPickerEditing(null) }} backdrop skipEnter={returningToPanel} />
               <AgentTeamPickerPopup
-                workspacePath={teamPickerWorkspace || workspacePath || ''}
+                key={teamPickerEditing?.id ?? 'picker'}
                 workspaceLabel={teamPickerWorkspace && !isMainWs(teamPickerWorkspace) ? projectSectionLabel(teamPickerWorkspace) : undefined}
                 teams={agentTeams}
                 loading={agentTeamsLoading}
+                initialEditingTeam={teamPickerEditing}
                 onTeamsChanged={setAgentTeams}
-                onStarted={run => {
-                  setAgentTeamRuns(previous => [run, ...previous.filter(item => item.runId !== run.runId)])
-                  setTeamPickerWorkspace(null)
-                  setOpenTeamRunId(run.runId)
-                }}
-                onClose={() => setTeamPickerWorkspace(null)}
+                onSelectTeam={team => addTeamSession(team, teamPickerWorkspace || workspacePath)}
+                onOpenSettings={onOpenGuidanceFile ? () => setGuidanceRequest(prev => ({ scope: 'teams', id: (prev?.id ?? 0) + 1 })) : undefined}
+                onClose={() => { setTeamPickerWorkspace(null); setTeamPickerEditing(null) }}
               />
             </>}
             {openTeamRun && <>
@@ -3204,6 +3378,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 run={openTeamRun}
                 onUpdated={next => setAgentTeamRuns(previous => previous.map(item => item.runId === next.runId ? next : item))}
                 onOpenWorktreeSlot={slotId => setInspectingSlot({ slotId, workspacePath: openTeamRun.workspacePath })}
+                onOpenFile={onOpenFile}
                 onClose={() => setOpenTeamRunId(null)}
               />
             </>}
@@ -3291,7 +3466,7 @@ const TOAST_ENTER = 'transition-[translate,opacity] duration-200 ease-out starti
 const TOAST_EXIT = 'transition-[translate,opacity] duration-200 ease-in translate-y-4 opacity-0 motion-reduce:transition-none'
 
 function mountsSession(tab: AgentTab, opened: ReadonlySet<string>) {
-  return !!tab.runtime && !!tab.cwd && opened.has(tab.id)
+  return (!!tab.runtime || !!tab.teamId) && !!tab.cwd && opened.has(tab.id)
 }
 
 function sessionHostClass(mode: AgentSurface['mode'] | null, closing: AgentSurface['mode'] | null, slide?: -1 | 1, skipEnter = false) {
@@ -3327,6 +3502,7 @@ function AgentPopupTab({
   index,
   isActive,
   info,
+  team,
   skipEnter = false,
   onActivate,
   onCloseTab,
@@ -3336,6 +3512,7 @@ function AgentPopupTab({
   index: number
   isActive: boolean
   info?: TabInfo
+  team?: AgentTeamConfig
   skipEnter?: boolean
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
@@ -3343,10 +3520,10 @@ function AgentPopupTab({
 }) {
   useUiLocale()
   const runtime = runtimeOf(info?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-  const own = RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label
-  const title = messageWords((tab.renamed && own) || tab.title || own || runtime.label)
+  const own = tab.teamId ? tab.label : (RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label)
+  const title = messageWords((tab.renamed && own) || tab.title || own || (tab.teamId ? (team?.name ?? uiText('에이전트 팀')) : runtime.label))
   const working = !info?.awaitingApproval && info?.busy
-  const iconColor = info?.awaitingApproval ? 'text-orange-500' : working ? 'agent-tab-working text-accent' : 'text-ink-secondary'
+  const iconColor = info?.awaitingApproval ? 'text-orange-500' : working ? 'agent-tab-working text-accent' : tab.teamId ? 'text-accent' : 'text-ink-secondary'
   const textRef = useRef<HTMLSpanElement>(null)
   const [titleWidth, setTitleWidth] = useState<number | null>(null)
   const [editingTitle, setEditingTitle] = useState<string | null>(null)
@@ -3395,7 +3572,7 @@ function AgentPopupTab({
         : `px-2 ${unselectedPillTab}`}`}
     >
       <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${iconColor}`}>
-        <runtime.Glyph />
+        {tab.teamId ? <AgentTeamGlyph icon={team?.icon ?? tab.teamIcon} size={14} /> : <runtime.Glyph />}
       </span>
       <span className="shrink-0 tabular-nums text-[11px] font-medium text-ink-muted">{index + 1}</span>
       {/* 열린 탭만 제목을 펼친다. CSS grid와 개별 blur를 피해 측정한 픽셀 너비로 부드럽게 전환한다. */}
@@ -3454,6 +3631,7 @@ function AgentPopupTabs({
   tabs,
   activeId,
   infos,
+  teamsById,
   closing,
   skipEnter = false,
   onActivate,
@@ -3464,6 +3642,7 @@ function AgentPopupTabs({
   tabs: AgentTab[]
   activeId: string | null
   infos: Record<string, TabInfo>
+  teamsById?: Record<string, AgentTeamConfig>
   closing: boolean
   skipEnter?: boolean
   onActivate: (id: string) => void
@@ -3494,6 +3673,7 @@ function AgentPopupTabs({
             index={index}
             isActive={tab.id === activeId}
             info={infos[tab.id]}
+            team={tab.teamId ? teamsById?.[tab.teamId] : undefined}
             skipEnter={skipEnter}
             onActivate={onActivate}
             onCloseTab={onCloseTab}
