@@ -191,12 +191,12 @@ createRoot(document.getElementById('root')).render(<App/>);`
       await page.locator('[data-agent-session-waiting-list]').waitFor({ state: 'hidden' })
       await page.locator('[data-agent-session-card="a"] [data-agent-session-compose]').click()
       await page.locator('[data-agent-session-card="a"][data-highlighted]').waitFor()
-      await page.locator('[data-agent-session-card="a"] [data-agent-session-title]').dblclick()
+      await page.locator('[data-agent-session-card="a"] [data-agent-session-title]').click({ delay: 650 })
       const renameInput = page.locator('[data-agent-session-card="a"] [data-agent-session-title-input]')
       await renameInput.fill('이름 바꿈')
       await renameInput.press('Enter')
       assert.equal(await page.locator('[data-agent-session-card="a"] [data-agent-session-title]').textContent(), '이름 바꿈')
-      await page.locator('[data-agent-session-card="a"] [data-agent-session-open]').click({ position: { x: 10, y: 14 } })
+      await page.locator('[data-agent-session-card="a"] [data-agent-session-title]').click()
       await page.locator('[data-agent-session-card="a"] button[aria-label="세션 닫기"]').click()
 
       const events = await page.evaluate('window.__events')
@@ -223,6 +223,11 @@ createRoot(document.getElementById('root')).render(<App/>);`
       assert.equal(await gridToggle.getAttribute('aria-pressed'), 'true')
       assert.equal(await page.evaluate("localStorage.getItem('mew:agent-grid-layout')"), 'grid')
       assert.equal(await page.locator('[data-agent-session-card="a"] [data-agent-session-bubble="user"]').count(), 1)
+      const gridTitle = page.locator('[data-agent-session-card="a"] [data-agent-session-title]')
+      await gridTitle.click({ delay: 650 })
+      await page.locator('[data-agent-session-title-input]').press('Escape')
+      await gridTitle.click()
+      assert.deepEqual(await page.evaluate("window.__events"), [['open', 'a']])
       await page.close()
     }
   } finally {

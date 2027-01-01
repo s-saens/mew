@@ -1,3 +1,4 @@
+import { useLongPress } from '../hooks/useLongPress'
 import { landingLabel } from './landing-status'
 import { workspaceZoomRatio } from '../utils/workspace-zoom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
@@ -77,16 +78,19 @@ type SessionSource = {
 }
 
 /** Session name that turns into a text field on double-click. An empty name returns naming to the agent. */
-function AgentSessionTitle({ tab, team, store, saved, onRename, className = '' }: SessionSource & { className?: string }) {
+function AgentSessionTitle({ tab, team, store, saved, onRename, onOpen, className = '' }: SessionSource & { onOpen?: () => void; className?: string }) {
   const items = useSessionItems(tab.id, store, saved)
   const title = sessionTitle(tab, items, team)
   const [draft, setDraft] = useState<string | null>(null)
+  const { pressProps } = useLongPress(() => setDraft(title))
   const finish = (save: boolean) => {
     if (draft === null) return
     setDraft(null)
     if (save && draft.trim() !== title) onRename(tab.id, draft)
   }
-  if (draft === null) return <button type="button" data-agent-session-title data-tip={uiText("더블클릭해서 제목 수정")} onDoubleClick={() => setDraft(title)}
+  if (draft === null) return <button type="button" data-agent-session-title {...(onOpen ? pressProps : {})}
+    data-tip={onOpen ? uiText("{p0} 대화 열기", { p0: title }) : uiText("더블클릭해서 제목 수정")}
+    onClick={onOpen} onDoubleClick={onOpen ? undefined : () => setDraft(title)}
     className={`min-w-0 truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent ${className}`}><AgentMessageTags text={taggedTitle(tab, items, team)} /></button>
   return <input autoFocus data-agent-session-title-input value={draft} maxLength={MAX_TITLE} aria-label={uiText("세션 제목")}
     onFocus={event => event.currentTarget.select()}
@@ -703,7 +707,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
         <span data-agent-session-number className="shrink-0 tabular-nums text-[11px] text-ink-muted">{index + 1}</span>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 @sm:gap-2">
           <span className="flex min-w-0 max-w-[45%] shrink items-center">
-            <AgentSessionTitle {...source} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} />
+            <AgentSessionTitle {...source} onOpen={onOpen} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} />
           </span>
           {answerContent
             ? <span data-agent-session-bubble="agent" className="min-w-0 flex-1 truncate text-ink-secondary">{answerContent}</span>
@@ -746,7 +750,7 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
     <div className={`pointer-events-none relative flex h-6 shrink-0 items-center gap-1.5 ${dragging ? 'opacity-0' : ''}`}>
       <AgentSessionIcon tab={tab} team={team} info={info} state={state} />
       {backgroundDot}
-      <span className="flex min-w-0 flex-1"><AgentSessionTitle {...source} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} /></span>
+      <span className="flex min-w-0 flex-1"><AgentSessionTitle {...source} onOpen={onOpen} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} /></span>
       {tab.worktreeSlot && <WorktreeSlotBadge slotId={tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
       <button type="button" onClick={onClose} aria-label={uiText("세션 닫기")} data-tip={uiText("세션 닫기")}
         className={`${dragging ? 'pointer-events-none' : 'pointer-events-auto'} -mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`}>
