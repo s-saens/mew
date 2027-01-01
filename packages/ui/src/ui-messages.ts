@@ -1993,6 +1993,18 @@ export const uiMessages = {
   "{p0}에게 작업을 지시하세요…": ["Give a task to {p0}…", "向 {p0} 下达任务…", "{p0} に作業を指示してください…"],
   "{p0}명": ["{p0} agents", "{p0} 名", "{p0} 名"],
   "에이전트 팀 선택": ["Select agent team", "选择代理团队", "エージェントチームを選択"],
+  "팀원 목록 확인": ["Check team roster", "查看团队成员列表", "チームメンバー一覧を確認"],
+  "{p0}에게 작업 분배": ["Dispatch to {p0}", "分派任务给 {p0}", "{p0} にタスクを分担"],
+  "워커 작업 분배": ["Dispatch worker task", "分派工作代理任务", "ワーカーにタスクを分担"],
+  "워커 결과 대기": ["Wait for worker results", "等待工作代理结果", "ワーカーの結果を待機"],
+  "워커 상태 확인": ["Check worker status", "查看工作代理状态", "ワーカーの状態を確認"],
+  "권한 거부": ["Denied", "权限被拒", "権限拒否"],
+  "분배 {p0}": ["Dispatch {p0}", "分派 {p0}", "分担 {p0}"],
+  "거부 {p0}": ["Denied {p0}", "拒绝 {p0}", "拒否 {p0}"],
+  "호출 대기": ["Standby", "待命", "待機中"],
+  "작업 기록": ["Activity log", "工作记录", "作業ログ"],
+  "할당된 작업": ["Assigned task", "分配的任务", "割り当てられた作業"],
+  "상세 닫기": ["Close details", "关闭详情", "詳細を閉じる"],
 } as const
 
 export type UiMessage = keyof typeof uiMessages

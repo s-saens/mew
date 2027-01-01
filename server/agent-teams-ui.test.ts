@@ -291,12 +291,41 @@ test('Agent Team picker opens unified chat session cells, visual builder edits i
                 id: `lead-${seq}`, memberId: team.lead!.id, memberName: team.lead!.name, kind: 'lead',
                 runtime: team.lead!.runtime, modelId: team.lead!.modelId, permission: team.lead!.permission,
                 task: body.task, state: 'succeeded', summary: 'Lead synthesized results',
+                toolCount: 2,
+                tools: [
+                  { id: `lt-${seq}-1`, title: 'mcp__mew-team__team_list_members', kind: 'other', status: 'completed' },
+                  {
+                    id: `lt-${seq}-2`,
+                    title: 'mcp__mew-team__team_dispatch',
+                    kind: 'other',
+                    status: 'completed',
+                    display: { summary: team.members[0].name, query: 'Inspect files' },
+                  },
+                ],
                 startedAt: Date.now() - 3000, finishedAt: Date.now(),
               },
               {
                 id: `dispatch-${seq}-1`, memberId: team.members[0].id, memberName: team.members[0].name, kind: 'dispatch',
                 runtime: team.members[0].runtime, modelId: team.members[0].modelId, permission: team.members[0].permission,
                 task: 'Inspect files', state: 'succeeded', summary: 'Found target modules', changedFiles: ['src/auth.ts'],
+                toolCount: 2,
+                tools: [
+                  {
+                    id: `wt-${seq}-1`,
+                    title: 'Edit',
+                    kind: 'edit',
+                    status: 'completed',
+                    display: { path: `${body.workspacePath}/src/auth.ts`, diff: { added: 18, removed: 4 } },
+                  },
+                  {
+                    id: `wt-${seq}-2`,
+                    title: 'rm -rf tmp',
+                    kind: 'execute',
+                    status: 'failed',
+                    denied: true,
+                    display: { command: 'rm -rf tmp' },
+                  },
+                ],
                 startedAt: Date.now() - 2500, finishedAt: Date.now() - 1000,
               },
             ],
@@ -402,13 +431,27 @@ test('Agent Team picker opens unified chat session cells, visual builder edits i
       await teamChat.locator('[data-team-turn]').nth(1).waitFor()
       await teamChat.locator('[data-team-final-answer]').nth(1).filter({ hasText: 'Turn 2: Done' }).waitFor()
 
-      // 7. Switch the session's team to Coordinator via the composer team badge & run a 3rd turn showing Head + Worker tree.
+      // 7. Switch the session's team to Coordinator via the composer team badge & run a 3rd turn showing Head + Worker tree and per-member tool inspector.
       await teamChat.locator('[data-team-composer-badge]').click()
       await page.getByRole('menuitemcheckbox', { name: 'Launch Squad' }).click()
       await composerInput.click()
       await page.keyboard.type('Audit auth endpoints')
       await teamChat.locator('[data-agent-send]').click()
-      await teamChat.locator('[data-team-flow="coordinator"]').waitFor()
+      const coordFlow = teamChat.locator('[data-team-flow="coordinator"]')
+      await coordFlow.waitFor()
+      // Click Lead -> expands collaboration body, shows standby worker roster, and opens structured tool log.
+      await coordFlow.locator('[data-team-step^="lead-"]').click()
+      await coordFlow.locator('[data-team-tool-list^="lead-"]').waitFor()
+      await coordFlow.getByText('팀원 목록 확인').waitFor()
+      await coordFlow.locator('[data-team-standby-roster]').waitFor()
+      // Click dispatched Worker -> shows per-tool diff, file chip, and denied permission badge.
+      await coordFlow.locator('[data-team-step^="dispatch-"]').click()
+      const workerTools = coordFlow.locator('[data-team-tool-list^="dispatch-"]')
+      await workerTools.waitFor()
+      await workerTools.getByText('src/auth.ts').waitFor()
+      await workerTools.getByText('+18').waitFor()
+      await workerTools.getByText('권한 거부').waitFor()
+      assert.equal(await teamChat.evaluate(el => el.scrollWidth <= el.clientWidth), true, `no inspector overflow at ${width}px`)
 
       // 8. Dismiss popup -> Team Session sits as a native numbered card in the grid!
       await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 4, y: 4 } })

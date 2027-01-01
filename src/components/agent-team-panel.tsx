@@ -25,7 +25,8 @@ import {
 } from '../../shared/agent-teams'
 import { DEFAULT_RUNTIME_ID, runtimeOf } from './agentRuntimes'
 import { AgentTeamGlyph } from './agent-team-icons'
-import { AgentTeamEditor, emptyTeamDraft, permissionLabel, teamToDraft } from './agent-team-editor'
+import { AgentTeamEditor, emptyTeamDraft, teamToDraft } from './agent-team-editor'
+import { TeammateCardTicker, TeammateInspector, formatTeamTool, summarizeStepTools } from './agent-team-activity'
 import { SettingsSearch, roundButton } from './agent-settings-list'
 import { landingLabel } from './landing-status'
 import { BUBBLE_DOT, BUBBLE_LABEL } from './agent-bubble-state'
@@ -125,6 +126,24 @@ export function teamRunHeadline(run: AgentTeamRun): string {
     : uiText('완료')
 }
 
+export function teamRunGridPreview(run: AgentTeamRun): string {
+  const headline = teamRunHeadline(run)
+  if (run.state !== 'running') return headline
+  const activeWorkers = run.steps.filter(step => step.kind === 'dispatch' && step.state === 'running')
+  if (activeWorkers.length > 1) {
+    return `${headline} · ${activeWorkers.map(step => step.memberName).join(', ')}`
+  }
+  const activeStep = activeWorkers[0] ?? run.steps.find(step => step.state === 'running')
+  if (!activeStep) return headline
+  const latestTool = activeStep.tools?.at(-1)
+  if (latestTool) {
+    const formatted = formatTeamTool(latestTool, activeStep.cwd || run.cwd || run.workspacePath)
+    const detail = formatted.pathText ? `${formatted.label} ${formatted.pathText}` : formatted.label
+    return detail ? `${headline} · ${detail}` : headline
+  }
+  return activeStep.activity ? `${headline} · ${activeStep.activity}` : headline
+}
+
 export function stepStateBadge(state: AgentTeamStepRun['state']): { label: string; className: string } {
   if (state === 'running') return { label: uiText('실행 중'), className: 'bg-accent/15 text-accent' }
   if (state === 'waiting_approval') return { label: uiText('승인 대기'), className: 'bg-orange-500/15 text-orange-500' }
@@ -157,89 +176,11 @@ function StepDuration({ step, now }: { step: AgentTeamStepRun; now: number }) {
   return <span className="shrink-0 text-[10px] tabular-nums text-ink-muted">{formatDuration(ms)}</span>
 }
 
-function StepDetailBox({
-  step,
-  runSlotId,
-  workspacePath,
-  onOpenFile,
-  onOpenWorktreeSlot,
-}: {
-  step: AgentTeamStepRun
-  runSlotId?: string | null
-  workspacePath?: string | null
-  onOpenFile?: OpenWorkspaceFile
-  onOpenWorktreeSlot?: (slotId: string) => void
-}) {
-  const runtime = runtimeOf(step.runtime)
-  const badge = stepStateBadge(step.state)
-  const content = step.summary || step.outputTail || ''
-  return (
-    <div data-team-step-detail={step.id} className="space-y-1.5 rounded-lg border border-edge bg-surface-deep/50 p-2.5 text-xs dark:bg-surface-deep/75">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary">
-          <runtime.Glyph />
-        </span>
-        <span className="font-medium text-ink">{step.memberName}</span>
-        <span className="text-[11px] text-ink-muted">
-          {runtime.label}{step.modelId ? ` · ${step.modelId}` : ''}
-        </span>
-        <span className="rounded bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-secondary">
-          {permissionLabel(step.permission)}
-        </span>
-        {typeof step.toolCount === 'number' && step.toolCount > 0 && (
-          <span className="rounded bg-surface-raised px-1.5 py-0.5 text-[10px] tabular-nums text-ink-muted">
-            {uiText('도구 {p0}', { p0: String(step.toolCount) })}
-          </span>
-        )}
-        {step.slotId && step.slotId !== runSlotId && onOpenWorktreeSlot && (
-          <button
-            type="button"
-            onClick={() => onOpenWorktreeSlot(step.slotId!)}
-            className="inline-flex items-center gap-1 rounded border border-edge px-1.5 py-0.5 text-[10px] text-ink-secondary hover:bg-surface-raised hover:text-ink"
-          >
-            <GitBranch width={10} height={10} aria-hidden="true" />
-            <span>{step.slotId}</span>
-          </button>
-        )}
-        <span className={`ml-auto rounded px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}>{badge.label}</span>
-      </div>
-
-      {step.kind === 'dispatch' && step.task && (
-        <p className="rounded bg-surface-raised/60 px-2 py-1 text-[11px] text-ink-secondary break-words">{step.task}</p>
-      )}
-
-      {step.state === 'running' && step.activity && (
-        <div className="flex items-center gap-1.5 text-[11px] text-accent">
-          <span aria-hidden="true" className="agent-work-spinner shrink-0" />
-          <span className="truncate">{step.activity}</span>
-        </div>
-      )}
-
-      {content && (
-        <div className="max-h-64 overflow-y-auto overscroll-contain rounded border border-edge/60 bg-surface/60 px-2.5 py-2">
-          <TeamMarkdown text={content} workspacePath={step.cwd || workspacePath} onOpenFile={onOpenFile} />
-        </div>
-      )}
-
-      {step.changedFiles && step.changedFiles.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {step.changedFiles.slice(0, 12).map(file => (
-            <span key={file} className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">{file}</span>
-          ))}
-          {step.changedFiles.length > 12 && (
-            <span className="text-[10px] text-ink-muted">+{step.changedFiles.length - 12}</span>
-          )}
-        </div>
-      )}
-
-      {step.error && <p className="text-xs text-danger break-words">{step.error}</p>}
-    </div>
-  )
-}
-
 /** Shared live multi-agent collaboration body used inside both Team Chat turns and standalone legacy Run popups. */
 export function AgentTeamRunDetails({
   run,
+  team,
+  project = '.workspace',
   now,
   onUpdated,
   onOpenFile,
@@ -247,6 +188,8 @@ export function AgentTeamRunDetails({
   showFinalAnswer = true,
 }: {
   run: AgentTeamRun
+  team?: AgentTeamConfig | null
+  project?: string
   now: number
   onUpdated?: (next: AgentTeamRun) => void
   onOpenFile?: OpenWorkspaceFile
@@ -258,13 +201,37 @@ export function AgentTeamRunDetails({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [inspectedStepId, setInspectedStepId] = useState<string | null>(null)
+  const [userStepPick, setUserStepPick] = useState<string | null | undefined>(undefined)
   const [collabExpanded, setCollabExpanded] = useState<boolean | null>(null)
 
   const isRunning = run.state === 'running'
   const isWaiting = run.state === 'waiting_approval'
   const isDone = run.state === 'succeeded'
-  const showCollabBody = collabExpanded ?? (!isDone || inspectedStepId !== null)
+
+  const leadStep = run.mode === 'coordinator' ? run.steps.find(step => step.kind === 'lead') : undefined
+  const dispatches = run.mode === 'coordinator' ? run.steps.filter(step => step.kind === 'dispatch') : []
+  const activeDispatches = dispatches.filter(step => step.state === 'running')
+
+  let autoStep: AgentTeamStepRun | undefined
+  if (run.state === 'failed') autoStep = run.steps.find(step => step.state === 'failed')
+  else if (isWaiting) autoStep = run.steps[run.currentStepIndex]
+  else if (isRunning) {
+    if (run.mode === 'pipeline') autoStep = run.steps.find(step => step.state === 'running')
+    else if (activeDispatches.length === 1) autoStep = activeDispatches[0]
+    else if (activeDispatches.length === 0 && leadStep?.state === 'running') autoStep = leadStep
+  }
+
+  const inspectedStep = userStepPick === null
+    ? undefined
+    : typeof userStepPick === 'string'
+      ? (run.steps.find(step => step.id === userStepPick) ?? autoStep)
+      : (!isDone ? autoStep : undefined)
+
+  const showCollabBody = collabExpanded ?? (!isDone || inspectedStep !== undefined)
+  const totalTools = run.steps.reduce((sum, step) => sum + Math.max(step.toolCount ?? 0, step.tools?.length ?? 0), 0)
+  const standbyMembers = run.mode === 'coordinator' && team
+    ? team.members.filter(member => !dispatches.some(d => d.memberId === member.id))
+    : []
 
   const handleResume = async () => {
     setBusy(true); setActionError(null)
@@ -292,27 +259,32 @@ export function AgentTeamRunDetails({
   }
 
   const toggleStep = (stepId: string) => {
-    setInspectedStepId(current => {
-      const next = current === stepId ? null : stepId
-      if (next !== null) setCollabExpanded(true)
-      return next
-    })
+    if (inspectedStep?.id === stepId) {
+      setUserStepPick(null)
+    } else {
+      setUserStepPick(stepId)
+      setCollabExpanded(true)
+    }
   }
 
-  const leadStep = run.mode === 'coordinator' ? run.steps.find(step => step.kind === 'lead') : undefined
-  const dispatches = run.mode === 'coordinator' ? run.steps.filter(step => step.kind === 'dispatch') : []
-  const activeStep = run.mode === 'pipeline'
-    ? (run.steps.find(step => step.state === 'running') ?? (isWaiting ? run.steps[run.currentStepIndex] : undefined))
-    : undefined
-  const focusedPipelineStep = run.mode === 'pipeline'
-    ? (run.steps.find(step => step.id === inspectedStepId) ?? (!isDone ? activeStep : undefined))
-    : undefined
+  const renderMarkdownContent = (text: string, cwd?: string | null) => (
+    <TeamMarkdown text={text} workspacePath={cwd || run.cwd || run.workspacePath} onOpenFile={onOpenFile} />
+  )
+
+  const leadSummary = leadStep ? summarizeStepTools(leadStep, leadStep.cwd || run.cwd || run.workspacePath) : null
+  const activePipelineStep = run.mode === 'pipeline' ? run.steps.find(step => step.state === 'running') : undefined
+  const errorShownInInspector = Boolean(
+    showCollabBody
+    && inspectedStep?.error
+    && run.error
+    && (run.error === inspectedStep.error || run.error === `${inspectedStep.memberName}: ${inspectedStep.error}`),
+  )
 
   return (
     <div data-team-collaboration={run.runId} className="space-y-2.5">
       {actionError && <p role="alert" className="rounded border border-danger/40 bg-danger/8 px-2.5 py-1.5 text-xs text-danger">{actionError}</p>}
 
-      {/* Visual Collaboration Box (like AgentWorkDetails, tailored for multi-agent work) */}
+      {/* Visual Collaboration Box (tailored for live multi-agent visibility) */}
       <div className="rounded-lg border border-edge bg-surface-deep/40 dark:bg-surface-deep/50">
         <button
           type="button"
@@ -331,46 +303,63 @@ export function AgentTeamRunDetails({
             {run.mode === 'pipeline'
               ? uiText('{p0}/{p1} 단계', { p0: String(run.steps.filter(s => s.state === 'succeeded').length), p1: String(run.steps.length) })
               : uiText('헤드 + 워커 {p0}회', { p0: String(dispatches.length) })}
+            {totalTools > 0 ? ` · ${uiText('도구 {p0}', { p0: String(totalTools) })}` : ''}
           </span>
         </button>
 
         {/* Pipeline Node Strip — always visible inside the collaboration card */}
         {run.mode === 'pipeline' && (
-          <div data-team-flow="pipeline" className="flex flex-wrap items-center gap-1.5 border-t border-edge px-2.5 py-2">
-            {run.steps.map((step, index) => {
-              const runtime = runtimeOf(step.runtime)
-              const pausedHere = isWaiting && index === run.currentStepIndex
-              const selected = focusedPipelineStep?.id === step.id
-              return (
-                <div key={step.id} className="flex max-w-full items-center gap-1">
-                  <button
-                    type="button"
-                    data-team-step={step.id}
-                    aria-pressed={selected}
-                    onClick={() => toggleStep(step.id)}
-                    className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent ${selected
-                      ? 'border-accent bg-surface-deep/75 text-ink dark:bg-surface'
-                      : step.state === 'running'
-                        ? 'border-accent/60 bg-accent/8 text-ink'
-                        : pausedHere
-                          ? 'border-orange-500/60 bg-orange-500/10 text-ink'
-                          : 'border-edge bg-surface/60 text-ink-secondary hover:border-edge-bright hover:text-ink'}`}
-                  >
-                    <StepStateIcon state={step.state} pausedAfter={pausedHere} />
-                    <span className="flex size-3.5 shrink-0 items-center justify-center"><runtime.Glyph /></span>
-                    <span className="truncate font-medium">{step.memberName}</span>
-                    <StepDuration step={step} now={now} />
-                  </button>
-                  {index < run.steps.length - 1 && (
-                    <ArrowRight width={12} height={12} className="shrink-0 text-ink-muted" aria-hidden="true" />
-                  )}
-                </div>
-              )
-            })}
+          <div data-team-flow="pipeline" className="space-y-1.5 border-t border-edge px-2.5 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {run.steps.map((step, index) => {
+                const runtime = runtimeOf(step.runtime)
+                const pausedHere = isWaiting && index === run.currentStepIndex
+                const selected = showCollabBody && inspectedStep?.id === step.id
+                const stepTools = Math.max(step.toolCount ?? 0, step.tools?.length ?? 0)
+                return (
+                  <div key={step.id} className="flex max-w-full items-center gap-1">
+                    <button
+                      type="button"
+                      data-team-step={step.id}
+                      aria-pressed={selected}
+                      onClick={() => toggleStep(step.id)}
+                      className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent ${selected
+                        ? 'border-accent bg-surface-deep/75 text-ink dark:bg-surface'
+                        : step.state === 'running'
+                          ? 'border-accent/60 bg-accent/8 text-ink'
+                          : step.state === 'failed'
+                            ? 'border-danger/45 bg-danger/5 text-ink'
+                            : pausedHere
+                              ? 'border-orange-500/60 bg-orange-500/10 text-ink'
+                              : 'border-edge bg-surface/60 text-ink-secondary hover:border-edge-bright hover:text-ink'}`}
+                    >
+                      <StepStateIcon state={step.state} pausedAfter={pausedHere} />
+                      <span className="flex size-3.5 shrink-0 items-center justify-center"><runtime.Glyph /></span>
+                      <span className="truncate font-medium">{step.memberName}</span>
+                      {stepTools > 0 && (
+                        <span className="shrink-0 rounded bg-surface-raised px-1 py-px text-[9.5px] tabular-nums text-ink-muted">
+                          {stepTools}
+                        </span>
+                      )}
+                      <StepDuration step={step} now={now} />
+                    </button>
+                    {index < run.steps.length - 1 && (
+                      <ArrowRight width={12} height={12} className="shrink-0 text-ink-muted" aria-hidden="true" />
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            {activePipelineStep && (!showCollabBody || inspectedStep?.id !== activePipelineStep.id) && (
+              <div className="rounded-md border border-edge/60 bg-surface/60 px-2 py-1">
+                <TeammateCardTicker step={activePipelineStep} workspacePath={activePipelineStep.cwd || run.cwd} fallbackWorkspacePath={run.workspacePath} maxLines={1} />
+              </div>
+            )}
           </div>
         )}
 
-        {/* Coordinator Hub + Workers Strip — compact summary always visible, full live/detailed grid when active or expanded */}
+        {/* Coordinator Hub + Workers Strip — compact summary when collapsed, live per-teammate cards when active or expanded */}
         {run.mode === 'coordinator' && leadStep && (
           <div data-team-flow="coordinator" className="space-y-2 border-t border-edge px-2.5 py-2">
             {!showCollabBody ? (
@@ -378,30 +367,41 @@ export function AgentTeamRunDetails({
                 <button
                   type="button"
                   data-team-step={leadStep.id}
-                  aria-pressed={inspectedStepId === leadStep.id}
+                  aria-pressed={false}
                   onClick={() => toggleStep(leadStep.id)}
                   className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-edge bg-surface/70 px-2 py-1 text-xs text-ink-secondary hover:border-edge-bright hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <StepStateIcon state={leadStep.state} />
                   <Crown width={11} height={11} className="shrink-0 text-accent" aria-hidden="true" />
                   <span className="truncate font-medium text-ink">{leadStep.memberName}</span>
+                  {leadSummary && leadSummary.totalCount > 0 && (
+                    <span className="shrink-0 rounded bg-surface-raised px-1 py-px text-[9.5px] tabular-nums text-ink-muted">
+                      {leadSummary.totalCount}
+                    </span>
+                  )}
                   <StepDuration step={leadStep} now={now} />
                 </button>
                 {dispatches.length > 0 && <span aria-hidden="true" className="text-xs text-ink-muted">⇄</span>}
                 {dispatches.map(worker => {
                   const runtime = runtimeOf(worker.runtime)
+                  const workerTools = Math.max(worker.toolCount ?? 0, worker.tools?.length ?? 0)
                   return (
                     <button
                       key={worker.id}
                       type="button"
                       data-team-step={worker.id}
-                      aria-pressed={inspectedStepId === worker.id}
+                      aria-pressed={false}
                       onClick={() => toggleStep(worker.id)}
                       className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-edge bg-surface/60 px-2 py-1 text-xs text-ink-secondary hover:border-edge-bright hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                     >
                       <StepStateIcon state={worker.state} />
                       <span className="flex size-3.5 shrink-0 items-center justify-center"><runtime.Glyph /></span>
                       <span className="truncate font-medium">{worker.memberName}</span>
+                      {workerTools > 0 && (
+                        <span className="shrink-0 rounded bg-surface-raised px-1 py-px text-[9.5px] tabular-nums text-ink-muted">
+                          {workerTools}
+                        </span>
+                      )}
                       <StepDuration step={worker} now={now} />
                     </button>
                   )
@@ -412,35 +412,60 @@ export function AgentTeamRunDetails({
                 <button
                   type="button"
                   data-team-step={leadStep.id}
-                  aria-pressed={inspectedStepId === leadStep.id}
+                  aria-pressed={inspectedStep?.id === leadStep.id}
                   onClick={() => toggleStep(leadStep.id)}
-                  className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent ${inspectedStepId === leadStep.id
+                  className={`flex w-full flex-col gap-1 rounded-md border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent ${inspectedStep?.id === leadStep.id
                     ? 'border-accent bg-surface-deep/75 dark:bg-surface'
                     : leadStep.state === 'running'
                       ? 'border-accent/50 bg-accent/6'
-                      : 'border-edge bg-surface/70 hover:border-edge-bright'}`}
+                      : leadStep.state === 'failed'
+                        ? 'border-danger/45 bg-danger/5'
+                        : 'border-edge bg-surface/70 hover:border-edge-bright'}`}
                 >
-                  <StepStateIcon state={leadStep.state} />
-                  <Crown width={13} height={13} className="shrink-0 text-accent" aria-hidden="true" />
-                  <span className="flex size-3.5 shrink-0 items-center justify-center text-ink-secondary">
-                    {(() => { const R = runtimeOf(leadStep.runtime); return <R.Glyph /> })()}
-                  </span>
-                  <span className="font-medium text-ink">{leadStep.memberName}</span>
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-ink-muted">
-                    {leadStep.state === 'running'
-                      ? (leadStep.activity || (dispatches.some(d => d.state === 'running') ? uiText('워커 결과 대기 중…') : uiText('작업 계획 및 분배 중…')))
-                      : (leadStep.toolCount ? uiText('도구 {p0}', { p0: String(leadStep.toolCount) }) : runtimeOf(leadStep.runtime).label)}
-                  </span>
-                  <StepDuration step={leadStep} now={now} />
+                  <div className="flex w-full items-center gap-2">
+                    <StepStateIcon state={leadStep.state} />
+                    <Crown width={13} height={13} className="shrink-0 text-accent" aria-hidden="true" />
+                    <span className="flex size-3.5 shrink-0 items-center justify-center text-ink-secondary">
+                      {(() => { const R = runtimeOf(leadStep.runtime); return <R.Glyph /> })()}
+                    </span>
+                    <span className="font-medium text-ink">{leadStep.memberName}</span>
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-ink-muted">
+                      {leadStep.state === 'running'
+                        ? (activeDispatches.length > 0
+                          ? uiText('워커 결과 대기 중…')
+                          : leadSummary && leadSummary.parts.length > 0
+                            ? leadSummary.parts.join(' · ')
+                            : (leadStep.activity || uiText('작업 계획 및 분배 중…')))
+                        : (leadSummary && leadSummary.parts.length > 0
+                          ? leadSummary.parts.join(' · ')
+                          : leadSummary && leadSummary.totalCount > 0
+                            ? uiText('도구 {p0}', { p0: String(leadSummary.totalCount) })
+                            : runtimeOf(leadStep.runtime).label)}
+                    </span>
+                    {leadSummary && leadSummary.denied > 0 && (
+                      <span className="shrink-0 rounded bg-danger/12 px-1.5 py-px text-[10px] font-medium text-danger">
+                        {uiText('거부 {p0}', { p0: String(leadSummary.denied) })}
+                      </span>
+                    )}
+                    <StepDuration step={leadStep} now={now} />
+                  </div>
+                  {inspectedStep?.id !== leadStep.id && (
+                    <TeammateCardTicker step={leadStep} workspacePath={leadStep.cwd || run.cwd} fallbackWorkspacePath={run.workspacePath} maxLines={1} />
+                  )}
                 </button>
 
-                {inspectedStepId === leadStep.id && (
-                  <StepDetailBox
+                {inspectedStep?.id === leadStep.id && (
+                  <TeammateInspector
                     step={leadStep}
+                    stateBadge={stepStateBadge(leadStep.state)}
                     runSlotId={run.slotId}
-                    workspacePath={run.workspacePath}
+                    project={project}
+                    workspacePath={run.cwd}
+                    fallbackWorkspacePath={run.workspacePath}
+                    renderMarkdownContent={renderMarkdownContent}
                     onOpenFile={onOpenFile}
                     onOpenWorktreeSlot={onOpenWorktreeSlot}
+                    onClose={() => setUserStepPick(null)}
                   />
                 )}
 
@@ -449,7 +474,8 @@ export function AgentTeamRunDetails({
                     <div className="grid grid-cols-1 gap-1.5 @md:grid-cols-2">
                       {dispatches.map(worker => {
                         const runtime = runtimeOf(worker.runtime)
-                        const selected = inspectedStepId === worker.id
+                        const selected = inspectedStep?.id === worker.id
+                        const workerTools = Math.max(worker.toolCount ?? 0, worker.tools?.length ?? 0)
                         return (
                           <button
                             key={worker.id}
@@ -471,14 +497,15 @@ export function AgentTeamRunDetails({
                                 <runtime.Glyph />
                               </span>
                               <span className="min-w-0 flex-1 truncate font-medium text-ink">{worker.memberName}</span>
+                              {workerTools > 0 && (
+                                <span className="shrink-0 rounded bg-surface-raised px-1 py-px text-[9.5px] tabular-nums text-ink-muted">
+                                  {workerTools}
+                                </span>
+                              )}
                               <StepDuration step={worker} now={now} />
                             </div>
                             <p className="line-clamp-1 text-[11px] text-ink-secondary">{worker.task}</p>
-                            {worker.state === 'running' && (worker.activity || worker.outputTail) && (
-                              <p className="truncate text-[10px] text-accent">
-                                {worker.activity || worker.outputTail?.trim().split('\n').at(-1)}
-                              </p>
-                            )}
+                            <TeammateCardTicker step={worker} workspacePath={worker.cwd || run.cwd} fallbackWorkspacePath={run.workspacePath} maxLines={2} />
                             {worker.state === 'succeeded' && worker.changedFiles && worker.changedFiles.length > 0 && (
                               <span className="text-[10px] text-ink-muted">
                                 {uiText('변경 파일 {p0}개', { p0: String(worker.changedFiles.length) })}
@@ -491,23 +518,40 @@ export function AgentTeamRunDetails({
                         )
                       })}
                     </div>
-                    {inspectedStepId && dispatches.some(d => d.id === inspectedStepId) && (
+                    {inspectedStep && dispatches.some(d => d.id === inspectedStep.id) && (
                       <div className="mt-2">
-                        <StepDetailBox
-                          step={dispatches.find(d => d.id === inspectedStepId)!}
+                        <TeammateInspector
+                          step={inspectedStep}
+                          stateBadge={stepStateBadge(inspectedStep.state)}
                           runSlotId={run.slotId}
-                          workspacePath={run.workspacePath}
+                          project={project}
+                          workspacePath={run.cwd}
+                          fallbackWorkspacePath={run.workspacePath}
+                          renderMarkdownContent={renderMarkdownContent}
                           onOpenFile={onOpenFile}
                           onOpenWorktreeSlot={onOpenWorktreeSlot}
+                          onClose={() => setUserStepPick(null)}
                         />
                       </div>
                     )}
                   </div>
                 )}
 
-                {isRunning && !inspectedStepId && leadStep.outputTail && dispatches.every(d => d.state !== 'running') && (
-                  <div className="rounded border border-edge/60 bg-surface/60 px-2.5 py-1.5 text-[11px] text-ink-secondary line-clamp-3 whitespace-pre-wrap break-words">
-                    {leadStep.outputTail.trim()}
+                {standbyMembers.length > 0 && (
+                  <div data-team-standby-roster className="ml-3 flex flex-wrap items-center gap-1.5 border-l-2 border-edge/60 pl-2.5 text-[11px] text-ink-muted">
+                    <span className="text-[10px]">{uiText('호출 대기')}</span>
+                    {standbyMembers.map(member => {
+                      const runtime = runtimeOf(member.runtime)
+                      return (
+                        <span
+                          key={member.id}
+                          className="inline-flex items-center gap-1 rounded border border-edge/70 bg-surface/50 px-1.5 py-0.5 text-[10.5px] text-ink-muted"
+                        >
+                          <span className="flex size-3 items-center justify-center opacity-75"><runtime.Glyph /></span>
+                          <span className="max-w-24 truncate">{member.name}</span>
+                        </span>
+                      )
+                    })}
                   </div>
                 )}
               </>
@@ -516,14 +560,19 @@ export function AgentTeamRunDetails({
         )}
 
         {/* Pipeline Active or Selected Step Detail */}
-        {run.mode === 'pipeline' && showCollabBody && focusedPipelineStep && (
+        {run.mode === 'pipeline' && showCollabBody && inspectedStep && (
           <div className="border-t border-edge p-2">
-            <StepDetailBox
-              step={focusedPipelineStep}
+            <TeammateInspector
+              step={inspectedStep}
+              stateBadge={stepStateBadge(inspectedStep.state)}
               runSlotId={run.slotId}
-              workspacePath={run.workspacePath}
+              project={project}
+              workspacePath={run.cwd}
+              fallbackWorkspacePath={run.workspacePath}
+              renderMarkdownContent={renderMarkdownContent}
               onOpenFile={onOpenFile}
               onOpenWorktreeSlot={onOpenWorktreeSlot}
+              onClose={() => setUserStepPick(null)}
             />
           </div>
         )}
@@ -572,7 +621,7 @@ export function AgentTeamRunDetails({
         </div>
       )}
 
-      {run.error && (
+      {run.error && !errorShownInInspector && (
         <div role="alert" className="rounded-lg border border-danger/30 bg-danger/8 p-2.5 text-xs text-danger break-words">
           {run.error}
         </div>

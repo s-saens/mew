@@ -513,6 +513,8 @@ export function AgentTeamSessionView({
                         <div className="p-3">
                           <AgentTeamRunDetails
                             run={run}
+                            team={teams.find(candidate => candidate.id === run.teamId) ?? team}
+                            project={project}
                             now={now}
                             onUpdated={onRunUpdated}
                             onOpenFile={onOpenFile}

@@ -179,7 +179,7 @@ import { formatTime } from '../utils/agent-time'
 import { waitingMessages, type WaitingMessage } from '../utils/agent-waiting-messages'
 import { messageName, messageWords } from '../utils/agent-history-display'
 import { AgentGridLayoutToggle, AgentSessionGrid, AgentSessionHeading, WorktreeSlotBadge, slotNotice, labelOf, projectSectionLabel, sessionTitle, type AgentGridSection, type AgentTabInfo as TabInfo } from './agent-session-grid'
-import { AgentTeamPickerPopup, AgentTeamRunPopup, teamRunHeadline } from './agent-team-panel'
+import { AgentTeamPickerPopup, AgentTeamRunPopup, teamRunGridPreview } from './agent-team-panel'
 import { AgentTeamSessionView } from './agent-team-session-view'
 import { AgentTeamGlyph } from './agent-team-icons'
 import { DEFAULT_TEAM_ICON, type AgentTeamConfig, type AgentTeamRun } from '../../shared/agent-teams'
@@ -1778,7 +1778,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         : latest.state === 'succeeded' ? 'done'
         : null
       const answer = latest.state === 'running'
-        ? teamRunHeadline(latest)
+        ? teamRunGridPreview(latest)
         : latest.state === 'waiting_approval'
           ? ''
           : (latest.error || latest.finalSummary || latest.steps.at(-1)?.summary || '')
