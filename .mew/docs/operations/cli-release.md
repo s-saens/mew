@@ -1,7 +1,7 @@
 ---
 title: "Unified GitHub Releases and Standalone Installers"
 description: "Release procedure for unified vX.Y.Z GitHub Releases, standalone CLI launcher, curl, PowerShell, and Termux installers, platform archives, and the Windows setup wizard. Covers immutable assets, native Windows x64 and ARM64 checks, and clean-host acceptance."
-updated: "2026-12-23"
+updated: "2027-01-02"
 상위파일:
   - "../../../docs/deployment/native.md"
   - "../development/cli-distribution.md"
@@ -15,7 +15,7 @@ The [shell installation](../development/shell-installation.md), PowerShell insta
 
 Runtime production dependencies include the pinned embedded Postgres distribution and its platform binary package where available. Preserve their bundled licenses and notices. Verify executable version checks and a fresh private cluster on hosts that provision managed Postgres. Verify relaunch, data preservation, and explicit external `DATABASE_URL` use. The native Windows preview uses an external connection for document databases. The [managed Postgres contract](../development/managed-postgres.md) owns storage and lifecycle.
 
-`server/release-runtime.ts` prepares the prebuilt `dist/`, server, shared sources, and workspace packages in a separate temporary directory. It converts TypeScript to JS and adjusts relative imports, child worker paths, package exports, and JSON import attributes. After separately installing production dependencies, it actually loads node-pty, node-datachannel, and the speech runtime sherpa-onnx-node, and checks the tmux helper and shared package imports. oxlint is a production dependency because the server's code checking feature uses it.
+`server/release-runtime.ts` prepares the prebuilt `dist/`, server, shared sources, and workspace packages in a separate temporary directory. It converts TypeScript to JS and adjusts relative imports, child worker paths, package exports, and JSON import attributes. After separately installing production dependencies, it actually loads node-pty, node-datachannel, and the speech runtime sherpa-onnx-node, and checks the tmux helper and shared package imports. oxlint is a production dependency because the server's code checking feature uses it. Modules under `server/` that only the Vite build or release tooling loads are listed in `EXCLUDED_RUNTIME_FILES`; add new ones there, since they may import sources the archive omits.
 
 OS-specific binaries from the official [tmux-builds v3.7c](https://github.com/tmux/tmux-builds/releases/tag/v3.7c) are checked against pinned SHA-256 hashes and included as `bin/tmux`. Linux binaries use upstream static builds; macOS binaries may depend only on system libraries. The upstream license archive, sources, origins, and hashes are preserved together in `notices/tmux/`. npm dependencies' own license files are also retained in runtime node_modules.
 

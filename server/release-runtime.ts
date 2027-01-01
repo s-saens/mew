@@ -18,7 +18,7 @@ const RESOURCE = /\.(?:ts|tsx|js|mjs|cjs|json|css|svg|txt|png|webp|woff2?|ttf|wa
 const SKILL_RESOURCE = /\.(?:md|ya?ml|py|txt|json|png|svg|tsv|csv|toml)$/
 const EXCLUDED = /(?:^|\/)(?:\.[^/]+|node_modules|dist|target|build|runtime|fixtures)(?:\/|$)|(?:\.test|\.browser\.test|-fixture)\.[^/]+$|\.d\.(?:ts|mts)$/
 const SOURCE_DIRS = ['server', 'shared', 'packages', 'resources/help', 'resources/skills', 'resources/skills/.vendor']
-const EXCLUDED_RUNTIME_FILES = new Set(['browser-dependencies.ts', 'dom-browser.ts', 'browser-dom-history.ts', 'release-runtime.ts', 'release-herdr.ts', 'release-tmux.ts', 'release-psmux.ts', 'release-windows-verify.ts'])
+const EXCLUDED_RUNTIME_FILES = new Set(['browser-dependencies.ts', 'dom-browser.ts', 'browser-dom-history.ts', 'release-runtime.ts', 'release-herdr.ts', 'release-tmux.ts', 'release-psmux.ts', 'release-windows-verify.ts', 'webhook-guide-plugin.ts'])
 
 export interface RuntimeManifest {
   version: string
