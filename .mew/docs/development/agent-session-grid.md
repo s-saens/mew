@@ -155,6 +155,8 @@ The agent sets its title with the `set_session_title` tool of the `mew-edit` MCP
 
 A name taken from the first question uses its first line with words, up to 24 characters, so a line that holds only an image does not become the name. References stay whole within the ledger's 200-character limit. Names that older versions saved with a cut reference are derived again from the conversation; until it is available, a file icon replaces the cut part.
 
+A reconnecting view restores only the latest turns, so its first visible question may not be the conversation's first. Such a view (`usersBefore > 0`) names a tab only while it still carries the runtime name; a view with the whole conversation sets the actual first question. Otherwise two screens with different ranges would keep overwriting each other's name in the account ledger.
+
 ## Shortcuts and gestures
 
 - `Ctrl/Cmd+1`–`9` opens the session with that number. With grid focus, plain `1`–`9` activates the numbered card’s message button. Only the floating composer appears, and that card glows in the accent color.

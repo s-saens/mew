@@ -2569,9 +2569,10 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }, [])
 
   // 대화에서 뽑은 이름 — 사람이 직접 붙인 이름은 건드리지 않는다(불러온 세션 제목도 여기로 온다)
-  const setTabLabel = useCallback((id: string, label: string, targetWs: string | null = workspacePath) => {
+  const setTabLabel = useCallback((id: string, label: string, partial: boolean, targetWs: string | null = workspacePath) => {
     const update = isMainWs(targetWs) ? setTabs : (targetWs ? otherSnapshotsRef.current[targetWs]?.setTabs : undefined)
-    update?.((prev) => withAutoLabel(prev, id, label))
+    update?.((prev) => withAutoLabel(prev, id, label,
+      partial ? runtimeOf(prev.find(tab => tab.id === id)?.runtime ?? DEFAULT_RUNTIME_ID).label : undefined))
   }, [workspacePath, isMainWs])
 
   const renameTab = useCallback((id: string, label: string) => {
@@ -2851,7 +2852,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               otherProjectApi={owner?.api}
               workspaceTree={isMain ? workspaceTree : undefined}
               focusedFilePath={isMain ? focusedFilePath : null}
-              onLabel={(id, label) => setTabLabel(id, label, targetWs)}
+              onLabel={(id, label, partial) => setTabLabel(id, label, partial, targetWs)}
               onInfo={(id, runtime, cwd, info) => setTabInfo(id, runtime, cwd, info, targetWs)}
               onItems={sessionStore.set}
               onQueue={(owner ? owner.sessionQueues : sessionQueues).set}
@@ -3697,7 +3698,8 @@ function AgentSessionView({
   otherProjectApi?: Pick<WorkspaceClient, 'fetchTree' | 'fetchFullTree' | 'searchWorkspaceMentionPaths'>
   workspaceTree?: TreeNode[]
   focusedFilePath: string | null
-  onLabel: (tabId: string, label: string) => void
+  /** `partial`: earlier questions are not loaded, so the label is not from the first one. */
+  onLabel: (tabId: string, label: string, partial: boolean) => void
   onInfo: (tabId: string, runtime: string, cwd: string, info: TabInfo) => void
   onItems: (tabId: string, items: Item[]) => void
   /** Waiting messages while they are known here, otherwise null. */
@@ -4860,8 +4862,8 @@ function AgentSessionView({
 
   // 탭 줄이 그리는 값(이름·진행 중)은 여기서 밀어 올린다 — 안 보고 있는 탭도 살아 있어야 한다
   useEffect(() => {
-    onLabel(tabId, labelOf(items))
-  }, [items, onLabel, tabId])
+    onLabel(tabId, labelOf(items), usersBefore > 0)
+  }, [items, onLabel, tabId, usersBefore])
 
   const currentAccessIssue = meta ? meta.accessIssue : lastAccessError?.type === 'error' ? lastAccessError.accessIssue : null
   const busy = meta?.busy ?? false

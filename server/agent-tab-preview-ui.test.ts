@@ -20,7 +20,7 @@ class Socket {
  static OPEN=1;static CLOSED=3;readyState=0;
  constructor(url){this.tab=new URL(url).searchParams.get('tab');window.socketAttempts[this.tab]=(window.socketAttempts[this.tab]??0)+1;window.sockets[this.tab]=this;setTimeout(()=>{this.readyState=1;this.onopen?.()},10)}
  emit(event){this.onmessage?.({data:JSON.stringify(event)})}
- finish(){const sessionId=this.tab+'-session',events=[message('user','Authoritative '+this.tab+' question'),message('agent','Authoritative '+this.tab+' answer')];this.emit({type:'history',page:{generation:'live-'+this.tab,sessionId,start:0,end:events.length,total:events.length,usersBefore:0,mode:'replace',events,controls:[]}});this.emit({type:'meta',meta:{sessionId,startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:null,canLoad:true,canList:true}})}
+ finish(usersBefore=0){const sessionId=this.tab+'-session',events=[message('user','Authoritative '+this.tab+' question'),message('agent','Authoritative '+this.tab+' answer')];this.emit({type:'history',page:{generation:'live-'+this.tab,sessionId,start:0,end:events.length,total:events.length,usersBefore,mode:'replace',events,controls:[]}});this.emit({type:'meta',meta:{sessionId,startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:null,canLoad:true,canList:true}})}
  send(raw){window.messages.push({tab:this.tab,...JSON.parse(raw)})}
  close(){this.readyState=3;this.onclose?.()}
 }
@@ -181,6 +181,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     assert.equal(await chat.getByText('Authoritative third question', { exact: true }).isVisible(), true)
     assert.equal(maxInFlight, 2)
     assert.deepEqual([...requests].sort(), ['first', 'second', 'third'], 'terminal tabs do not request saved agent transcripts')
+    // Another screen already named the tab. This one restores only the latest turns and must not rename it in the shared ledger.
+    const savedName = (): string => tabState.tabs[0]!.label
+    await page.goto('about:blank') // The old page must not save its tabs over this ledger.
+    tabState = { tabs: [{ ...tabs[0]!, id: 'named', label: 'First question', renamed: false, sessionIds: { [JSON.stringify(['codex', '/workspace'])]: 'named-session' } }], activeId: 'named' }
+    await page.goto('http://mew-tab-preview.test/')
+    await page.waitForFunction('window.sockets.named?.readyState===1')
+    await page.evaluate('window.sockets.named.finish(1)')
+    await cards.getByText('Authoritative named question', { exact: true }).waitFor()
+    await page.waitForTimeout(100)
+    assert.equal(savedName(), 'First question', 'a partly restored conversation keeps the saved name')
+    await page.evaluate('window.sockets.named.finish(0)')
+    for (let attempt = 0; savedName() !== 'Authoritative named ques…' && attempt < 100; attempt++) await page.waitForTimeout(20)
+    assert.equal(savedName(), 'Authoritative named ques…', 'a whole conversation names the tab from its first question')
     assert.deepEqual(errors, [])
     t.diagnostic(`${width}px: unopened transcript prefetch, read-only first visit, and authoritative replacement verified`)
     await page.close()

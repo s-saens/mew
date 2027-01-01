@@ -16,6 +16,16 @@ test('사람이 붙인 이름은 대화에서 뽑은 이름이 덮지 않는다'
   assert.equal(withAutoLabel(tabs, 'none', '아무거나'), tabs, '없는 탭이면 그대로 둔다')
 })
 
+test('대화를 끝쪽만 불러온 창은 이미 붙은 이름을 덮지 않는다', () => {
+  const unnamed = [{ id: 'a', label: 'Claude', runtime: 'claude' }]
+  const partial = withAutoLabel(unnamed, 'a', '둘째 질문', 'Claude')
+  assert.equal(partial[0].label, '둘째 질문', '이름이 없으면 보이는 질문이라도 붙인다')
+
+  const whole = withAutoLabel(partial, 'a', '첫 질문')
+  assert.equal(whole[0].label, '첫 질문', '처음부터 불러온 창이 바로잡는다')
+  assert.equal(withAutoLabel(whole, 'a', '둘째 질문', 'Claude'), whole, '두 창이 번갈아 덮어쓰지 않는다')
+})
+
 test('선택한 런타임 이름은 빈 대화 이벤트로 바뀌지 않는다', () => {
   const tabs = [{ id: 'a', label: 'Codex', renamed: true }]
   assert.equal(withAutoLabel(tabs, 'a', ''), tabs)

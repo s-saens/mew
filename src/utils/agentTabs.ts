@@ -73,10 +73,15 @@ export function withSessionId(
   })
 }
 
-/** 대화에서 뽑은 이름을 얹는다 — 사람이 직접 붙인 탭은 그대로 둔다 */
-export function withAutoLabel(tabs: AgentTab[], id: string, label: string): AgentTab[] {
+/**
+ * 대화에서 뽑은 이름을 얹는다 — 사람이 직접 붙인 탭은 그대로 둔다.
+ * 대화를 끝쪽만 불러온 창은 진짜 첫 질문을 모르므로 `unnamed`(런타임 이름)를 넘겨 아직 이름 없는 탭에만 붙인다.
+ * 안 그러면 불러온 범위가 다른 두 창이 계정 장부의 이름을 끝없이 서로 덮어쓴다.
+ */
+export function withAutoLabel(tabs: AgentTab[], id: string, label: string, unnamed?: string): AgentTab[] {
   const tab = tabs.find((t) => t.id === id)
   if (!tab || !label || tab.renamed || tab.label === label) return tabs
+  if (unnamed !== undefined && tab.label !== unnamed) return tabs
   return tabs.map((t) => (t.id === id ? { ...t, label } : t))
 }
 
