@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Project command button"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-22"
+updated: "2027-01-02"
 status_hash: "11b4825abce468fc30154b3c9ff1e214231099d5c6effbd50778959e7f752969"
 files: ["src/components/CommandButtonMenu.tsx", "src/components/CommandButtonResultPopup.tsx", "src/components/SessionTerminalPopup.tsx", "server/cmdButtons.ts", "server/command-button-results.ts"]
 commits: []
-description: "Project command menu, root-isolated hc runs, source launcher restarts across terminal exit, live terminals and saved execution history, stop behavior, found servers and APKs, delivery actions, recovery, shortcuts, and the repository All and Mewlink Deploy command paths."
+description: "Project command menu, root-isolated hc runs, source launcher restarts across terminal exit, live terminals and saved execution history, stop behavior, found servers and APKs, delivery actions, recovery, shortcuts, and the repository Android Build, All, and Mewlink Deploy command paths."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -38,6 +38,8 @@ description: "Project command menu, root-isolated hc runs, source launcher resta
 - Do not display internal project identifiers such as `.workspace` at the top of the list.
 - The list uses the same shared `ActionMenuSurface` header style as the hamburger and project menus. Width, font, row height, spacing, and focus indicators follow the [shared UI contract](../../development/ui-overlays.md#dropdowns-and-selection-components).
 - Restore previously saved file explorer command tabs as the file explorer.
+
+The repository’s `Android Build (Debug APK)` button runs `assembleDebug` with the first Gradle wrapper it finds in `apps/android` or `android`. If neither exists, it reports both expected paths and exits with an error.
 
 The repository’s `All` and `Mewlink Deploy` commands use the sibling `../mew-link` checkout. After deployment, `All` resumes in the IDE directory. See the deployment prerequisites (private `mew-link/docs/operations/remote-central.md`).
 

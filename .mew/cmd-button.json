@@ -10,6 +10,11 @@
       "oneShot": true
     },
     {
+      "name": "Android Build (Debug APK)",
+      "command": "(for dir in apps/android android; do if [ -f \"$dir/gradlew\" ]; then cd \"$dir\" && sh ./gradlew assembleDebug; exit $?; fi; done; echo 'Android project missing. Expected apps/android/gradlew or android/gradlew.' >&2; exit 1)",
+      "oneShot": true
+    },
+    {
       "name": "Mewlink Deploy",
       "command": "(cd ../mew-link && npm run deploy)"
     },
