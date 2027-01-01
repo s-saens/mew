@@ -2,10 +2,8 @@
 title: "0230 — Open project apps in the user's browser"
 description: "Records the choice to serve command-reported apps through an authenticated single-port or Mewlink connection, retire host Chrome and its login screens, and use provider-supported user-browser sign-in."
 status: accepted
-extendedBy:
-  - 0310-dedicated-app-origins.md
 created: "2026-12-01"
-updated: "2027-01-01"
+updated: "2026-12-01"
 ---
 
 ## Context
@@ -20,4 +18,4 @@ This supersedes the host-browser choices in [0146](0146-native-browser-video-and
 
 ## Alternatives and consequences
 
-DOM mirroring and video streaming both require a second browser to render the project. A separate per-app port or wildcard hostname on the direct host would require additional tunnel or DNS configuration. [ADR 0310](0310-dedicated-app-origins.md) later offers the wildcard hostname as an option. The chosen transports let a user open an app with one click. The direct path has a URL compatibility layer, Mewlink needs centrally provisioned preview origins, and a hard-coded OAuth loopback redirect still follows the browser that receives it. A provider or CLI that requires an actual host browser needs its own supported sign-in method.
+DOM mirroring and video streaming both require a second browser to render the project. A separate per-app port or wildcard hostname on the direct host would require additional tunnel or DNS configuration. The chosen transports let a user open an app with one click. The direct path has a URL compatibility layer, Mewlink needs centrally provisioned preview origins, and a hard-coded OAuth loopback redirect still follows the browser that receives it. A provider or CLI that requires an actual host browser needs its own supported sign-in method.

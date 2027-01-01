@@ -1,6 +1,6 @@
 ---
 title: "Project delivery pipelines implementation"
-description: "Records delivery pipelines, command-menu results, app tabs, login and automatic return to /p:PORT shortcuts, dedicated app origins, retirement of the host browser, and local verification."
+description: "Records delivery pipelines, command-menu results, app tabs, login and automatic return to /p:PORT shortcuts, retirement of the host browser, and local verification."
 created: "2026-11-11"
 updated: "2027-01-01"
 ---
@@ -64,11 +64,3 @@ TypeScript, documentation checks and diff checks passed. Repository lint passed 
 Direct browser visits previously ended with a plain HTTP 403 when signed out. The [preview entry](../development/app-preview.md#direct-and-tunneled-connections) now shows the standard login screen and resumes after sign-in. Chromium exercised the real password form and session cookie against an isolated host. A wrong password sent no request to the local app. Successful login opened the requested page with its query and fragment. Clearing cookies and reloading brought back the login screen. A separate test simulated a direct Mewlink callback and verified the return URL.
 
 Thirty of 31 focused tests passed. The startup grouping test reported eager loading of `shared/agent-notification-rules.ts`. An isolated copy of the previous commit, `0ee88d2e`, reproduced the same failure. TypeScript and lint passed with existing lint warnings. No production build, deployment, restart or live central login was performed.
-
-### Dedicated app origins
-
-A document editor on port 4321 reported `Cannot read properties of null (reading 'body')` through `/p:4321`. It edits pages in child frames, which the sandboxed preview puts on separate origins. [Dedicated app origins](../development/app-preview.md#dedicated-app-origins) now offer an optional address per port.
-
-Against an isolated Mew host, the running editor showed the same error in the frame and loaded both resume pages on its own origin. That check blocked write requests to the editor. Chromium tests over TLS covered written and loaded child frames, local storage, cookies, a WebSocket on a path Mew also uses, the query and fragment, and sign-in after the login ended. Request-level tests covered ticket reuse, port mismatches, credential and proxy headers, cache headers, logout and an invalid template.
-
-All 16 preview tests, TypeScript and lint on the changed files passed. Wildcard DNS, the tunnel route and the production setting are not applied. No production build, deployment or restart took place.

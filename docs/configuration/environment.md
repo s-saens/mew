@@ -1,7 +1,7 @@
 ---
 title: "Server environment variables and CLI settings"
 description: "Covers host configuration file precedence, environment variables, optional workload profiling, search read trials, optional History parsing and local shared MCP relay selection, data locations, canonical and legacy Mewlink origins, OAuth, and prebuilt CLI options. Development documentation owns the module initialization contract."
-updated: "2027-01-01"
+updated: "2026-12-17"
 상위파일: "MOC.md"
 ---
 
@@ -28,7 +28,6 @@ The server configuration file is `~/.config/mew/config.env` on Linux and macOS (
 | `MEW_AGENT_MEMORY_SCOPE` | `auto` | Applies ACP and CLI task memory limits through the installed systemd slice. `required` refuses execution if it is not installed; `off` disables only OS limits. [Installation and memory protection](../operations/agent-memory.md) |
 | `MEW_REMOTE_ORIGIN` | `https://link.mew.run` | Central HTTPS origin for new remote registrations. After registration, the saved origin is used. Existing `mew.run` and `mew.saens.kr` registrations are maintained through the central service's support for allowed previous origins. To switch to an arbitrary service, unregister and register again. Central service operations (private `mew-link/docs/operations/remote-central.md`) |
 | `MEW_TEAM_PORT` | 5000 | Server port |
-| `MEW_PREVIEW_ORIGIN` | Unset | [Address for each app port](../guides/browser.md#give-each-app-its-own-address), such as `https://p{port}.example.com`. Requires wildcard DNS that reaches Mew. Unset opens apps in an isolated frame |
 | `MEW_BIND` | `127.0.0.1` | Address the server listens on. The published default is loopback; specify an exposed address only when direct LAN access is essential. Keep server deployments on `127.0.0.1` behind an HTTPS proxy or tunnel |
 | `MEW_COLLAB_RUST` | Unset (=JS Yjs) | If `1`, uses Rust (yrs) for collaboration room state — run `npm run build:native` first ([Collaboration rooms](../../.mew/docs/development/collaboration.md)) |
 | `DATABASE_URL` | Unset | Postgres for `/db`. If unset or unreachable, only the `/db` API returns 503 |
