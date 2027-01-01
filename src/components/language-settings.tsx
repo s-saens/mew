@@ -7,14 +7,14 @@ import { LOCALES, LOCALE_NAMES, useI18n, type Locale } from '../i18n'
 import { dictationLanguageChoice, saveDictationLanguageChoice, type DictationLanguageChoice } from '../utils/dictation-language'
 import { requestAgentGuidance } from './agent-guidance-settings'
 
-const group = 'flex flex-col gap-2 border-t border-edge pt-3 first:border-t-0 first:pt-0'
+export const settingsGroup = 'flex flex-col gap-2 border-t border-edge pt-3 first:border-t-0 first:pt-0'
 
 /** Each language in its own words, so it can be found from any screen language. */
 const nativeName = (locale: string) => LOCALE_NAMES[locale as Locale]
   ?? LOCALE_NAMES[locale.slice(0, 2) as Locale]
   ?? new Intl.DisplayNames([locale], { type: 'language' }).of(locale.slice(0, 2))!
 
-function LanguageRow({ label, portalContainer, ...field }: {
+export function SettingsSelectRow({ label, portalContainer, ...field }: {
   label: string
   value: string
   options: { value: string; label: string; disabled?: boolean }[]
@@ -61,11 +61,11 @@ function AgentLanguages({ portalContainer }: { portalContainer: HTMLElement | nu
     : option === 'agent' || option === 'inherit' && key === 'documentLanguage' ? uiText('답변 언어에 따름')
       : option === 'inherit' ? uiText('지정 안 함')
         : nativeName(option === 'zh' ? 'zh-CN' : option)
-  return <div role="group" aria-label={uiText('에이전트')} className={group}>
+  return <div role="group" aria-label={uiText('에이전트')} className={settingsGroup}>
     <div className="text-xs font-semibold">{uiText('에이전트')}</div>
     {languageGuidanceKeys.map(key => {
       const value = data?.settings[key] ?? ''
-      return <LanguageRow key={key} label={labels[key]} value={value} disabled={!data || saving} portalContainer={portalContainer} onChange={next => void update(key, next)}
+      return <SettingsSelectRow key={key} label={labels[key]} value={value} disabled={!data || saving} portalContainer={portalContainer} onChange={next => void update(key, next)}
         options={[
           ...(value === 'custom' ? [{ value, label: uiText('직접 편집한 지침'), disabled: true }] : []),
           ...Object.keys(guidanceOptions[key]).map(option => ({ value: option, label: optionLabel(key, option) })),
@@ -75,9 +75,9 @@ function AgentLanguages({ portalContainer }: { portalContainer: HTMLElement | nu
   </div>
 }
 
-function DictationLanguageField({ portalContainer }: { portalContainer: HTMLElement | null }) {
+export function DictationLanguageField({ label = uiText('음성 입력'), portalContainer }: { label?: string; portalContainer: HTMLElement | null }) {
   const [choice, setChoice] = useState(dictationLanguageChoice)
-  return <LanguageRow label={uiText('음성 입력')} value={choice} portalContainer={portalContainer}
+  return <SettingsSelectRow label={label} value={choice} portalContainer={portalContainer}
     options={[{ value: 'auto', label: uiText('자동 인식') }, ...DICTATION_LANGUAGES.map(value => ({ value, label: nativeName(value) }))]}
     onChange={value => { saveDictationLanguageChoice(value as DictationLanguageChoice); setChoice(value as DictationLanguageChoice) }} />
 }
@@ -86,8 +86,8 @@ function DictationLanguageField({ portalContainer }: { portalContainer: HTMLElem
 export function LanguageSettings({ agent, dictation, portalContainer }: { agent: boolean; dictation: boolean; portalContainer: HTMLElement | null }) {
   const { locale, setLocale } = useI18n()
   return <div className="flex flex-col gap-3">
-    <div className={group}>
-      <LanguageRow label={uiText('화면')} value={locale} portalContainer={portalContainer}
+    <div className={settingsGroup}>
+      <SettingsSelectRow label={uiText('화면')} value={locale} portalContainer={portalContainer}
         options={LOCALES.map(value => ({ value, label: LOCALE_NAMES[value] }))} onChange={value => setLocale(value as Locale)} />
       {dictation && <DictationLanguageField portalContainer={portalContainer} />}
     </div>

@@ -13,7 +13,8 @@ process.on('message', message => {
   } else {
     const { bytes, rate, language } = streams.get(message.id)
     process.send({ type: 'text', id: message.id, text: ` ${bytes}@${rate} ${language}` })
-    // The second argument is the correction model.
+    // The second argument is the correction model, the third the device.
+    if (process.argv[4] === 'cuda') console.error('Available providers: CPU. Fallback to cpu!')
     if (process.argv[3]) process.send({ type: 'revise', id: message.id, before: `${bytes}`, after: path.basename(process.argv[3]) })
     process.send({ type: 'done', id: message.id })
   }

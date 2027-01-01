@@ -162,6 +162,7 @@ import { createPresenceHistoryRouter } from './presence-history-routes.ts'
 import { resetTreeWatchers, watchProjectTree } from './watcher.ts'
 import { measure, measureSync } from './perfMarks.ts'
 import { scanProfile, workload } from './workload-profile.ts'
+import { createDictationSettingsRouter } from './dictation-setup.ts'
 import { authOf, requireAuthenticated, requireRole, requireFeature, requireAnyFeature, seesEveryFile } from './reqAuth.ts'
 import { withWorkspaceUiSnapshot } from './workspace-ui-snapshot.ts'
 import { canReadUnboundDatabase, canUse, fileAccess, filterTreeForAccess, subtreeAccess, unrestrictedFiles } from './access-policy.ts'
@@ -589,6 +590,7 @@ export function createApiApp() {
 
   app.use('/user-ui', createUserUiRouter(handleError))
   app.use('/notifications', createNotificationsRouter(handleError))
+  app.use('/dictation/settings', createDictationSettingsRouter())
 
   // ── 프로젝트 폴더 생성·개명·삭제 (owner 전용) ──────────────────────────────
   // 삭제는 폴더를 통째로 지우는 되돌릴 수 없는 작업 — 클라이언트가 이름 타이핑 확인을 받고 호출한다.

@@ -11,6 +11,7 @@ import { WebSocket } from 'ws'
 import { DICTATION_WS_PATH, tidyTranscript, type DictationMessage } from '../shared/dictation.ts'
 import { attachDictationWebSocket } from './dictation.ts'
 import type { DictationModel } from './dictation-model.ts'
+import { createDictationSetup } from './dictation-setup.ts'
 
 test('tidying removes hesitation sounds and spacing noise but keeps real words', () => {
   assert.equal(tidyTranscript(' 음, 이 함수를  어 고쳐 주세요. '), '이 함수를 고쳐 주세요.')
@@ -41,18 +42,27 @@ async function fixture(t: TestContext, { corrupt = false, authorize, correct = f
   }).listen(0, '127.0.0.1')
   await once(origin, 'listening')
   const model: DictationModel = {
-    name: 'fixture', url: `http://127.0.0.1:${(origin.address() as { port: number }).port}/`,
+    name: 'fixture', label: 'Live', url: `http://127.0.0.1:${(origin.address() as { port: number }).port}/`,
     files: Object.entries(files).map(([name, data]) => ({ name, size: data.length, sha256: createHash('sha256').update(data).digest('hex') })),
   }
   const server = http.createServer()
-  const correctionModel = correct ? { ...model, name: 'correction' } : null
-  attachDictationWebSocket(server, { directory, model, correctionModel, authorize, workerUrl: new URL('./fixtures/dictation-worker.mjs', import.meta.url) })
+  const named = (name: string): DictationModel => ({ ...model, name, label: name })
+  const setup = createDictationSetup({
+    directory, file: path.join(directory, '..', `${path.basename(directory)}.json`), correction: correct ? 'cohere-nano' : 'off',
+    models: {
+      live: model, 'cohere-nano': named('correction'), 'qwen3-asr': named('qwen'),
+      gpuRuntime: { ...named('runtime'), prepare: folder => fs.rename(path.join(folder, 'tokens.txt'), path.join(folder, 'prepared')) }, gpuLive: named('gpu-live'),
+    },
+    gpu: async () => ({ name: 'Fixture GPU', problem: null }),
+  })
+  attachDictationWebSocket(server, { setup, authorize, workerUrl: new URL('./fixtures/dictation-worker.mjs', import.meta.url) })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = `ws://127.0.0.1:${(server.address() as { port: number }).port}${DICTATION_WS_PATH}`
   t.after(async () => {
     server.close(); origin.close()
     await fs.rm(directory, { recursive: true, force: true })
+    await fs.rm(`${directory}.json`, { force: true })
   })
   const open = async () => {
     const ws = new WebSocket(address), frames: DictationMessage[] = []
@@ -67,7 +77,7 @@ async function fixture(t: TestContext, { corrupt = false, authorize, correct = f
     await client.closed
     return client.frames
   }
-  return { directory, address, open, install, downloads: () => downloads }
+  return { directory, setup, address, open, install, downloads: () => downloads }
 }
 
 test('the first use downloads and verifies the model once, even for simultaneous clients', async t => {
@@ -122,6 +132,39 @@ test('the correction model arrives in the background, and its corrections reach 
   await client.closed
   assert.deepEqual(client.frames, [{ type: 'text', text: ' 0@16000 ko-KR' }, { type: 'revise', before: '0', after: 'correction' }, { type: 'done' }])
   while (!(await fs.readdir(directory)).includes('correction')) await new Promise(resolve => setTimeout(resolve, 10))
+})
+
+test('chosen models are downloaded and used, and a GPU that does not work gives way to the CPU', async t => {
+  const { directory, setup, open, install } = await fixture(t, { correct: true })
+  const dictate = async () => {
+    const client = await open()
+    client.ws.send(JSON.stringify({ type: 'start', sampleRate: 16_000, language: 'ko-KR' })); client.ws.send(JSON.stringify({ type: 'stop' }))
+    await client.closed
+    return client.frames.flatMap(frame => frame.type === 'revise' ? [frame.after] : [])
+  }
+  await install()
+  assert.deepEqual(await dictate(), ['correction'])
+
+  await setup.save({ correction: 'qwen3-asr', device: 'gpu' })
+  assert.deepEqual(JSON.parse(await fs.readFile(`${directory}.json`, 'utf8')), { correction: 'qwen3-asr', device: 'gpu' })
+  assert.equal(setup.plan().gpu, false, 'the CPU works until the GPU files are complete')
+  let status = await setup.status()
+  assert.deepEqual(status.downloads.map(({ label }) => label), ['Live', 'runtime', 'gpu-live', 'qwen'])
+  while (status.downloads.some(({ state }) => state !== 'installed')) { await new Promise(resolve => setTimeout(resolve, 10)); status = await setup.status() }
+  assert.equal(status.gpu.bytes, 0)
+  assert.deepEqual(await fs.readdir(path.join(directory, 'runtime')), ['encoder.onnx', 'prepared'])
+
+  const { args, env } = setup.plan()
+  assert.deepEqual(args, [path.join(directory, 'gpu-live'), path.join(directory, 'qwen'), 'cuda', 'qwen3-asr'])
+  assert.equal(env.LD_PRELOAD, path.join(directory, 'runtime', 'libonnxruntime.so'))
+  t.mock.method(process.stderr, 'write', () => true)
+  assert.deepEqual(await dictate(), ['qwen'], 'the next recording uses the new choice')
+  while (!(await setup.status()).gpu.failed) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(setup.plan().args[2], 'cpu')
+
+  await setup.save({ correction: 'off', device: 'gpu' })
+  assert.equal(setup.plan().gpu, true, 'saving again retries the GPU')
+  assert.deepEqual(await dictate(), [])
 })
 
 test('a fourth speaker is refused and invalid requests are closed', async t => {

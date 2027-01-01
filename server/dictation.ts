@@ -1,88 +1,53 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import type { IncomingMessage, Server } from 'node:http'
 import type { Http2SecureServer } from 'node:http2'
-import { createRequire } from 'node:module'
-import os from 'node:os'
-import path from 'node:path'
 import type { Duplex } from 'node:stream'
+import { isDeepStrictEqual } from 'node:util'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { DICTATION_WS_PATH, isDictationLanguage, type DictationErrorCode, type DictationMessage, type DictationRequest, type SpokenLanguage } from '../shared/dictation.ts'
 import { watchSocketAccess } from './access-socket.ts'
-import { DATA_DIR } from './dataDir.ts'
-import { CORRECTION_MODEL, DICTATION_MODEL, dictationModelInstalled, downloadDictationModel } from './dictation-model.ts'
+import { dictationRuntimeInstalled, dictationSetup, type DictationPlan, type DictationSetup } from './dictation-setup.ts'
 import type { DictationWorkerMessage, DictationWorkerRequest } from './dictation-worker.ts'
 import { withWorkspaceUpgrade } from './reqAuth.ts'
 import { webSocketOriginAllowed } from './websocket-origin.ts'
 
 /** Recordings take turns in one process. Three kept up on a desktop CPU, a fourth fell seconds behind. */
 const MAX_STREAMS = 3
-/** Each loaded model holds about 1 GB, so smaller machines keep the live text as it is. */
-const CORRECTION_MEMORY = 6e9
 /** The loaded models hold about 2 GB; dictation comes in bursts. */
 const WORKER_IDLE_MS = 5 * 60_000
 /** A recording client sends audio every 50 ms, so silence this long means it is gone. */
 const CLIENT_IDLE_MS = 30_000
 
-/** Checked before the model download: platforms without a prebuilt runtime, such as Termux, never fetch it. */
-function runtimeInstalled(): boolean {
-  const platform = process.platform === 'win32' ? 'win' : process.platform
-  try { createRequire(import.meta.url).resolve(`sherpa-onnx-${platform}-${process.arch}`); return true } catch { return false }
-}
-
 type Session = { onMessage(message: DictationMessage): void; onDone(): void; onFail(): void }
 
 export function attachDictationWebSocket(server: Server | Http2SecureServer, {
   authorize,
-  directory = path.join(DATA_DIR, 'models'),
-  model = DICTATION_MODEL,
-  correctionModel = os.totalmem() >= CORRECTION_MEMORY ? CORRECTION_MODEL : null,
+  setup = dictationSetup,
   workerUrl = new URL('./dictation-worker.ts', import.meta.url),
 }: {
   authorize?: (req: IncomingMessage) => boolean
-  directory?: string
-  model?: typeof DICTATION_MODEL
-  correctionModel?: typeof DICTATION_MODEL | null
+  setup?: DictationSetup
   workerUrl?: URL
 } = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   const sessions = new Map<number, Session>()
   let worker: ChildProcess | null = null, idleTimer: NodeJS.Timeout | undefined, sequence = 0
-  let download: { promise: Promise<void>; listeners: Set<(percent: number) => void> } | null = null
-  let correctionDownload: Promise<void> | null = null
-
-  function installModel(onPercent: (percent: number) => void): Promise<void> {
-    if (!download) {
-      const listeners = new Set<(percent: number) => void>()
-      let last = -1
-      download = {
-        listeners,
-        promise: downloadDictationModel(directory, percent => {
-          if (percent === last) return
-          last = percent
-          for (const listener of listeners) listener(percent)
-        }, model).finally(() => { download = null }),
-      }
-    }
-    download.listeners.add(onPercent)
-    return download.promise
-  }
-
-  /** Dictation works without this model, so it arrives in the background and a failure only waits for the next recording. */
-  function installCorrectionModel() {
-    if (!correctionModel || correctionDownload || dictationModelInstalled(directory, correctionModel)) return
-    correctionDownload = downloadDictationModel(directory, () => {}, correctionModel)
-      .catch(error => console.error('[mew:dictation] Correction model download failed:', error))
-      .finally(() => { correctionDownload = null })
-  }
+  let plan: DictationPlan | null = null
 
   function post(message: DictationWorkerRequest) {
     if (!worker) {
+      const { args, env, gpu } = plan = setup.plan()
       // The model paths are the only input; the child needs none of the server's credentials.
-      const child = fork(workerUrl, [path.join(directory, model.name), correctionModel ? path.join(directory, correctionModel.name) : ''], {
-        stdio: ['ignore', 'ignore', 'inherit', 'ipc'], serialization: 'advanced', execArgv: [],
-        env: { PATH: process.env.PATH, ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}) },
+      const child = fork(workerUrl, args, {
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced', execArgv: [],
+        env: { PATH: process.env.PATH, ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}), ...env },
       })
       worker = child
+      child.stderr!.on('data', (chunk: Buffer) => {
+        process.stderr.write(chunk)
+        // sherpa-onnx goes on without the GPU and only says so here.
+        if (gpu && /fallback to cpu/i.test(chunk.toString())) setup.reportGpuFailure()
+      })
       child.on('message', (event: DictationWorkerMessage) => {
         const session = sessions.get(event.id)
         if (event.type === 'text') session?.onMessage({ type: 'text', text: event.text })
@@ -92,6 +57,7 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
       const ended = () => {
         if (worker !== child) return
         worker = null
+        if (gpu) setup.reportGpuFailure()
         clearTimeout(idleTimer)
         const failed = [...sessions.values()]
         sessions.clear()
@@ -104,14 +70,16 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
     worker.send(message, () => {})
   }
 
+  function stopWorker() {
+    // Detach first: a dictation starting before the exit event needs a new process.
+    const child = worker
+    worker = null
+    child?.kill()
+  }
+
   function release() {
     clearTimeout(idleTimer)
-    if (!sessions.size) idleTimer = setTimeout(() => {
-      // Detach first: a dictation starting before the exit event needs a new process.
-      const child = worker
-      worker = null
-      child?.kill()
-    }, WORKER_IDLE_MS).unref()
+    if (!sessions.size) idleTimer = setTimeout(stopWorker, WORKER_IDLE_MS).unref()
   }
 
   wss.on('connection', (ws: WebSocket) => {
@@ -121,11 +89,11 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
     const idle = setTimeout(() => ws.terminate(), CLIENT_IDLE_MS).unref()
 
     async function start(sampleRate: number, { language, detect = false }: SpokenLanguage) {
-      if (!runtimeInstalled()) { fail('unsupported'); return }
-      if (!dictationModelInstalled(directory, model)) {
+      if (!dictationRuntimeInstalled()) { fail('unsupported'); return }
+      if (!setup.ready()) {
         clearTimeout(idle)
         send({ type: 'download', percent: 0 })
-        try { await installModel(percent => send({ type: 'download', percent })) }
+        try { await setup.installLive(percent => send({ type: 'download', percent })) }
         catch (error) {
           console.error('[mew:dictation] Model download failed:', error)
           fail('download')
@@ -136,8 +104,11 @@ export function attachDictationWebSocket(server: Server | Http2SecureServer, {
         ws.close()
         return
       }
-      installCorrectionModel()
+      // Dictation works without the rest, so it arrives in the background.
+      setup.installMissing()
       if (sessions.size >= MAX_STREAMS) { fail('busy'); return }
+      // Changed settings and finished downloads take effect once nobody else is recording.
+      if (!sessions.size && !isDeepStrictEqual(plan, setup.plan())) stopWorker()
       id = ++sequence
       clearTimeout(idleTimer)
       sessions.set(id, {

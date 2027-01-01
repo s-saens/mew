@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { tidyTranscript, type DictationLanguage, type SpokenLanguage } from '../shared/dictation.ts'
-import { correctedText, correctionLanguage, paddedSeconds, worthCorrecting } from './dictation-corrector.ts'
+import { tidyTranscript, type DictationCorrection, type DictationLanguage, type SpokenLanguage } from '../shared/dictation.ts'
+import { correctedText, correctionLanguage, paddedSeconds, QWEN_TOKENS, worthCorrecting } from './dictation-corrector.ts'
 import { Transcriber } from './dictation-transcriber.ts'
 
 // Speech recognition runs in its own process: decoding blocks the event loop, and exiting is
@@ -37,8 +37,9 @@ interface Corrector {
   decodeAsync(stream: Stream): Promise<{ text: string; tokens: string[] }>
 }
 
-// The second path is empty on machines without the memory for both models.
-const [model, correctionModel] = process.argv.slice(2)
+// `server/dictation-setup.ts` decides these. The second path is empty when correction is off.
+const [model, correctionModel, provider, correction] = process.argv.slice(2) as [string, string, 'cpu' | 'cuda', DictationCorrection]
+const precision = provider === 'cuda' ? '' : '.int8'
 const { OnlineRecognizer, OfflineRecognizer } = createRequire(import.meta.url)('sherpa-onnx-node') as {
   OnlineRecognizer: new (config: object) => Recognizer
   OfflineRecognizer: { createAsync(config: object): Promise<Corrector> }
@@ -47,14 +48,14 @@ const recognizer = new OnlineRecognizer({
   featConfig: { sampleRate: 16_000, featureDim: 80 },
   modelConfig: {
     transducer: {
-      encoder: path.join(model, 'encoder.int8.onnx'),
-      decoder: path.join(model, 'decoder.int8.onnx'),
-      joiner: path.join(model, 'joiner.int8.onnx'),
+      encoder: path.join(model, `encoder${precision}.onnx`),
+      decoder: path.join(model, `decoder${precision}.onnx`),
+      joiner: path.join(model, `joiner${precision}.onnx`),
     },
     tokens: path.join(model, 'tokens.txt'),
     // More threads barely speed up one stream; two leave the machine to the agents.
     numThreads: Math.min(2, os.availableParallelism()),
-    provider: 'cpu',
+    provider,
     debug: 0,
   },
 })
@@ -92,13 +93,25 @@ function loadCorrector() {
   corrector = OfflineRecognizer.createAsync({
     featConfig: { sampleRate: 16_000, featureDim: 80 },
     modelConfig: {
-      cohereTranscribe: {
-        encoder: path.join(correctionModel, 'encoder.onnx'),
-        decoder: path.join(correctionModel, 'decoder.onnx'),
-        language: 'en', usePunct: 1, useItn: 1,
+      ...correction === 'qwen3-asr' ? {
+        qwen3Asr: {
+          convFrontend: path.join(correctionModel, 'conv_frontend.onnx'),
+          encoder: path.join(correctionModel, 'encoder.int8.onnx'),
+          decoder: path.join(correctionModel, 'decoder.int8.onnx'),
+          tokenizer: path.join(correctionModel, 'tokenizer'),
+          maxTotalLen: 1024, maxNewTokens: QWEN_TOKENS,
+        },
+        tokens: '',
+      } : {
+        cohereTranscribe: {
+          encoder: path.join(correctionModel, 'encoder.onnx'),
+          decoder: path.join(correctionModel, 'decoder.onnx'),
+          language: 'en', usePunct: 1, useItn: 1,
+        },
+        tokens: path.join(correctionModel, 'tokens.txt'),
       },
-      tokens: path.join(correctionModel, 'tokens.txt'),
       numThreads: Math.min(2, os.availableParallelism()),
+      // Both models are int8, which a GPU runs slower than a CPU.
       provider: 'cpu',
       debug: 0,
     },
@@ -113,16 +126,16 @@ function correct(id: number, session: Session, transcript: string, final: boolea
     const from = session.corrected, seconds = samples.length / session.sampleRate
     session.corrected = Math.min(session.sent.length, tidyTranscript(transcript.slice(0, end), final).length)
     const before = session.sent.slice(from, session.corrected).trim(), { language } = session
-    if (!corrector || !language || !worthCorrecting(before, seconds)) continue
+    if (!corrector || !language || !worthCorrecting(correction, before, seconds)) continue
     session.corrections = corrections = corrections.then(async () => {
       const recognizer = await corrector
       if (!recognizer || sessions.get(id) !== session) return
       const stream = recognizer.createStream()
       stream.setOption('language', language)
-      const padded = new Float32Array(Math.round(paddedSeconds(seconds) * session.sampleRate))
+      const length = paddedSeconds(correction, seconds), padded = new Float32Array(Math.round(length * session.sampleRate))
       padded.set(samples)
       stream.acceptWaveform({ samples: padded, sampleRate: session.sampleRate })
-      const after = correctedText(before, await recognizer.decodeAsync(stream), paddedSeconds(seconds))
+      const after = correctedText(correction, before, await recognizer.decodeAsync(stream), length)
       if (after && sessions.get(id) === session) send({ type: 'revise', id, before, after })
     }).catch(error => console.error('[mew:dictation] Correction failed:', error))
   }
@@ -142,7 +155,7 @@ process.on('message', (message: DictationWorkerRequest) => {
     loadCorrector()
     sessions.set(message.id, {
       transcriber: transcribe(message, message.sampleRate), sampleRate: message.sampleRate,
-      language: correctionLanguage(message.language), sent: '', corrected: 0,
+      language: correctionLanguage(correction, message.language), sent: '', corrected: 0,
     })
     return
   }

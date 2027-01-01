@@ -7,6 +7,8 @@ status: "accepted"
 applicationStatus: "Implemented and verified locally; production build and server restart remain separate."
 partiallySupersedes:
   - "0304-local-streaming-dictation.md"
+partiallySupersededBy:
+  - "0308-dictation-settings-and-gpu.md"
 ---
 
 ## Context
@@ -20,7 +22,7 @@ Users reported that dictation loses much of its accuracy when they speak quietly
 - Cut speech without a pause within 16 seconds, at the longest gap between words and there at the quietest moment. Word times alone are up to half a second late and cut into the next word.
 - Add silence to every passage until it is twice as long. sherpa-onnx 2.0.4 stops this model after six tokens per second of audio, ignores the option that should change that, and so dropped the ends of sentences spoken without a break. A result that still reaches the limit is discarded.
 - Download the second model (555 MB) in the background of the first recording that lacks it. Until then, and after a failed download, dictation works without correction.
-- Use it only on machines with at least 6 GB of memory. There is no setting.
+- Use it only on machines with at least 6 GB of memory. There is no setting. ([ADR 0308](0308-dictation-settings-and-gpu.md) later added one.)
 - Leave the microphone settings as they are.
 
 ## Evidence

@@ -76,9 +76,14 @@ Click the terminal icon left of the model selector to enable **CLI Command Mode*
 
 Click the microphone between the clock and Send, then speak. On phones and tablets this closes the on-screen keyboard. Text appears at the cursor as you talk, and you can edit it at any time. When you pause or stop, Mew listens to that part again with a more accurate model and corrects it, which helps most when you speak quietly. Passages you have edited stay as they are, and undo brings back the first version. Send becomes Stop while recording; click it or press `Ctrl+Enter` to finish, then send the message yourself.
 
-Speech is recognized on the device running Mew and is never sent to an outside service or saved. The first use downloads a 683 MB speech model to that device; the button shows progress, and you click it again when the download finishes. The 555 MB correction model downloads in the background during your next recording, and corrections begin once it has arrived. Dictation uses about 2 GB of memory and releases it after five idle minutes. Devices with less than 6 GB of memory skip corrections and use about 1 GB. Your browser must open Mew over HTTPS or localhost to use a microphone. Dictation is unavailable when Mew runs in Termux.
+Speech is recognized on the device running Mew and is never sent to an outside service or saved. The first use downloads a 683 MB speech model to that device; the button shows progress, and you click it again when the download finishes. The 555 MB correction model downloads in the background during your next recording, and corrections begin once it has arrived. Dictation uses about 2 GB of memory and releases it after five idle minutes. Devices with less than 6 GB of memory skip corrections by default and use about 1 GB. Your browser must open Mew over HTTPS or localhost to use a microphone. Dictation is unavailable when Mew runs in Termux.
 
 Speak any language: Mew recognizes which one it is. If you switch languages, pause for about a second first. Text in a language other than your display language starts about half a second later. If words come out in the wrong language, for example in a noisy place, choose yours under **Settings → Language → Voice input**. Speech in any other language may then produce no text. Check English technical terms spoken inside another language, because they are still misheard at times.
+
+**Settings → Speech recognition** changes how the device running Mew recognizes speech, and shows what is downloaded:
+
+- **Correction model**: Cohere Nano is the most accurate for Korean. Qwen3-ASR also corrects Russian, Turkish, and Hindi, but spells numbers out and needs more memory. **No correction** keeps the first text.
+- **Live recognition runs on**: **CPU only**, or **GPU** to free the CPU and keep up with several speakers at once. The GPU needs Linux or WSL, an NVIDIA GTX 16 series card or newer, and driver 580 or newer. It downloads another 3.8 GB and uses about 4 GB of GPU memory. If the GPU does not work, Mew goes back to the CPU.
 
 ## Conversations Continued in External CLIs
 
