@@ -1,7 +1,7 @@
 ---
 title: "Unattended npm installation and remote onboarding"
-description: "Records implementation and verification of the npm installer, managed Postgres, background startup, Windows WSL bootstrap, the 0.1.5 release, and native Windows x64 installation through npm and PowerShell."
-updated: "2026-11-26"
+description: "Records implementation and verification of the npm installer, managed Postgres, background startup, Windows WSL bootstrap, the 0.1.5 release, and native Windows x64 installation through npm and PowerShell. Covers login task ownership checks in CLI 0.1.16 and 0.1.18."
+updated: "2027-01-01"
 ---
 
 # Unattended npm installation and remote onboarding
@@ -99,6 +99,12 @@ On November 26, 2026, `install.ps1` added one-command native Windows x64 setup w
 Windows PowerShell 5.1 passed isolated tests for release selection, checksum and archive rejection, paths with spaces, repeated staging, and preservation after a failed update. An install-only check in a temporary Windows profile used the official Node 24.21.0 executable and the real standalone bundle with release downloads replaced by local fixtures. It verified the staged Node version and CLI entry file. The check did not launch Mew.
 
 On Linux with Node.js 24.16.0, the app build and lint passed. The CLI suite passed 84 tests and skipped the opt-in PostgreSQL test. All 16 server, release, and update checks passed. The documentation check passed 795 descriptions and reported the same 39 unrelated link errors. Windows end-to-end launch, the GitHub workflow, and public release remain pending.
+
+### Native Windows login task ownership
+
+On January 1, 2027, a read-only check in Windows PowerShell 5.1 reproduced the `mew start` failure against an existing Mew login task. Task Scheduler returned the current user's account name in `Principal.UserId`. CLI 0.1.16 compared that name directly with the user's SID and rejected its own task. The [ownership check](../development/cli-distribution.md#user-flow) in 0.1.18 resolved the account name to the matching SID and accepted the same task and description.
+
+The published 0.1.18 standalone archive matched its GitHub digest, and its `src/startup.mjs` matched the tested source. All five tests in `apps/cli/test/startup.test.mjs` passed on Linux with Node.js 24. The PowerShell check stopped before registration and did not launch Mew.
 
 ## Remaining gates
 
