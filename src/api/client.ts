@@ -123,9 +123,14 @@ export interface AgentTabState {
   label: string
   runtime?: string | null
   cwd?: string | null
+  worktreeSlot?: string
   renamed?: boolean
+  title?: string
   sessionIds?: Record<string, string>
+  continueFrom?: string
   preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }
+  teamId?: string
+  teamIcon?: string
 }
 
 export interface AgentTabsState {
@@ -1209,6 +1214,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
 
   function deleteAgentTeamRun(runId: string): Promise<{ ok: true }> {
     return mewFetch(`/api/agent-teams/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }).then(json<{ ok: true }>)
+  }
+
+  function clearAgentTeamSessionRuns(tabId: string): Promise<{ ok: true; cleared: number }> {
+    return mewFetch(`/api/agent-teams/sessions/${encodeURIComponent(tabId)}/runs`, { method: 'DELETE' }).then(json<{ ok: true; cleared: number }>)
   }
 
   async function runGitRemoteAction(path: string, action: 'pull' | 'push', project: string, workspace: string, onProgress?: (progress: GitRemoteProgress) => void, force = false): Promise<{ ok: true }> {
@@ -2748,6 +2757,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     resumeAgentTeamRun,
     cancelAgentTeamRun,
     deleteAgentTeamRun,
+    clearAgentTeamSessionRuns,
     externalRawUrl,
     externalDownloadUrl,
     openExternalProject,
@@ -2994,6 +3004,7 @@ export const {
   resumeAgentTeamRun,
   cancelAgentTeamRun,
   deleteAgentTeamRun,
+  clearAgentTeamSessionRuns,
   externalRawUrl,
   externalDownloadUrl,
   openExternalProject,

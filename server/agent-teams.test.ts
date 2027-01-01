@@ -286,3 +286,68 @@ test('cancelling a running team aborts the active turn cleanly', async t => {
   assert.equal(cancelled.state, 'cancelled')
   assert.equal(engine.getRun('owner@example.com', run.runId)?.state, 'cancelled')
 })
+
+test('team icon, team role, multi-turn tabId sessions, live activity tracking, and clearing tab runs work end-to-end', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-agent-teams-multi-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const store = new AgentTeamStore(dir)
+  const prompts: string[] = []
+
+  const engine = new AgentTeamEngine({
+    store,
+    acquireSlot: async ({ workspacePath }) => ({ cwd: workspacePath, slotId: null }),
+    collectFiles: async () => [],
+    broadcast: () => {},
+    executeTurn: async ({ prompt, onActivity, onOutput }) => {
+      prompts.push(prompt)
+      onActivity?.({ label: 'Read src/app.ts', toolCount: 2 })
+      onOutput('Working...')
+      return { summary: `Reply #${prompts.length}`, outputTail: `Reply #${prompts.length}` }
+    },
+  })
+
+  const team = engine.createTeam('owner@example.com', {
+    name: 'UI Specialists',
+    icon: 'palette',
+    role: 'Focus on crisp layout and accessibility.',
+    mode: 'pipeline',
+    isolateWorktree: false,
+    members: [
+      { id: 'design', name: 'Designer', runtime: 'claude', modelId: '', permission: 'full', role: 'Apply UI improvements.' },
+    ],
+  })
+  assert.equal(team.icon, 'palette')
+  assert.equal(team.role, 'Focus on crisp layout and accessibility.')
+
+  const turn1 = await engine.startRun('owner@example.com', team.id, {
+    workspacePath: '/ws/ui',
+    task: 'Refine header spacing',
+    tabId: 'team-tab-1',
+    execution: { build: false, deploy: false },
+  })
+  await engine.waitForIdle(turn1.runId)
+  const done1 = engine.getRun('owner@example.com', turn1.runId)!
+  assert.equal(done1.tabId, 'team-tab-1')
+  assert.equal(done1.turnIndex, 1)
+  assert.equal(done1.teamIcon, 'palette')
+  assert.equal(done1.steps[0].toolCount, 2)
+  assert.match(prompts[0], /Focus on crisp layout and accessibility/)
+  assert.match(prompts[0], /Build off: skip/)
+
+  const turn2 = await engine.startRun('owner@example.com', team.id, {
+    workspacePath: '/ws/ui',
+    task: 'Make the mobile gap tighter too',
+    tabId: 'team-tab-1',
+  })
+  await engine.waitForIdle(turn2.runId)
+  const done2 = engine.getRun('owner@example.com', turn2.runId)!
+  assert.equal(done2.turnIndex, 2)
+  assert.match(prompts[1], /이전 대화 맥락/)
+  assert.match(prompts[1], /Refine header spacing/)
+  assert.match(prompts[1], /Reply #1/)
+  assert.equal(engine.listRuns('owner@example.com', '/ws/ui', 'team-tab-1').length, 2)
+
+  const cleared = engine.clearTabRuns('owner@example.com', 'team-tab-1')
+  assert.equal(cleared, 2)
+  assert.equal(engine.listRuns('owner@example.com', '/ws/ui', 'team-tab-1').length, 0)
+})

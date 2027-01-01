@@ -11,6 +11,10 @@ export type AgentTabState = {
   sessionIds?: Record<string, string>
   continueFrom?: string
   preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }
+  /** When set, this session runs a saved Agent Team instead of a single ACP runtime. */
+  teamId?: string
+  /** Snapshot of the team's icon ID so cards render immediately before teams load. */
+  teamIcon?: string
 }
 
 export type AgentTabsState = { tabs: AgentTabState[]; activeId: string | null }

@@ -1,9 +1,36 @@
 import type { AgentChoice } from './agent-choice.ts'
+import type { AgentExecutionOptions } from './agent-execution-options.ts'
 
 export type AgentTeamPermission = 'full' | 'read-only' | 'default'
 export type AgentTeamMode = 'pipeline' | 'coordinator'
 export type AgentTeamRunState = 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled'
 export type AgentTeamStepState = 'pending' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled' | 'skipped'
+
+export const AGENT_TEAM_ICONS = [
+  'group',
+  'brain',
+  'code',
+  'sparks',
+  'rocket',
+  'bug',
+  'shield',
+  'compass',
+  'cpu',
+  'flask',
+  'book',
+  'flash',
+  'git',
+  'terminal',
+  'palette',
+  'network',
+] as const
+
+export type AgentTeamIconId = (typeof AGENT_TEAM_ICONS)[number]
+export const DEFAULT_TEAM_ICON: AgentTeamIconId = 'group'
+
+export function isAgentTeamIcon(value: unknown): value is AgentTeamIconId {
+  return typeof value === 'string' && (AGENT_TEAM_ICONS as readonly string[]).includes(value)
+}
 
 export interface AgentTeamMember extends AgentChoice {
   id: string
@@ -18,6 +45,10 @@ export interface AgentTeamMember extends AgentChoice {
 export interface AgentTeamConfig {
   id: string
   name: string
+  /** Icon identifier from AGENT_TEAM_ICONS (defaults to 'group'). */
+  icon?: AgentTeamIconId
+  /** Team-level role / purpose description shown in picker, chat empty state, and shared prompt context. */
+  role?: string
   mode: AgentTeamMode
   /** Required in coordinator mode: lead agent that dispatches work to `members`. */
   lead?: AgentTeamMember
@@ -46,6 +77,10 @@ export interface AgentTeamStepRun {
   state: AgentTeamStepState
   slotId?: string | null
   cwd?: string
+  /** Short live activity label reported while the step is running (latest tool call or thought). */
+  activity?: string
+  /** Number of tool calls observed during this step. */
+  toolCount?: number
   summary?: string
   outputTail?: string
   changedFiles?: string[]
@@ -58,8 +93,13 @@ export interface AgentTeamRun {
   verified?: boolean
   landing?: import('./worktree-pool.ts').LandingSummary
   runId: string
+  /** Session tab ID that owns this conversational turn, when launched from a team session chat. */
+  tabId?: string
+  /** 1-based turn index within `tabId`. */
+  turnIndex?: number
   teamId: string
   teamName: string
+  teamIcon?: AgentTeamIconId
   mode: AgentTeamMode
   account: string
   workspacePath: string
@@ -80,6 +120,8 @@ export interface AgentTeamStartRequest {
   workspacePath: string
   task: string
   isolateWorktree?: boolean
+  tabId?: string
+  execution?: AgentExecutionOptions
 }
 
 export const DEFAULT_MAX_DISPATCHES = 12
@@ -100,6 +142,8 @@ export function createBuiltInTeamTemplates(primaryRuntime = 'claude', secondaryR
   return [
     {
       name: '계획 → 구현 → 리뷰',
+      icon: 'code',
+      role: '설계안을 먼저 승인받은 뒤 구현과 코드 리뷰를 순서대로 진행합니다.',
       mode: 'pipeline',
       isolateWorktree: true,
       members: [
@@ -132,6 +176,8 @@ export function createBuiltInTeamTemplates(primaryRuntime = 'claude', secondaryR
     },
     {
       name: '리더 + 병렬 워커',
+      icon: 'network',
+      role: '헤드 에이전트가 작업을 분석해 조사·구현·검증 워커들에게 동적으로 분배하고 결과를 취합합니다.',
       mode: 'coordinator',
       isolateWorktree: true,
       maxDispatches: DEFAULT_MAX_DISPATCHES,

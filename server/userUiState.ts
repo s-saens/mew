@@ -229,6 +229,8 @@ export function normalizeAgentTabs(input: unknown): StoredAgentTabs {
             })),
           } }
         : {}),
+      ...(typeof tab.teamId === 'string' && TAB_ID.test(tab.teamId) ? { teamId: tab.teamId } : {}),
+      ...(typeof tab.teamIcon === 'string' && /^[a-z0-9_-]{1,32}$/.test(tab.teamIcon) ? { teamIcon: tab.teamIcon } : {}),
     })
   }
   const activeId = typeof record.activeId === 'string' && ids.has(record.activeId) ? record.activeId : null

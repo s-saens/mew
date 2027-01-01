@@ -9,9 +9,11 @@ import { landFinishedSlots } from './worktree-auto-land.ts'
 import { broadcastAccount } from './presence.ts'
 import { AgentTeamError, AgentTeamStore, agentTeamStore } from './agent-teams.ts'
 import { bindAgentTeamMcp, type BoundAgentTeamMcp } from './agent-team-mcp.ts'
+import { agentExecutionOptionsLine, isAgentExecutionOptions, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import {
   DEFAULT_MAX_DISPATCHES,
   DEFAULT_MAX_PARALLEL,
+  DEFAULT_TEAM_ICON,
   type AgentTeamConfig,
   type AgentTeamMember,
   type AgentTeamPermission,
@@ -24,8 +26,11 @@ const READ_ONLY_MODES = ['plan', 'read-only', 'readOnly', 'read_only']
 const READ_ONLY_TOOL_KINDS = new Set(['read', 'search', 'think', 'fetch'])
 const MAX_OUTPUT_TAIL = 4000
 const MAX_SUMMARY_LEN = 3000
+const MAX_PRIOR_TURNS = 6
+const MAX_PRIOR_SNIPPET = 600
 const MAX_WAIT_SEC = 45
 const PROGRESS_THROTTLE_MS = 350
+const TAB_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
 
 export interface AgentTurnExecutionInput {
   account: string
@@ -35,6 +40,7 @@ export interface AgentTurnExecutionInput {
   mcpServers?: McpServer[]
   signal: AbortSignal
   onOutput: (chunk: string) => void
+  onActivity?: (activity: { label: string; toolCount: number }) => void
 }
 
 export interface AgentTurnExecutionResult {
@@ -102,8 +108,17 @@ function permissionPrefix(permission: AgentTeamPermission): string {
   return ''
 }
 
+function activityFromTool(title: unknown, kind: unknown): string {
+  const raw = typeof title === 'string' && title.trim()
+    ? title.trim()
+    : typeof kind === 'string' && kind.trim()
+      ? kind.trim()
+      : ''
+  return raw.replace(/\s+/g, ' ').slice(0, 120)
+}
+
 export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promise<AgentTurnExecutionResult> {
-  const { account, member, cwd, prompt, mcpServers, signal, onOutput } = input
+  const { account, member, cwd, prompt, mcpServers, signal, onOutput, onActivity } = input
   if (signal.aborted) throw new Error('팀 실행이 취소되었습니다.')
 
   return runWithAgentAccount(account, async () => {
@@ -118,6 +133,7 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
     )
     let text = ''
     let tail = ''
+    const seenToolIds = new Set<string>()
     const onAbort = () => {
       try { session.cancel() } catch { /* ignore */ }
       try { session.dispose() } catch { /* ignore */ }
@@ -131,6 +147,13 @@ export async function executeAcpTeamTurn(input: AgentTurnExecutionInput): Promis
           text += update.content.text
           tail = `${tail}${update.content.text}`.slice(-MAX_OUTPUT_TAIL)
           onOutput(tail)
+        } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+          if (typeof update.toolCallId === 'string' && update.toolCallId) seenToolIds.add(update.toolCallId)
+          const label = activityFromTool(update.title, update.kind)
+          if (label) onActivity?.({ label, toolCount: seenToolIds.size })
+        } else if (update.sessionUpdate === 'agent_thought_chunk' && !Array.isArray(update.content) && update.content?.type === 'text') {
+          const thought = update.content.text.trim().replace(/\s+/g, ' ').slice(0, 120)
+          if (thought) onActivity?.({ label: thought, toolCount: seenToolIds.size })
         }
       } else if (event.type === 'permission') {
         if (member.permission === 'full') {
@@ -198,12 +221,26 @@ async function defaultCollectFiles(cwd: string): Promise<string[]> {
   }
 }
 
+function formatPriorContext(priorRuns: AgentTeamRun[]): string {
+  if (!priorRuns.length) return ''
+  const recent = priorRuns.slice(-MAX_PRIOR_TURNS)
+  const lines = recent.map((prev, idx) => {
+    const turnNo = prev.turnIndex ?? (idx + 1)
+    const userPart = prev.task.trim().slice(0, MAX_PRIOR_SNIPPET)
+    const replyRaw = prev.finalSummary || prev.error || prev.steps.at(-1)?.summary || ''
+    const replyPart = replyRaw.trim().slice(0, MAX_PRIOR_SNIPPET)
+    return `[Turn ${turnNo}]\nUser: ${userPart}${replyPart ? `\nTeam: ${replyPart}` : ''}`
+  })
+  return `이전 대화 맥락:\n${lines.join('\n\n')}`
+}
+
 export function renderStagePrompt(
   member: AgentTeamMember,
   run: AgentTeamRun,
   previousStep: AgentTeamStepRun | undefined,
   changedFiles: string[],
   approvalNote?: string,
+  options?: { teamRole?: string; priorContext?: string; execution?: AgentExecutionOptions },
 ): string {
   const byMember = new Map<string, string>()
   for (const step of run.steps) {
@@ -212,16 +249,24 @@ export function renderStagePrompt(
   const roleTemplate = member.role.trim()
   const hasTemplateVar = /\{\{(task|prev\.summary|git\.changedFiles|approval\.note|members\.[a-zA-Z0-9_-]+\.summary)\}\}/.test(roleTemplate)
   if (hasTemplateVar) {
-    return roleTemplate
+    const rendered = roleTemplate
       .replaceAll('{{task}}', run.task)
       .replaceAll('{{prev.summary}}', previousStep?.summary ?? '')
       .replaceAll('{{git.changedFiles}}', changedFiles.join('\n'))
       .replaceAll('{{approval.note}}', approvalNote ?? '')
       .replace(/\{\{members\.([a-zA-Z0-9_-]+)\.summary\}\}/g, (_match, id: string) => byMember.get(id) ?? '')
+    const extras = [
+      options?.teamRole?.trim() ? `팀 역할:\n${options.teamRole.trim()}` : '',
+      options?.priorContext || '',
+      options?.execution ? agentExecutionOptionsLine(options.execution) : '',
+    ].filter(Boolean)
+    return extras.length ? `${extras.join('\n\n')}\n\n${rendered}` : rendered
   }
 
   const parts: string[] = []
+  if (options?.teamRole?.trim()) parts.push(`팀 역할:\n${options.teamRole.trim()}`)
   if (roleTemplate) parts.push(`역할 지시:\n${roleTemplate}`)
+  if (options?.priorContext) parts.push(options.priorContext)
   parts.push(`작업 목표:\n${run.task}`)
   if (previousStep?.summary) {
     parts.push(`이전 단계(${previousStep.memberName}) 결과:\n${previousStep.summary}`)
@@ -232,26 +277,41 @@ export function renderStagePrompt(
   if (changedFiles.length) {
     parts.push(`현재 변경된 파일:\n${changedFiles.map(file => `- ${file}`).join('\n')}`)
   }
+  if (options?.execution) {
+    parts.push(agentExecutionOptionsLine(options.execution))
+  }
   return parts.join('\n\n')
 }
 
-function buildCoordinatorPrompt(team: AgentTeamConfig, run: AgentTeamRun): string {
+function buildCoordinatorPrompt(
+  team: AgentTeamConfig,
+  run: AgentTeamRun,
+  options?: { priorContext?: string; execution?: AgentExecutionOptions },
+): string {
   const roster = team.members.map(member =>
     `- id="${member.id}" | name="${member.name}" | runtime=${member.runtime}${member.modelId ? ` (${member.modelId})` : ''} | permission=${member.permission}${member.role ? ` | role: ${member.role}` : ''}`,
   ).join('\n')
   const leadRole = team.lead?.role.trim()
   return [
+    team.role?.trim() ? `팀 역할:\n${team.role.trim()}` : '',
     leadRole ? `리더 역할 지시:\n${leadRole}` : '당신은 이 에이전트 팀의 리더 코디네이터입니다.',
+    options?.priorContext || '',
     `작업 목표:\n${run.task}`,
     `호출 가능한 워커 목록 (mew-team MCP 도구로 분배):\n${roster}`,
     '지침:\n1. 필요한 하위 작업을 team_dispatch로 워커에게 맡기세요. 독립된 작업은 parallel=true로 병렬 실행한 뒤 team_wait로 결과를 회수하세요.\n2. 모든 결과를 검증·취합해 명확한 최종 요약을 작성하세요.',
-  ].join('\n\n')
+    options?.execution ? agentExecutionOptionsLine(options.execution) : '',
+  ].filter(Boolean).join('\n\n')
 }
 
 interface ActiveRunControl {
   controller: AbortController
   team: AgentTeamConfig
   promise: Promise<void>
+}
+
+interface RunPromptOptions {
+  priorContext?: string
+  execution?: AgentExecutionOptions
 }
 
 export class AgentTeamEngine {
@@ -262,6 +322,7 @@ export class AgentTeamEngine {
   readonly #broadcast: (account: string, message: object) => void
   readonly #ipcDir?: string
   readonly #active = new Map<string, ActiveRunControl>()
+  readonly #runOptions = new Map<string, RunPromptOptions>()
   #reconciled = false
 
   constructor(options: AgentTeamEngineOptions = {}) {
@@ -295,9 +356,9 @@ export class AgentTeamEngine {
     this.store.deleteTeam(account, id)
   }
 
-  listRuns(account: string, workspacePath?: string): AgentTeamRun[] {
+  listRuns(account: string, workspacePath?: string, tabId?: string): AgentTeamRun[] {
     this.#ensureReconciled()
-    return this.store.listRuns(account, workspacePath)
+    return this.store.listRuns(account, workspacePath, tabId)
   }
 
   getRun(account: string, runId: string): AgentTeamRun | null {
@@ -313,6 +374,20 @@ export class AgentTeamEngine {
     if (!task) throw new AgentTeamError('팀에 전달할 작업 내용을 입력해 주세요')
     const workspacePath = typeof request.workspacePath === 'string' && request.workspacePath.trim() ? request.workspacePath.trim() : ''
     if (!workspacePath) throw new AgentTeamError('프로젝트 경로가 필요합니다')
+    const tabId = typeof request.tabId === 'string' && request.tabId.trim() ? request.tabId.trim() : undefined
+    if (tabId && !TAB_ID_RE.test(tabId)) throw new AgentTeamError('잘못된 세션 ID입니다')
+    const execution = isAgentExecutionOptions(request.execution) ? request.execution : undefined
+
+    let turnIndex: number | undefined
+    let priorContext = ''
+    if (tabId) {
+      const priorRuns = this.store.listRuns(account, workspacePath, tabId).toSorted((a, b) => a.startedAt - b.startedAt)
+      if (priorRuns.some(item => item.state === 'running' || item.state === 'waiting_approval')) {
+        throw new AgentTeamError('이 팀 세션에서 진행 중인 작업이 끝난 뒤 다음 메시지를 보내세요.', 409)
+      }
+      turnIndex = priorRuns.length + 1
+      priorContext = formatPriorContext(priorRuns)
+    }
 
     const runId = `run-${crypto.randomBytes(6).toString('hex')}`
     const primary = await resolvePrimaryCheckout(workspacePath)
@@ -360,8 +435,10 @@ export class AgentTeamEngine {
     const run: AgentTeamRun = {
       runId,
       ...(verified ? { verified: true } : {}),
+      ...(tabId ? { tabId, turnIndex } : {}),
       teamId: team.id,
       teamName: team.name,
+      teamIcon: team.icon ?? DEFAULT_TEAM_ICON,
       mode: team.mode,
       account,
       workspacePath,
@@ -373,6 +450,9 @@ export class AgentTeamEngine {
       steps: initialSteps,
       startedAt: now,
       updatedAt: now,
+    }
+    if (priorContext || execution) {
+      this.#runOptions.set(runId, { ...(priorContext ? { priorContext } : {}), ...(execution ? { execution } : {}) })
     }
     this.#persist(run)
     this.#launchExecution(team, run, 0)
@@ -408,6 +488,7 @@ export class AgentTeamEngine {
     if (!run) throw new AgentTeamError('팀 실행 기록을 찾을 수 없습니다', 404)
     const active = this.#active.get(runId)
     if (active) active.controller.abort()
+    this.#runOptions.delete(runId)
     if (run.state === 'running' || run.state === 'waiting_approval') {
       const now = Date.now()
       run.state = 'cancelled'
@@ -422,6 +503,38 @@ export class AgentTeamEngine {
     return run
   }
 
+  cancelTabRuns(account: string, tabId: string): number {
+    this.#ensureReconciled()
+    if (!TAB_ID_RE.test(tabId)) return 0
+    const runs = this.store.listRuns(account, undefined, tabId)
+    let cancelled = 0
+    for (const run of runs) {
+      if (run.state === 'running' || run.state === 'waiting_approval') {
+        this.cancelRun(account, run.runId)
+        cancelled++
+      }
+    }
+    return cancelled
+  }
+
+  clearTabRuns(account: string, tabId: string): number {
+    this.#ensureReconciled()
+    if (!TAB_ID_RE.test(tabId)) throw new AgentTeamError('잘못된 세션 ID입니다')
+    const runs = this.store.listRuns(account, undefined, tabId)
+    for (const run of runs) {
+      if (run.state === 'running') this.#active.get(run.runId)?.controller.abort()
+      if (run.verified && (run.state === 'running' || run.state === 'waiting_approval')) {
+        markTeamInterrupted(run.workspacePath, run.account, run.runId)
+      }
+      this.#runOptions.delete(run.runId)
+    }
+    const deleted = this.store.deleteRunsForTab(account, tabId)
+    for (const workspacePath of new Set(deleted.map(run => run.workspacePath))) {
+      this.#broadcast(account, { type: 'agent-teams', workspacePath, tabId })
+    }
+    return deleted.length
+  }
+
   deleteRun(account: string, runId: string): void {
     this.#ensureReconciled()
     const existing = this.store.getRun(account, runId)
@@ -432,6 +545,7 @@ export class AgentTeamEngine {
     if (existing.verified && (existing.state === 'running' || existing.state === 'waiting_approval')) {
       markTeamInterrupted(existing.workspacePath, existing.account, existing.runId)
     }
+    this.#runOptions.delete(runId)
     this.store.deleteRun(account, runId)
     this.#broadcast(account, { type: 'agent-teams', workspacePath: existing.workspacePath, runId })
   }
@@ -446,7 +560,7 @@ export class AgentTeamEngine {
   #persist(run: AgentTeamRun): void {
     run.updatedAt = Date.now()
     this.store.saveRun(run)
-    this.#broadcast(run.account, { type: 'agent-teams', workspacePath: run.workspacePath, runId: run.runId })
+    this.#broadcast(run.account, { type: 'agent-teams', workspacePath: run.workspacePath, runId: run.runId, ...(run.tabId ? { tabId: run.tabId } : {}) })
   }
 
   #launchExecution(team: AgentTeamConfig, run: AgentTeamRun, startIndex: number, approvalNote?: string): void {
@@ -472,6 +586,7 @@ export class AgentTeamEngine {
       if (this.#active.get(run.runId)?.controller === controller) {
         this.#active.delete(run.runId)
       }
+      if (run.state !== 'waiting_approval') this.#runOptions.delete(run.runId)
     })
     this.#active.set(run.runId, { controller, team, promise })
   }
@@ -483,6 +598,7 @@ export class AgentTeamEngine {
     signal: AbortSignal,
     approvalNote?: string,
   ): Promise<void> {
+    const promptOptions = this.#runOptions.get(run.runId)
     let note = approvalNote
     for (let index = startIndex; index < team.members.length; index++) {
       if (signal.aborted) return
@@ -496,10 +612,21 @@ export class AgentTeamEngine {
 
       const previousStep = index > 0 ? run.steps[index - 1] : undefined
       const filesBefore = await this.#collectFiles(run.cwd)
-      const prompt = renderStagePrompt(member, run, previousStep, filesBefore, note)
+      const prompt = renderStagePrompt(member, run, previousStep, filesBefore, note, {
+        teamRole: team.role,
+        priorContext: promptOptions?.priorContext,
+        execution: promptOptions?.execution,
+      })
       note = undefined
 
       let lastBroadcast = 0
+      const flushProgress = () => {
+        const now = Date.now()
+        if (now - lastBroadcast >= PROGRESS_THROTTLE_MS) {
+          lastBroadcast = now
+          this.#persist(run)
+        }
+      }
       try {
         const result = await this.#executeTurn({
           account: run.account,
@@ -509,15 +636,17 @@ export class AgentTeamEngine {
           signal,
           onOutput: tail => {
             step.outputTail = tail
-            const now = Date.now()
-            if (now - lastBroadcast >= PROGRESS_THROTTLE_MS) {
-              lastBroadcast = now
-              this.#persist(run)
-            }
+            flushProgress()
+          },
+          onActivity: ({ label, toolCount }) => {
+            step.activity = label
+            step.toolCount = toolCount
+            flushProgress()
           },
         })
         if (signal.aborted) return
         step.state = 'succeeded'
+        step.activity = undefined
         step.summary = result.summary
         step.outputTail = result.outputTail
         step.changedFiles = await this.#collectFiles(run.cwd)
@@ -534,6 +663,7 @@ export class AgentTeamEngine {
         if (signal.aborted) return
         const now = Date.now()
         step.state = 'failed'
+        step.activity = undefined
         step.error = errorMessage(error)
         step.finishedAt = now
         for (let rest = index + 1; rest < run.steps.length; rest++) {
@@ -560,6 +690,7 @@ export class AgentTeamEngine {
     const lead = team.lead
     const leadStep = run.steps[0]
     if (!lead || !leadStep) throw new AgentTeamError('코디네이터 리더 설정이 없습니다')
+    const promptOptions = this.#runOptions.get(run.runId)
 
     const maxDispatches = team.maxDispatches ?? DEFAULT_MAX_DISPATCHES
     const maxParallel = team.maxParallel ?? DEFAULT_MAX_PARALLEL
@@ -615,10 +746,20 @@ export class AgentTeamEngine {
       this.#persist(run)
 
       let lastBroadcast = 0
+      const flushWorkerProgress = () => {
+        const now = Date.now()
+        if (now - lastBroadcast >= PROGRESS_THROTTLE_MS) {
+          lastBroadcast = now
+          this.#persist(run)
+        }
+      }
       const workerPrompt = [
+        team.role?.trim() ? `팀 역할:\n${team.role.trim()}` : '',
         member.role.trim() ? `역할 지시:\n${member.role.trim()}` : '',
+        promptOptions?.priorContext || '',
         `상위 목표:\n${run.task}`,
         `리더가 할당한 하위 작업:\n${args.task}`,
+        promptOptions?.execution ? agentExecutionOptionsLine(promptOptions.execution) : '',
       ].filter(Boolean).join('\n\n')
 
       const workerPromise = this.#executeTurn({
@@ -629,15 +770,17 @@ export class AgentTeamEngine {
         signal,
         onOutput: tail => {
           step.outputTail = tail
-          const now = Date.now()
-          if (now - lastBroadcast >= PROGRESS_THROTTLE_MS) {
-            lastBroadcast = now
-            this.#persist(run)
-          }
+          flushWorkerProgress()
+        },
+        onActivity: ({ label, toolCount }) => {
+          step.activity = label
+          step.toolCount = toolCount
+          flushWorkerProgress()
         },
       }).then(async result => {
         if (!signal.aborted) {
           step.state = 'succeeded'
+          step.activity = undefined
           step.summary = result.summary
           step.outputTail = result.outputTail
           step.changedFiles = await this.#collectFiles(workerCheckout.cwd)
@@ -648,6 +791,7 @@ export class AgentTeamEngine {
       }).catch(error => {
         if (!signal.aborted) {
           step.state = 'failed'
+          step.activity = undefined
           step.error = errorMessage(error)
           step.finishedAt = Date.now()
           this.#persist(run)
@@ -731,20 +875,28 @@ export class AgentTeamEngine {
       this.#persist(run)
 
       let lastBroadcast = 0
+      const flushLeadProgress = () => {
+        const now = Date.now()
+        if (now - lastBroadcast >= PROGRESS_THROTTLE_MS) {
+          lastBroadcast = now
+          this.#persist(run)
+        }
+      }
       const result = await this.#executeTurn({
         account: run.account,
         member: lead,
         cwd: run.cwd,
-        prompt: buildCoordinatorPrompt(team, run),
+        prompt: buildCoordinatorPrompt(team, run, promptOptions),
         mcpServers: [boundMcp.config],
         signal,
         onOutput: tail => {
           leadStep.outputTail = tail
-          const now = Date.now()
-          if (now - lastBroadcast >= PROGRESS_THROTTLE_MS) {
-            lastBroadcast = now
-            this.#persist(run)
-          }
+          flushLeadProgress()
+        },
+        onActivity: ({ label, toolCount }) => {
+          leadStep.activity = label
+          leadStep.toolCount = toolCount
+          flushLeadProgress()
         },
       })
 
@@ -754,6 +906,7 @@ export class AgentTeamEngine {
       if (signal.aborted) return
 
       leadStep.state = 'succeeded'
+      leadStep.activity = undefined
       leadStep.summary = result.summary
       leadStep.outputTail = result.outputTail
       leadStep.changedFiles = await this.#collectFiles(run.cwd)
@@ -766,6 +919,7 @@ export class AgentTeamEngine {
       if (signal.aborted) return
       const now = Date.now()
       leadStep.state = 'failed'
+      leadStep.activity = undefined
       leadStep.error = errorMessage(error)
       leadStep.finishedAt = now
       run.state = 'failed'

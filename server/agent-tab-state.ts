@@ -1,4 +1,5 @@
 import { closeExistingAgentHost } from './agentHost.ts'
+import { agentTeamEngine } from './agent-team-runner.ts'
 import { adoptWorktreeSlot } from './git-worktree-pool.ts'
 import { normalizeAgentTabs, readAgentTabs, writeAgentTabs, type StoredAgentTab } from './userUiState.ts'
 import { prepareClosedSlot } from './worktree-auto-land.ts'
@@ -33,6 +34,11 @@ export async function saveAgentTabs(email: string, workspacePath: string, input:
       .catch(err => console.error('[mew:agent-tabs] 다시 연 탭의 슬롯 연결 실패:', err))))
   const removed = previous?.tabs.filter(tab => !remaining.has(tab.id)) ?? []
   await Promise.all(removed.map(async tab => {
+    if (tab.teamId) {
+      try { agentTeamEngine.cancelTabRuns(email, tab.id) }
+      catch (err) { console.error('[mew:agent-tabs] 닫힌 팀 세션 중단 실패:', err) }
+      return
+    }
     // The host knows whether its last turn finished, so ask before closing it.
     const landSlot = tab.worktreeSlot ? await prepareClosedSlot(workspacePath, email, tab).catch(() => null) : null
     await Promise.all(connectionsFor(tab, workspacePath).map(async ([runtime, cwd]) => {

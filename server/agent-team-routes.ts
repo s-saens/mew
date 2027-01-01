@@ -4,6 +4,7 @@ import { workspacePaths } from './paths.ts'
 import { AgentCwdError, resolveAgentCwd } from './agentCwd.ts'
 import { AgentTeamError } from './agent-teams.ts'
 import { AgentTeamEngine, agentTeamEngine } from './agent-team-runner.ts'
+import { isAgentExecutionOptions } from '../shared/agent-execution-options.ts'
 
 function sendTeamError(res: express.Response, error: unknown, fallback: (res: express.Response, err: unknown) => void) {
   if (error instanceof AgentTeamError) {
@@ -71,7 +72,10 @@ export function createAgentTeamsRouter(
       const workspace = typeof req.query.workspace === 'string' && req.query.workspace.trim()
         ? req.query.workspace.trim()
         : undefined
-      res.json({ runs: engine.listRuns(account, workspace) })
+      const tabId = typeof req.query.tabId === 'string' && req.query.tabId.trim()
+        ? req.query.tabId.trim()
+        : undefined
+      res.json({ runs: engine.listRuns(account, workspace, tabId) })
     } catch (err) {
       sendTeamError(res, err, handleError)
     }
@@ -97,6 +101,8 @@ export function createAgentTeamsRouter(
         workspacePath,
         task: req.body?.task,
         isolateWorktree: typeof req.body?.isolateWorktree === 'boolean' ? req.body.isolateWorktree : undefined,
+        tabId: typeof req.body?.tabId === 'string' ? req.body.tabId : undefined,
+        execution: isAgentExecutionOptions(req.body?.execution) ? req.body.execution : undefined,
       })
       res.status(201).json({ run })
     } catch (err) {
@@ -130,6 +136,16 @@ export function createAgentTeamsRouter(
       const account = authOf(req).email ?? ''
       engine.deleteRun(account, String(req.params.runId))
       res.json({ ok: true })
+    } catch (err) {
+      sendTeamError(res, err, handleError)
+    }
+  })
+
+  router.delete('/sessions/:tabId/runs', requireRole('owner'), (req, res) => {
+    try {
+      const account = authOf(req).email ?? ''
+      const cleared = engine.clearTabRuns(account, String(req.params.tabId))
+      res.json({ ok: true, cleared })
     } catch (err) {
       sendTeamError(res, err, handleError)
     }

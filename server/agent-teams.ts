@@ -9,9 +9,11 @@ import { protectDirectory } from './platform/storage.ts'
 import {
   DEFAULT_MAX_DISPATCHES,
   DEFAULT_MAX_PARALLEL,
+  DEFAULT_TEAM_ICON,
   MAX_DISPATCHES_LIMIT,
   MAX_PARALLEL_LIMIT,
   MAX_TEAM_MEMBERS,
+  isAgentTeamIcon,
   isAgentTeamMode,
   isAgentTeamPermission,
   type AgentTeamConfig,
@@ -29,8 +31,9 @@ export class AgentTeamError extends Error {
 }
 
 const MAX_TEAMS_PER_ACCOUNT = 50
-const MAX_RUNS_PER_ACCOUNT = 50
+const MAX_RUNS_PER_ACCOUNT = 80
 const MAX_NAME_LEN = 80
+const MAX_TEAM_ROLE_LEN = 1000
 const MAX_ROLE_LEN = 4000
 const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
 
@@ -106,6 +109,8 @@ export function normalizeAgentTeamInput(raw: unknown): AgentTeamInput {
   if (input.members.length > MAX_TEAM_MEMBERS) {
     throw new AgentTeamError(`구성원은 최대 ${MAX_TEAM_MEMBERS}명까지 등록할 수 있습니다`)
   }
+  const icon = isAgentTeamIcon(input.icon) ? input.icon : DEFAULT_TEAM_ICON
+  const role = typeof input.role === 'string' ? input.role.trim().slice(0, MAX_TEAM_ROLE_LEN) : ''
   const usedIds = new Set<string>()
   const lead = input.mode === 'coordinator'
     ? normalizeMember(input.lead, 0, usedIds, '리더 에이전트')
@@ -113,6 +118,8 @@ export function normalizeAgentTeamInput(raw: unknown): AgentTeamInput {
   const members = input.members.map((member, index) => normalizeMember(member, index, usedIds, `구성원 ${index + 1}`))
   return {
     name,
+    icon,
+    ...(role ? { role } : {}),
     mode: input.mode,
     ...(lead ? { lead } : {}),
     members,
@@ -238,12 +245,13 @@ export class AgentTeamStore {
     return withLanding(parsed)
   }
 
-  listRuns(account: string, workspacePath?: string): AgentTeamRun[] {
+  listRuns(account: string, workspacePath?: string, tabId?: string): AgentTeamRun[] {
     const key = normalizeEmail(account)
     const targetWs = workspacePath ? path.resolve(workspacePath) : null
     const runs = this.#readAllRuns().filter(run => {
       if (normalizeEmail(run.account) !== key) return false
       if (targetWs && path.resolve(run.workspacePath) !== targetWs) return false
+      if (tabId && run.tabId !== tabId) return false
       return true
     })
     return runs.toSorted((a, b) => b.startedAt - a.startedAt).map(withLanding)
@@ -254,6 +262,15 @@ export class AgentTeamStore {
     if (!existing) return false
     try { fs.unlinkSync(this.#runFile(runId)) } catch { /* already gone */ }
     return true
+  }
+
+  deleteRunsForTab(account: string, tabId: string): AgentTeamRun[] {
+    if (!ID_RE.test(tabId)) return []
+    const runs = this.listRuns(account, undefined, tabId)
+    for (const run of runs) {
+      try { fs.unlinkSync(this.#runFile(run.runId)) } catch { /* already gone */ }
+    }
+    return runs
   }
 
   reconcileStaleRuns(liveRunIds: ReadonlySet<string>): number {

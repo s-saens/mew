@@ -20,6 +20,14 @@ export type AgentTab = {
   continueFrom?: string
   /** 탭의 시작 모델·노력도. 런타임을 다시 고르면 사라진다. */
   preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }
+  /** 설정되면 단일 ACP 런타임 대신 저장된 에이전트 팀으로 동작하는 세션이다. */
+  teamId?: string
+  /** 팀 목록 로드 전에도 카드·탭 아이콘을 즉시 그리기 위한 아이콘 스냅샷 */
+  teamIcon?: string
+}
+
+export function isTeamTab(tab: Pick<AgentTab, 'teamId'> | null | undefined): tab is AgentTab & { teamId: string } {
+  return typeof tab?.teamId === 'string' && tab.teamId.length > 0
 }
 
 /** One-shot input for opening a conversation; never part of persisted tab state. */
