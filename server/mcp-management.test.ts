@@ -78,6 +78,21 @@ test('group gate preserves individual preferences across all off/on transitions'
   assert.deepEqual([...resolveMcpUsage(f.cwd, f.registry).enabledNames], ['api'])
 })
 
+test('turning on one connection behind a closed group leaves its siblings off', t => {
+  const remote = (name: string) => ({ type: 'http' as const, url: `https://${name}.mcp.cloudflare.com/mcp` })
+  for (const scope of ['common', 'project'] as const) {
+    const f = fixture(t, { one: remote('one'), two: remote('two'), three: remote('three') })
+    f.mutate({ action: 'usage', scope: 'project', target: 'server', id: 'three', enabled: true })
+    f.mutate({ action: 'usage', scope, target: 'group', id: 'cloudflare', enabled: false })
+    f.mutate({ action: 'usage', scope, target: 'server', id: 'one', enabled: true })
+    assert.deepEqual([...resolveMcpUsage(f.cwd, f.registry).enabledNames], ['one'], scope)
+  }
+  const f = fixture(t, { one: remote('one') })
+  f.mutate({ action: 'usage', scope: 'common', target: 'group', id: 'cloudflare', enabled: false })
+  f.mutate({ action: 'create-server', scope: 'common', name: 'new', content: JSON.stringify(remote('new')) })
+  assert.deepEqual([...resolveMcpUsage(f.cwd, f.registry).enabledNames], ['new'])
+})
+
 test('project overrides inherit/reset and use nearest project boundary without changing common choices', t => {
   const f = fixture(t, { api: { url: CLOUDFLARE_MCP_URL }, off: { command: 'node', enabled: false } })
   const nested = path.join(f.cwd, 'src', 'feature')

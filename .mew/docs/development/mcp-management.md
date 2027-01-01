@@ -2,12 +2,12 @@
 title: "Grouped MCP management"
 description: "Defines service-group metadata, common/project usage resolution, owner boundaries, private summaries, safe scoped registration, onboarding forms, session sync indicators, and two-step Cloudflare consolidation. Links saved readiness, ACP application, external source editing, and verification."
 created: "2026-11-05"
-updated: "2026-12-28"
+updated: "2027-01-01"
 ---
 
 ## Responsibilities and storage
 
-[ADR 0141](../decisions/0141-grouped-mcp-management.md) adds a management layer over the [existing common registry and authentication](shared-mcp.md). `server/mcp-management.ts` owns grouping and usage; `server/mcp-management-routes.ts` adds authorization and saved readiness. `shared/mcp-management.ts` contains browser-safe types. The default UI is `src/components/mcp-manager.tsx`, with stateless draft forms (`src/components/mcp-manager-fields.tsx`) and localized copy (`src/components/mcp-manager-copy.ts`) in adjacent files. The list uses the [shared agent settings popup](ui-overlays.md#agent-settings-popups). Service groups start expanded; collapsing is not saved, and searching reveals matching members. It does not scan native source trees to render the managed list.
+[ADR 0141](../decisions/0141-grouped-mcp-management.md) adds a management layer over the [existing common registry and authentication](shared-mcp.md). `server/mcp-management.ts` owns grouping and usage; `server/mcp-management-routes.ts` adds authorization and saved readiness. `shared/mcp-management.ts` contains browser-safe types. The default UI is `src/components/mcp-manager.tsx`, with the service list and draft forms (`src/components/mcp-manager-fields.tsx`), the shared **Use in** choice (`src/components/agent-usage-select.tsx`), and localized copy (`src/components/mcp-manager-copy.ts`) in adjacent files. The list uses the [shared agent settings popup](ui-overlays.md#agent-settings-popups). [ADR 0311](../decisions/0311-task-first-skill-mcp-management.md) removed groups, scope tabs, and Cloudflare consolidation from the interface; the stored data and API below remain. It does not scan native source trees to render the managed list.
 
 | Data | Canonical location |
 | --- | --- |
@@ -22,15 +22,21 @@ updated: "2026-12-28"
 
 Each server has at most one group. Custom groups support creation, rename, assignment, explicit ungrouping, and removal. Remote definitions under `mcp.cloudflare.com` or its subdomains infer the Cloudflare group unless an explicit assignment overrides it. Lookalike suffixes and names alone do not establish service identity. Reads never create groups, connections, or files.
 
-For a server and its group, resolve the common preference and then any project override. The old source `enabled` field supplies the server's common default. A server is selected only when its resolved preference and its group's resolved gate are on. Group toggles retain member preferences; removing a group keeps sources/authentication and lets their individual preferences apply. The confirmation states that consequence. Clearing a project preference restores common inheritance.
+For a server and its group, resolve the common preference and then any project override. The old source `enabled` field supplies the server's common default. A server is selected only when its resolved preference and its group's resolved gate are on. Group toggles retain member preferences; removing a group keeps sources/authentication and lets their individual preferences apply. The confirmation states that consequence. Clearing a project preference restores common inheritance. Turning on a server whose group gate is off opens the gate in the same scope and turns off the members that were ineffective. A new Cloudflare connection is left ungrouped when that gate is off.
 
 The inventory distinguishes requested server usage from effective group-gated usage. Each group reports both `enabledCount` and `readyCount` (enabled members whose saved status is `connected`), and each server connection summary includes saved `status`, optional `toolCount`, and `checkedAt` without treating saved readiness as continuous health monitoring. JSON, environment variables, headers, and URL paths/queries are excluded from summaries. Safe endpoint labels contain only origins or the `stdio` transport label.
 
 ## Onboarding and session visibility
 
-The **Add connection** form provides remote presets and a `SelectField`-based connection mode selector supporting **Remote URL (HTTP)**, **Local command (stdio)** (command, line-separated arguments, optional working directory, and `KEY=VALUE` environment lines), and **JSON (advanced)**. Owners can choose **Save** to register without connecting or **Save and connect** to trigger immediate readiness verification after creation. Server rows also show enabled-but-not-ready warnings and inline quick-connect actions for owners.
+The list has three sections: **Connection needed** (used here but not connected), **In use**, and **Not in use**. Rows that need work show **Connect**, **Log in**, or **Reconnect** to owners. The row switch changes this project when it has its own choice or the user is not an owner; otherwise it changes all projects.
 
-When opened from an active agent panel, the MCP Manager displays a session sync bar comparing `SessionMeta.mcpServers` against the current enabled and connected common servers, and offers a one-click apply action (reloading the session when supported or starting a new conversation). Native imports in the external harness modal preserve the source file and present direct **Connect in Mew MCP** and opt-in **Remove duplicate original** actions.
+**Add connection** lists remote services first. Choosing one creates the server and starts connecting; a service already registered at the same origin opens instead. Below it, owners can enter a web address, a command (line-separated arguments, optional working directory, and `KEY=VALUE` lines), or JSON, then choose **Add and connect** or **Add only**. New connections default to this project only.
+
+**Use in** maps to the saved common and project values: all projects (on, none), this project only (off, on), all except this project (on, off), and off (off, none). Nonowners see only the choices that keep the common value.
+
+During sign-in, the callback address field is expanded unless the page itself is open on a loopback address.
+
+When opened from an active agent panel, the MCP Manager compares `SessionMeta.mcpServers` with the current enabled and connected common servers. When they differ, it shows a bar that offers a one-click apply action (reloading the session when supported or starting a new conversation). Native imports in the external harness modal preserve the source file and offer **Connect now** and an optional **Delete original**. **Edit or delete settings** in a connection's details opens the same editor at that connection.
 
 ## Mutations and access
 
@@ -45,7 +51,7 @@ Every mutation carries registry, common metadata, and project metadata revisions
 
 ## Cloudflare consolidation
 
-The helper uses `https://mcp.cloudflare.com/mcp`. It displays the chosen existing unified connection by name or adds a new one. It never merges authentication merely because endpoints share a host. The owner first adds/prepares the unified connection, then verifies its tools and selects dedicated registered Mew connections to stop using. The API rejects nonempty retirement selections until the unified connection's saved state is `connected`.
+This operation is available through the API only. It uses `https://mcp.cloudflare.com/mcp`. It displays the chosen existing unified connection by name or adds a new one. It never merges authentication merely because endpoints share a host. The owner first adds/prepares the unified connection, then verifies its tools and selects dedicated registered Mew connections to stop using. The API rejects nonempty retirement selections until the unified connection's saved state is `connected`.
 
 Only explicitly selected dedicated common connections are disabled. Their definitions and credentials remain. A project-only new connection starts off elsewhere; an existing unified connection keeps its group membership. Consolidation enables that server and its actual group gate in the selected scope. A project transition preserves other projects' preferences and effective usage. No provider login, network connection, or native edit occurs just by opening, grouping, or changing usage. Authentication still requires the existing explicit Connect flow.
 

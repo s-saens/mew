@@ -7,6 +7,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
 import { popupBackdrop, popupBox, popupContainer, pressedBackdrop, roundButton, SettingsList, SettingsRow, SettingsSearch, SettingsSwitch, SettingsTabs } from './agent-settings-list'
+import { reachUsage, usageReach, UsageSelect, useUsageCopy, type UsageReach } from './agent-usage-select'
 import { skillLibraryCopy } from './skill-library-copy'
 import type { SkillLibraryDetail, SkillLibraryInventory, SkillLibraryItem, SkillLibraryMutation, SkillScope } from '../../shared/skill-library'
 
@@ -17,7 +18,7 @@ type View = 'installed' | 'external' | 'defaults'
 
 export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string; onClose: () => void; onSwitchMcp: () => void }) {
   const { fetchSkillLibrary, fetchSkillLibraryDetail, mutateSkillLibrary } = useWorkspaceApi()
-  const copy = skillLibraryCopy[useUiLocale()]
+  const copy = skillLibraryCopy[useUiLocale()], usageCopy = useUsageCopy()
   const [inventory, setInventory] = useState<SkillLibraryInventory | null>(null)
   const [view, setView] = useState<View>('installed'), [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null), [detail, setDetail] = useState<SkillLibraryDetail | null>(null)
@@ -34,7 +35,6 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
   const selected = inventory?.items.find(item => item.id === selectedId)
   const otherOrigins = selected?.origins.filter(origin => origin.path !== selected.path) ?? []
   const candidate = inventory?.candidates.find(item => item.id === selectedId)
-  const scopeLabel = (value: SkillScope) => value === 'common' ? copy.common : copy.project
   const scopeOptions = [{ value: 'common', label: copy.common }, { value: 'project', label: copy.project }]
   const reset = () => { setSelectedId(null); setDetail(null); setCreating(false); setEditing(false); setContent(''); setError('') }
   const guarded = (action: () => void) => {
@@ -76,7 +76,7 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
     setDetail(null); setError('')
     fetchSkillLibraryDetail(cwd, selectedId, controller.signal).then(value => {
       setDetail(value); setContent(value.content)
-      setScope(value.item?.enabledScope ?? value.candidate?.scope ?? 'common')
+      setScope(value.candidate?.scope ?? 'common')
     }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
     return () => controller.abort()
   }, [cwd, selectedId, reload, fetchSkillLibraryDetail])
@@ -87,11 +87,12 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
   }, [showingDetail, selectedId, creating])
   useEffect(() => { if (editing && canAutoFocusInput()) editorRef.current?.focus() }, [editing])
 
-  async function mutate(input: Omit<SkillLibraryMutation, 'cwd'>, preserveSelection = false) {
+  async function mutate(input: Omit<SkillLibraryMutation, 'cwd'>, preserveSelection = false, followUp?: Omit<SkillLibraryMutation, 'cwd'>) {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
     try {
       await mutateSkillLibrary({ cwd, ...input })
+      if (followUp) await mutateSkillLibrary({ cwd, ...followUp })
       if (!preserveSelection) reset()
       setEditing(false); setReload(value => value + 1)
       setNotice(input.action === 'delete' ? copy.removed : input.action === 'import' ? copy.imported : input.action === 'toggle' || input.action === 'reset' ? copy.updated : copy.saved)
@@ -102,17 +103,25 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
   function create() {
     reset(); setView('installed'); setCreating(true); setName(''); setScope('common'); setContent(initialContent)
   }
-  function toggle(item: SkillLibraryItem, enabled: boolean, applyScope = item.enabledScope) {
-    guarded(() => { void mutate({ action: 'toggle', id: item.id, revision: item.revision, scope: applyScope, enabled }, selectedId === item.id) })
+  const reachOf = (item: SkillLibraryItem) => usageReach(item.scope === 'common' && (item.commonEnabled ?? item.enabled), item.enabled)
+  function toggle(item: SkillLibraryItem) {
+    guarded(() => { void mutate({ action: 'toggle', id: item.id, revision: item.revision, scope: item.enabledScope, enabled: !item.enabled }, selectedId === item.id) })
+  }
+  function setReach(item: SkillLibraryItem, reach: UsageReach) {
+    const current = reachUsage(reachOf(item)), next = reachUsage(reach), base = { id: item.id, revision: item.revision }
+    const common = item.scope === 'common' && next.common !== current.common ? { ...base, action: 'toggle' as const, scope: 'common' as const, enabled: next.common } : undefined
+    const project = item.scope === 'common' && next.here === next.common
+      ? item.enabledScope === 'project' ? { ...base, action: 'reset' as const, scope: 'project' as const } : undefined
+      : { ...base, action: 'toggle' as const, scope: 'project' as const, enabled: next.here }
+    const [first, second] = [common, project].filter(change => change !== undefined)
+    if (first) void mutate(first, true, second)
   }
   const matches = (item: { name: string; description: string }) => `${item.name} ${item.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())
   const items = inventory?.items.filter(matches) ?? []
   const candidates = inventory?.candidates.filter(matches) ?? []
-  const defaults = inventory?.defaults.filter(matches) ?? []
-  const switchControl = (item: SkillLibraryItem, applyScope = item.enabledScope) => {
-    const enabled = applyScope === 'common' ? item.commonEnabled ?? item.enabled : item.enabled
-    return <SettingsSwitch checked={enabled} label={`${item.name} ${copy.enabled}`} disabled={busy || loading || !!confirmation} onChange={() => toggle(item, !enabled, applyScope)} />
-  }
+  const removedDefaults = inventory?.defaults.filter(item => !item.installed) ?? [], defaults = removedDefaults.filter(matches)
+  const shownView = view === 'defaults' && !removedDefaults.length ? 'installed' : view
+  const switchControl = (item: SkillLibraryItem) => <SettingsSwitch checked={item.enabled} label={`${item.name} ${copy.enabled}`} disabled={busy || loading || !!confirmation} onChange={() => toggle(item)} />
 
   const description = (text: string) => <span className="line-clamp-2 break-words text-ink-secondary">{text}</span>
   const open = (id: string) => guarded(() => { reset(); setSelectedId(id) })
@@ -139,28 +148,27 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
       {notice && <p role="status" className="shrink-0 px-1 text-xs text-ink-secondary">{notice}</p>}
       <div className="flex min-h-0 flex-1 justify-center gap-3" inert={confirmation ? true : undefined}>
         <aside className={`min-h-0 min-w-0 flex-col gap-2 ${showingDetail ? 'hidden md:flex md:w-80 md:shrink-0' : 'flex w-full'}`}>
-          <div className="flex items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" className={roundButton} aria-label={copy.add} data-tip={copy.add} disabled={busy || loading} onClick={() => guarded(create)}><Plus width={16} height={16} aria-hidden /></button></div>
-          <div className="shrink-0"><SettingsTabs label={copy.title} value={view} disabled={busy} onChange={value => guarded(() => { reset(); setView(value) })}
-            options={[{ value: 'installed', label: copy.installed, count: inventory?.items.length }, { value: 'external', label: copy.external, count: inventory?.candidates.length }, { value: 'defaults', label: copy.defaults, count: inventory?.defaults.length }]} /></div>
-          <div aria-label={copy[view]} aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
-            {loading && !inventory ? <p role="status" className="m-auto text-xs text-ink-secondary">{uiText('불러오는 중…')}</p> : view === 'installed' ? <>
+          {!showingDetail && <p className="shrink-0 px-1 text-xs text-ink-secondary">{copy.intro}</p>}
+          <div className="flex shrink-0 items-center gap-1.5"><SettingsSearch inputRef={searchRef} label={copy.search} value={search} onChange={setSearch} /><button type="button" className={roundButton} aria-label={uiText('새로고침')} data-tip={uiText('새로고침')} disabled={busy || loading} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button><button type="button" aria-label={copy.add} data-tip={showingDetail ? copy.add : undefined} className={showingDetail ? roundButton : `${button} mew-accent-button shrink-0 !rounded-full px-3`} disabled={busy || loading} onClick={() => guarded(create)}><Plus width={14} height={14} aria-hidden />{!showingDetail && copy.add}</button></div>
+          <div className="shrink-0"><SettingsTabs label={copy.title} value={shownView} disabled={busy} onChange={value => guarded(() => { reset(); setView(value) })}
+            options={[{ value: 'installed', label: copy.installed, count: inventory?.items.length }, { value: 'external', label: copy.external, count: inventory?.candidates.length }, ...(removedDefaults.length ? [{ value: 'defaults' as const, label: copy.defaults, count: removedDefaults.length }] : [])]} /></div>
+          <div aria-label={copy[shownView]} aria-busy={loading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
+            {loading && !inventory ? <p role="status" className="m-auto text-xs text-ink-secondary">{uiText('불러오는 중…')}</p> : shownView === 'installed' ? <>
               {!items.length && emptyMessage(search ? uiText('검색 결과가 없습니다.') : copy.empty)}
               {items.length > 0 && <SettingsList>{items.map(item => <SettingsRow key={item.id} icon={BookStack} title={item.name} selected={selectedId === item.id} dimmed={!item.enabled} onOpen={() => open(item.id)}
-                end={<>{scopeLabel(item.enabledScope)}{switchControl(item)}</>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
-            </> : view === 'external' ? <>
+                end={<>{!showingDetail && reachOf(item) !== 'off' && usageCopy[reachOf(item)]}{switchControl(item)}</>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
+            </> : shownView === 'external' ? <>
               <p className="px-1 text-[11px] leading-4 text-ink-secondary">{copy.externalHint}</p>
               {!candidates.length && emptyMessage(search ? uiText('검색 결과가 없습니다.') : copy.externalEmpty)}
               {candidates.length > 0 && <SettingsList>{candidates.map(item => <SettingsRow key={item.id} icon={Download} title={item.name} label={`${item.name} ${item.label}`} selected={selectedId === item.id} onOpen={() => open(item.id)}
-                end={item.label}>{description(item.description)}</SettingsRow>)}</SettingsList>}
+                end={<>{!showingDetail && item.label}{item.importable && <button type="button" className={`${button} pointer-events-auto border border-edge-bright`} aria-label={`${item.name} ${item.label} ${copy.import}`} disabled={busy || loading} onClick={() => guarded(() => void mutate({ action: 'import', id: item.id, revision: item.revision, scope: 'common' }))}>{copy.import}</button>}</>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </> : <>
               {!defaults.length && search && emptyMessage(uiText('검색 결과가 없습니다.'))}
-              {defaults.length > 0 && defaults.every(item => item.installed) && <p className="px-1 text-[11px] leading-4 text-ink-secondary">{copy.builtinEmpty}</p>}
-              {defaults.length > 0 && <SettingsList>{defaults.map(item => <SettingsRow key={item.name} icon={BookStack} title={item.name} dimmed={!item.installed}
-                end={item.installed ? copy.installedLabel : <button type="button" className={`${button} pointer-events-auto`} aria-label={`${item.name} ${copy.restore}`} disabled={busy} onClick={() => void mutate({ action: 'restore', name: item.name })}><RefreshDouble width={14} height={14} aria-hidden />{copy.restore}</button>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
+              {defaults.length > 0 && <SettingsList>{defaults.map(item => <SettingsRow key={item.name} icon={BookStack} title={item.name}
+                end={<button type="button" className={`${button} pointer-events-auto border border-edge-bright`} aria-label={`${item.name} ${copy.restore}`} disabled={busy} onClick={() => void mutate({ action: 'restore', name: item.name })}>{copy.restore}</button>}>{description(item.description)}</SettingsRow>)}</SettingsList>}
             </>}
           </div>
           {!!inventory?.warnings.length && <details className="max-h-36 shrink-0 overflow-auto px-1 text-xs text-ink-secondary"><summary className="cursor-pointer">{uiText('확인이 필요한 위치')}{inventory.warnings.length}{uiText('개')}</summary>{inventory.warnings.map(warning => <p key={warning} className="mt-2 select-text break-all">{warning}</p>)}</details>}
-          <footer className="shrink-0 px-1 text-[11px] leading-4 text-ink-secondary"><p>{copy.sessionHint}</p><p>{copy.nativeHint}</p></footer>
         </aside>
         {showingDetail && <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${popupBox}`}>
             <div className="shrink-0 space-y-2 border-b border-edge p-3">
@@ -168,7 +176,7 @@ export function SkillLibraryManager({ cwd, onClose, onSwitchMcp }: { cwd: string
                 {selected && !editing && <><button type="button" className={button} aria-label={copy.editing} data-tip={copy.editing} disabled={busy || !detail || !selected.editable} onClick={() => setEditing(true)}><EditPencil width={16} height={16} aria-hidden /></button><button type="button" className={`${button} !text-danger-strong`} aria-label={uiText('삭제')} data-tip={uiText('삭제')} disabled={busy || !detail} onClick={() => setConfirmation({ text: selected.source === 'builtin' ? copy.removeBuiltin : copy.removeManaged, label: uiText('삭제'), action: () => { void mutate({ action: 'delete', id: selected.id, revision: detail?.revision }) } })}><Trash width={16} height={16} aria-hidden /></button></>}
               </div>
               {!creating && <p aria-label={copy.description} className="text-xs leading-relaxed text-ink-secondary">{selected?.description ?? candidate?.description}</p>}
-              {selected && !editing && <div className="flex flex-wrap items-center gap-2"><SelectField compact label={copy.scope} value={scope} disabled={busy || !detail} className="min-w-0 flex-1" onChange={value => setScope(value as SkillScope)} options={selected.scope === 'project' ? [scopeOptions[1]] : scopeOptions} />{switchControl(selected, scope)}{selected.enabledScope === 'project' && selected.scope === 'common' && <button type="button" className={button} disabled={busy} onClick={() => void mutate({ action: 'reset', id: selected.id, scope: 'project', revision: selected.revision }, true)}>{copy.reset}</button>}</div>}
+              {selected && !editing && <UsageSelect value={reachOf(selected)} options={selected.scope === 'project' ? ['here', 'off'] : undefined} disabled={busy || loading || !detail} onChange={reach => setReach(selected, reach)} />}
               {(creating || candidate) && <div className="flex items-center gap-2"><SelectField compact label={copy.storageScope} value={scope} disabled={busy} className="min-w-0 flex-1" onChange={value => setScope(value as SkillScope)} options={scopeOptions} />{candidate && <button type="button" className={`${button} mew-accent-button`} disabled={busy || !detail || !candidate.importable} title={candidate.reason} onClick={() => void mutate({ action: 'import', id: candidate.id, revision: detail?.revision, scope })}><Download width={14} height={14} aria-hidden />{copy.import}</button>}</div>}
               {candidate?.reason && <p className="text-xs text-ink-secondary">{candidate.reason}</p>}
               {creating && <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.name}</span><input aria-label={copy.name} className={`${input} w-full`} value={name} disabled={busy} onChange={event => { const next = event.target.value; setContent(value => value.replace(`\nname: ${name || 'my-skill'}\n`, `\nname: ${next || 'my-skill'}\n`)); setName(next) }} placeholder="my-skill" /></label>}

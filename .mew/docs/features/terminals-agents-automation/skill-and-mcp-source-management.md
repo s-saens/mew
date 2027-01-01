@@ -4,7 +4,7 @@ parent: "mew-agents"
 title: "Skill and MCP Source Management"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-05"
+updated: "2027-01-01"
 status_hash: "b9b25fb50a126dd475ca2e6bae99f42419f210afd46114df41118c8d3543c502"
 files: ["src/components/agent-harness-modal.tsx", "src/components/mcp-manager.tsx", "src/components/shared-mcp-connection.tsx", "server/agent-harness.ts", "server/harness-config.ts", "server/mcp-management.ts", "server/mcp-management-routes.ts", "server/shared-mcp.ts", "server/shared-mcp-oauth.ts", "server/shared-mcp-stdio.ts", "server/shared-mcp-connections.ts", "server/shared-mcp-routes.ts"]
 commits: []
@@ -17,24 +17,23 @@ description: "Feature contract for common/project skill libraries and grouped MC
 ## Requirements
 
 - Manage active skills through one common/project library and preserve external native originals.
-- Manage MCP services through expandable groups and common/project usage, retaining individual preferences when a group is off.
+- See which MCP connections need work, are in use, or are off, and choose where each one is used.
 - Register and authorize a Mew common MCP once for agent-enabled accounts across ACP runtimes and projects.
 
 ### Scope
 
 - Show one effective skill per name, common/project enablement, source details, external imports, and removable/restorable defaults. Keep documentation dependencies inside their parent workflow.
 - Use the same enabled catalog for suggestions, documentation routing, optional commit instructions, and per-turn automatic workflow selection. Revalidate selected skill hints when queued requests execute.
-- Create, rename, remove, and assign custom groups; suggest Cloudflare membership from official endpoint hosts. Show saved readiness separately from usage.
-- Add installation-wide definitions by URL or JSON with common/project usage. Project-only new definitions stay off elsewhere. Owners manage shared groups, definitions, and authentication; agent-enabled accounts may change project usage.
-- Prepare and authorize the unified Cloudflare API connection before selecting dedicated Mew connections to turn off. Preserve their definitions and authentication.
-- Open external connections to view, search, import, create, edit, move, and delete native MCP at global, project, and subproject scopes. Preserve supported native originals on import.
+- List connections by next action and add known services in one step. Use one **Use in** choice for skills and connections.
+- Add installation-wide definitions by URL or JSON with common/project usage. Project-only new definitions stay off elsewhere. Owners manage shared definitions and authentication; agent-enabled accounts may change project usage.
+- Open **Import from other tools** to view, search, import, create, edit, move, and delete native MCP at global, project, and subproject scopes. Preserve supported native originals on import.
 
 ### Boundaries and limitations
 
 - Respect read-only boundaries for packages, system sources, plugin caches, and symbolic links.
 - Skills imports copy safe complete folders without changing external originals. Native automatic discovery is suppressed in Mew's Codex/Claude sessions; other runtimes receive selection guidance without an unverified native suppression claim. Previously read instructions and filesystem access are not erased.
 - Usage switches preserve credentials and pending approval. New, cleared, or restored conversations resolve group/server usage and saved readiness; active conversations retain their tools.
-- Native source editing does not run MCP or restart sessions and does not guarantee native runtime application. Explicit Mew connection checks may run a server. Group controls govern Mew registrations; native originals may still load independently.
+- Native source editing does not run MCP or restart sessions and does not guarantee native runtime application. Explicit Mew connection checks may run a server. Usage controls govern Mew registrations; native originals may still load independently.
 - Native OAuth tokens are not copied. The first common approval may be required; subsequent Mew runtimes share installation-wide credentials. The OAuth login desktop retains its Linux/WSL prerequisite.
 
 ### Detailed contracts

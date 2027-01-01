@@ -68,11 +68,13 @@ export function AgentHarnessModal({
 }: { cwd: string; initialKind: HarnessKind; onClose: () => void } & AgentHarnessSessionProps) {
   const [kind, setKind] = useState(initialKind)
   const [native, setNative] = useState(false)
+  const [sourceServer, setSourceServer] = useState<string | undefined>(undefined)
   const [initialServer, setInitialServer] = useState<string | undefined>(undefined)
   return kind === 'skills'
     ? <SkillLibraryManager cwd={cwd} onClose={onClose} onSwitchMcp={() => setKind('mcp')} />
     : native ? <NativeHarnessModal
       cwd={cwd}
+      initialServer={sourceServer}
       onClose={onClose}
       onSwitchSkills={() => { setInitialServer(undefined); setKind('skills') }}
       onBackToManaged={() => { setInitialServer(undefined); setNative(false) }}
@@ -87,18 +89,20 @@ export function AgentHarnessModal({
         onApplyMcpChanges={onApplyMcpChanges}
         onClose={onClose}
         onSwitchSkills={() => { setInitialServer(undefined); setKind('skills') }}
-        onOpenSources={() => { setInitialServer(undefined); setNative(true) }}
+        onOpenSources={serverName => { setInitialServer(undefined); setSourceServer(serverName); setNative(true) }}
       />
 }
 
 export function NativeHarnessModal({
   cwd,
+  initialServer,
   onClose,
   onSwitchSkills,
   onBackToManaged,
   onOpenManagedServer,
 }: {
   cwd: string
+  initialServer?: string
   onClose: () => void
   onSwitchSkills: () => void
   onBackToManaged?: () => void
@@ -122,7 +126,7 @@ export function NativeHarnessModal({
   const [lastImported, setLastImported] = useState<{ name: string; originalId: string; originalWritable: boolean; originalRevision?: string } | null>(null)
   const [confirmation, setConfirmation] = useState<{ text: string; label: string; action: () => void } | null>(null)
   const dialog = useRef<HTMLDivElement>(null), searchRef = useRef<HTMLInputElement>(null), confirmRef = useRef<HTMLButtonElement>(null)
-  const headingRef = useRef<HTMLHeadingElement>(null), hadDetail = useRef(false)
+  const headingRef = useRef<HTMLHeadingElement>(null), hadDetail = useRef(false), requestedServer = useRef(initialServer)
   const dirty = creating || editing && content !== detail?.content
   const reset = () => { setSelected(null); setDetail(null); setEditing(false); setCreating(false); setMoving(false); setContent(''); setError(''); setTarget(''); setAdvancedMcp(false) }
   const guarded = (action: () => void) => {
@@ -152,7 +156,13 @@ export function NativeHarnessModal({
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true); setInventory(null); setError('')
-    fetchHarness(cwd, kind, controller.signal).then(setInventory).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    fetchHarness(cwd, kind, controller.signal).then(next => {
+      setInventory(next)
+      const requested = requestedServer.current
+      requestedServer.current = undefined
+      const item = requested && next.items.find(item => item.name === requested && next.locations.find(location => location.id === item.location)?.agent === 'mew')
+      if (item) setSelected(item)
+    }).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [cwd, kind, reload, fetchHarness])
   useEffect(() => {
@@ -185,16 +195,17 @@ export function NativeHarnessModal({
       value: location.id, label: scope.id === 'mew' ? uiText('Mew 공통') : `${scope.global ? uiText("전역") : uiText("프로젝트 · {p0}", { p0: scope.label })} · ${location.label}`,
     }))) ?? []
 
-  async function mutate(action: HarnessMutation['action']) {
+  async function mutate(action: HarnessMutation['action'], item = selected) {
     if (busy) return
-    const importSnapshot = action === 'import' && selected
-      ? { name: selected.name, originalId: selected.id, originalWritable: detail?.item.writable === true && !detail.item.managed, originalRevision: detail?.revision }
-      : null
     setBusy(true); setError(''); setNotice(''); setLastImported(null)
     try {
+      const source = item && item !== selected ? await fetchHarnessDetail(cwd, kind, item.id) : detail
+      const importSnapshot = action === 'import' && item
+        ? { name: item.name, originalId: item.id, originalWritable: source?.item.writable === true && !source.item.managed, originalRevision: source?.revision }
+        : null
       await mutateHarness(action === 'import'
-        ? { cwd, kind, action, id: selected?.id, revision: detail?.revision, target: mewLocation?.id }
-        : { cwd, kind, action, id: selected?.id, revision: detail?.revision, target, name, content })
+        ? { cwd, kind, action, id: item?.id, revision: source?.revision, target: mewLocation?.id }
+        : { cwd, kind, action, id: item?.id, revision: source?.revision, target, name, content })
       reset(); setReload(value => value + 1)
       if (importSnapshot) setLastImported(importSnapshot)
       setNotice(action === 'import' ? uiText('Mew 공통으로 가져왔습니다. 연결 후 새 세션에서 사용할 수 있습니다.') : action === 'delete' ? uiText("삭제했습니다.") : action === 'move' ? uiText("이동했습니다. 적용 시점은 에이전트에 따라 다릅니다.") : uiText("저장했습니다. 적용 시점은 에이전트에 따라 다릅니다."))
@@ -255,7 +266,7 @@ export function NativeHarnessModal({
         <button ref={confirmRef} type="button" className={`${button} !text-danger-strong`} onClick={() => { const action = confirmation.action; setConfirmation(null); action() }}>{confirmation.label}</button>
       </div>}
       {error && <div role="alert" className="shrink-0 rounded border border-danger/40 bg-surface/90 px-3 py-1.5 text-xs text-danger-ink">{error} <button type="button" className={button} disabled={busy} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}>{uiText("다시 불러오기")}</button></div>}
-      {onBackToManaged && <p className="shrink-0 px-1 text-xs leading-relaxed text-ink-secondary">{copy.externalHint}</p>}
+      {onBackToManaged && <div className="shrink-0 space-y-0.5 px-1"><h3 className="text-sm font-semibold text-ink">{copy.external}</h3><p className="text-xs leading-relaxed text-ink-secondary">{copy.externalHint}</p></div>}
       {notice && <div className="flex shrink-0 flex-wrap items-center gap-2 px-1 text-xs text-ink-secondary">
         <p role="status" className="min-w-0 flex-1">{notice}</p>
         {lastImported && kind === 'mcp' && <div className="flex flex-wrap items-center gap-1">
@@ -298,8 +309,10 @@ export function NativeHarnessModal({
                 <SettingsList>{items.map(item => {
                   const location = locationOf(item)
                   const agentLabel = location?.agent === 'mew' ? uiText('Mew 공통') : location?.agent === 'shared' ? 'Global' : inventory.agents.find(agent => agent.id === location?.agent)?.label ?? location?.label ?? ''
+                  const importable = location?.agent !== 'mew' && !!mewLocation
+                  const imported = importable && inventory.items.some(other => other.name === item.name && locationOf(other)?.agent === 'mew')
                   return <SettingsRow key={item.id} icon={PlugTypeA} title={item.name} label={`${item.name} ${agentLabel}`} selected={selected?.id === item.id} onOpen={() => guarded(() => { reset(); setSelected(item) })}
-                    end={<>{agentLabel}{!item.writable && <span className="text-ink-muted">{uiText("읽기 전용")}</span>}</>} />
+                    end={<>{agentLabel}{!item.writable && <span className="text-ink-muted">{uiText("읽기 전용")}</span>}{imported ? <span>{copy.imported}</span> : importable && <button type="button" className={`${button} pointer-events-auto border border-edge-bright`} aria-label={`${item.name} ${agentLabel} ${copy.import}`} disabled={busy || loading} onClick={() => guarded(() => void mutate('import', item))}>{copy.import}</button>}</>} />
                 })}</SettingsList>
               </SettingsGroup>
             })}
@@ -313,7 +326,7 @@ export function NativeHarnessModal({
                 {!creating && detail && !readonlySharedSelection && <div className="flex flex-wrap gap-1">
                   <button type="button" className={button} disabled={!detail.item.writable || busy || editing} onClick={() => { setEditing(true); setMoving(false) }}>{uiText("수정")}</button>
                   {!sharedSelection && <button type="button" className={button} disabled={!detail.item.writable || detail.item.managed || busy} onClick={() => guarded(() => { setEditing(false); setContent(detail.content); setMoving(!moving); setTarget(destinations[0]?.id ?? '') })}>{uiText("이동")}</button>}
-                  {!sharedSelection && mewLocation && <button type="button" className={`${button} !text-accent`} disabled={busy || editing} onClick={() => void mutate('import')}>{uiText('Mew에 가져오기')}</button>}
+                  {!sharedSelection && mewLocation && <button type="button" className={`${button} mew-accent-button`} disabled={busy || editing} onClick={() => void mutate('import')}>{uiText('Mew에 가져오기')}</button>}
                   <button type="button" className={`${button} !text-danger-strong`} disabled={!detail.item.writable || detail.item.managed || busy} onClick={() => setConfirmation({ text: uiText("{p0} MCP 설정을 삭제할까요?", { p0: selected?.name }), label: uiText("삭제"), action: () => { void mutate('delete') } })}>{uiText("삭제")}</button>
                 </div>}
               </div>

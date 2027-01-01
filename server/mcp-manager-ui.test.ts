@@ -14,7 +14,7 @@ function contrast(foreground: string, background: string) {
   const a = luminance(foreground), b = luminance(background)
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
-test('grouped MCP manager preserves member choices, protects drafts and keeps native originals on desktop/mobile', { timeout: 90000 }, async t => {
+test('MCP manager sorts connections by what they need, protects drafts and keeps native originals on desktop/mobile', { timeout: 90000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentHarnessButtons} from '${root}/src/components/agent-harness-modal.tsx';
@@ -25,7 +25,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     load(id) { if (id === 'virtual:mcp-manager.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/mcp-manager.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-list.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-usage-select.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -117,38 +117,37 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     const opener = page.getByRole('button', { name: 'MCP 관리', exact: true })
     await page.goto('http://mew-mcp-manager.test/')
     await opener.click()
-    await page.getByRole('button', { name: 'Cloudflare 접기', exact: true }).click()
-    assert.equal(await page.getByRole('button', { name: 'bindings', exact: true }).isVisible(), false)
-    assert.match(await page.getByRole('region', { name: 'Cloudflare', exact: true }).innerText(), /1\/2 사용/)
-    await page.getByRole('button', { name: 'Cloudflare 펼치기', exact: true }).click()
-    await page.getByRole('button', { name: 'bindings', exact: true }).waitFor()
-    const [first, second] = [(await page.getByRole('button', { name: 'bindings', exact: true }).boundingBox())!, (await page.getByRole('button', { name: 'builds', exact: true }).boundingBox())!]
-    assert.ok(Math.abs(first.x - second.x) < 1 && second.y >= first.y + first.height, `connections form one column at ${width}px`)
-    assert.match(await page.getByRole('button', { name: 'bindings', exact: true }).innerText(), /로그인 필요/)
-    assert.match(await page.getByRole('button', { name: 'builds', exact: true }).innerText(), /연결 오류/)
-    for (const text of ['준비됨', '연결 오류']) {
+    const section = (name: string) => page.getByRole('region', { name, exact: true })
+    await section('연결이 필요합니다').getByRole('button', { name: 'bindings', exact: true }).waitFor()
+    await section('사용 안 함').getByRole('button', { name: 'builds', exact: true }).waitFor()
+    await section('사용 중').getByRole('button', { name: 'search', exact: true }).waitFor()
+    assert.equal(await page.getByRole('dialog').getByText('묶음').count(), 0, 'groups are not part of the interface')
+    assert.match(await page.getByRole('button', { name: 'bindings', exact: true }).innerText(), /로그인하면 쓸 수 있습니다/)
+    assert.equal(await page.getByRole('button', { name: 'bindings 로그인', exact: true }).innerText(), '로그인', 'the next step is spelled out')
+    for (const text of ['연결됨', '로그인하면 쓸 수 있습니다']) {
       const colors = await page.getByText(text, { exact: true }).evaluate(el => { const view = el.ownerDocument.defaultView!, probe = el.ownerDocument.body.appendChild(el.ownerDocument.createElement('i')); probe.style.backgroundColor = 'var(--color-surface)'; const background = view.getComputedStyle(probe).backgroundColor; probe.remove(); return { foreground: view.getComputedStyle(el).color, background } })
       assert.ok(contrast(colors.foreground, colors.background) >= 4.5, `${text} has readable contrast in the active theme: ${JSON.stringify(colors)}`)
     }
     if (process.env.MEW_MCP_MANAGER_CAPTURE === '1') await page.screenshot({ path: `/tmp/mew-mcp-manager-review/manager-${width}.png` })
-    await page.getByRole('switch', { name: 'Cloudflare 묶음 사용', exact: true }).click()
-    await page.getByRole('status').filter({ hasText: '저장했습니다' }).waitFor()
-    assert.equal(await page.getByRole('switch', { name: 'Cloudflare 묶음 사용', exact: true }).getAttribute('aria-checked'), 'false')
-    assert.equal(await page.getByRole('switch', { name: 'bindings 사용', exact: true }).getAttribute('aria-checked'), 'true')
-    assert.equal(await page.getByRole('switch', { name: 'builds 사용', exact: true }).getAttribute('aria-checked'), 'false')
+    await page.getByRole('switch', { name: 'search 사용', exact: true }).click()
+    await section('사용 안 함').getByRole('button', { name: 'search', exact: true }).waitFor()
+    assert.deepEqual([mutations.at(-1)], [{ action: 'usage', scope: 'common', target: 'server', id: 'search', enabled: false, cwd: '/project', revision: inventory.revision }])
     assert.deepEqual(connectionActions, [], 'usage changes do not revoke authorization')
-    await page.getByRole('switch', { name: 'Cloudflare 묶음 사용', exact: true }).click()
-    await page.getByRole('status').filter({ hasText: '저장했습니다' }).waitFor()
-    assert.equal(mutations.at(-1)?.action, 'usage')
-    await page.getByRole('button', { name: 'Cloudflare 묶음 관리', exact: true }).click()
-    assert.equal(await page.getByRole('button', { name: '묶음 이름 변경', exact: true }).count(), 0, 'suggested groups do not offer unsupported mutations')
-    assert.equal(await page.getByRole('button', { name: '묶음 해제', exact: true }).count(), 0)
-    await page.getByRole('button', { name: '공통 설정 사용', exact: true }).click()
-    await page.getByRole('status').filter({ hasText: '저장했습니다' }).waitFor()
-    assert.equal((mutations.at(-1) as { enabled: boolean | null }).enabled, null)
+    await page.getByRole('button', { name: 'search', exact: true }).click()
+    const reach = (label: string) => page.getByRole('combobox', { name: '사용할 곳', exact: true }).filter({ hasText: label }).waitFor()
+    await reach('사용 안 함')
+    for (const [label, common, project] of [['이 프로젝트만', false, true], ['이 프로젝트만 빼고', true, false], ['모든 프로젝트', true, null]] as const) {
+      await choose('사용할 곳', label)
+      await reach(label)
+      const saved = inventory.servers.find(server => server.name === 'search')!.usage
+      assert.deepEqual([saved.common, saved.project], [common, project], label)
+    }
     await back()
-    await page.getByRole('group', { name: '설정 적용 범위', exact: true }).getByRole('button', { name: '모든 프로젝트', exact: true }).click()
     await page.getByRole('button', { name: '연결 추가', exact: true }).click()
+    await page.getByRole('list', { name: '서비스 고르기', exact: true }).getByRole('button', { name: 'GitHub', exact: true }).waitFor()
+    if (process.env.MEW_MCP_MANAGER_CAPTURE === '1') await page.screenshot({ path: `/tmp/mew-mcp-manager-review/add-${width}.png` })
+    await choose('사용할 곳', '모든 프로젝트')
+    await page.getByRole('button', { name: '웹 주소', exact: true }).click()
     await page.getByRole('textbox', { name: '연결 이름', exact: true }).fill('new-connection')
     await page.getByRole('textbox', { name: '서버 URL', exact: true }).fill('https://example.com/mcp')
     await page.getByRole('button', { name: '닫기', exact: true }).click()
@@ -156,63 +155,38 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     await page.getByRole('button', { name: '계속 편집', exact: true }).click()
     assert.equal(await page.getByRole('textbox', { name: '연결 이름', exact: true }).inputValue(), 'new-connection')
     failCreate = true
-    await page.getByRole('button', { name: '저장', exact: true }).click()
+    await page.getByRole('button', { name: '추가만 하기', exact: true }).click()
     await page.getByRole('alert').filter({ hasText: '이름이 이미' }).waitFor()
     assert.equal(await page.getByRole('textbox', { name: '연결 이름', exact: true }).inputValue(), 'new-connection')
-    await page.getByRole('button', { name: '저장', exact: true }).click()
+    await page.getByRole('button', { name: '추가만 하기', exact: true }).click()
     await page.getByRole('heading', { name: 'new-connection', exact: true }).waitFor()
     await page.getByRole('region', { name: 'MCP 연결 상태', exact: true }).getByRole('button', { name: '로그인', exact: true }).click()
     await page.getByRole('button', { name: '로그아웃', exact: true }).waitFor()
+    assert.equal((mutations.findLast(value => value.action === 'create-server') as { scope: string }).scope, 'common')
     assert.deepEqual(JSON.parse((mutations.findLast(value => value.action === 'create-server') as { content: string }).content), { type: 'http', url: 'https://example.com/mcp' })
     await page.getByRole('button', { name: '로그아웃', exact: true }).click()
     await page.getByRole('status').filter({ hasText: '연결 안 됨' }).waitFor()
     assert.deepEqual(connectionActions, ['connect', 'disconnect'])
     await back()
-    await page.getByRole('button', { name: '묶음 만들기', exact: true }).click()
-    await page.getByRole('textbox', { name: '묶음 이름', exact: true }).fill('Development')
-    await page.getByRole('button', { name: '저장', exact: true }).click()
-    await page.getByRole('button', { name: 'Development 접기', exact: true }).waitFor()
-    await page.getByRole('button', { name: 'search', exact: true }).click()
-    await choose('묶음', 'Development')
-    await page.getByRole('status').filter({ hasText: '저장했습니다' }).waitFor()
-    assert.equal(inventory.servers.find(server => server.name === 'search')!.groupId, 'group-created')
-    await back()
-    await page.getByRole('button', { name: 'Development 묶음 관리', exact: true }).click()
-    await page.getByRole('button', { name: '묶음 이름 변경', exact: true }).click()
-    await page.getByRole('textbox', { name: '묶음 이름', exact: true }).fill('Work')
-    await page.getByRole('button', { name: '저장', exact: true }).click()
-    await page.getByRole('heading', { name: 'Work', exact: true }).waitFor()
-    await page.getByRole('button', { name: '묶음 해제', exact: true }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: '묶음 해제', exact: true }).click()
-    await page.getByRole('button', { name: 'search', exact: true }).first().waitFor()
-    await page.getByRole('button', { name: 'Cloudflare API 추가', exact: true }).click()
-    assert.equal(await page.getByRole('checkbox', { name: 'bindings', exact: false }).isChecked(), false, 'consolidation does not preselect destructive usage changes')
-    assert.equal(await page.getByRole('checkbox', { name: 'bindings', exact: false }).isEnabled(), false, 'dedicated connections stay on until the unified API is ready')
-    await page.getByRole('button', { name: '추가 후 연결', exact: true }).click()
-    await page.getByRole('heading', { name: 'cloudflare-api', exact: true }).waitFor()
-    await page.getByRole('region', { name: 'MCP 연결 상태', exact: true }).getByRole('button', { name: '연결', exact: true }).click()
+    await page.getByRole('button', { name: '연결 추가', exact: true }).click()
+    await page.getByRole('button', { name: 'Notion', exact: true }).click()
+    await page.getByRole('heading', { name: 'notion', exact: true }).waitFor()
     await page.getByRole('button', { name: '로그아웃', exact: true }).waitFor()
+    assert.deepEqual([(mutations.at(-1) as { scope: string }).scope, connectionActions.at(-1)], ['project', 'connect'], 'picking a service adds it here and starts connecting')
     await back()
-    await page.getByRole('button', { name: 'Cloudflare API 추가', exact: true }).click()
-    await page.getByRole('checkbox', { name: 'bindings', exact: false }).check()
-    await page.getByRole('button', { name: '선택 적용', exact: true }).click()
-    await page.getByRole('status').filter({ hasText: '저장했습니다' }).waitFor()
-    assert.deepEqual(mutations.at(-1), { action: 'consolidate-cloudflare', name: 'cloudflare-api', disable: ['bindings'], scope: 'common', cwd: '/project', revision: inventory.revision })
-    assert.equal(inventory.servers.some(server => server.name === 'bindings'), true)
     assert.equal(harness.items.some(item => item.id === 'external-cloud'), true)
     assert.equal(nativeScans, 0, 'the managed list never scans native runtime folders')
-    await page.getByRole('button', { name: '외부 연결·고급 설정', exact: true }).click()
+    await page.getByRole('button', { name: '다른 도구에서 가져오기', exact: true }).click()
     assert.equal(await page.getByRole('dialog').count(), 1, 'the source editor replaces the manager rather than nesting dialogs')
     const closeBounds = (await page.getByRole('button', { name: '닫기', exact: true }).boundingBox())!
     assert.ok(closeBounds.x >= 0 && closeBounds.x + closeBounds.width <= width, 'the source view header remains usable on mobile')
-    await page.getByRole('button', { name: 'cloudflare-native Claude', exact: true }).click()
-    await page.getByRole('button', { name: 'Mew에 가져오기', exact: true }).click()
+    await page.getByRole('button', { name: 'cloudflare-native Claude 가져오기', exact: true }).click()
     await page.getByRole('status').filter({ hasText: 'Mew 공통으로 가져왔습니다' }).waitFor()
     assert.equal(nativeMutations.at(-1)?.action, 'import')
     assert.equal(harness.items.some(item => item.id === 'external-cloud'), true)
     const listButtons = page.getByRole('button', { name: '목록으로', exact: true })
     await listButtons.first().click()
-    await page.getByRole('button', { name: 'Cloudflare 접기', exact: true }).waitFor()
+    await section('사용 중').waitFor()
     assert.equal(await page.locator('select, datalist').count(), 0)
     assert.equal(await page.getByRole('dialog').getByText(/Bearer|api_key|secret=/i).count(), 0)
     assert.ok(await page.getByRole('dialog').evaluate(el => el.ownerDocument.documentElement.scrollWidth <= el.ownerDocument.defaultView!.innerWidth))
@@ -224,23 +198,26 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     assert.ok(await opener.evaluate(el => el.ownerDocument.activeElement === el))
     inventory.canManage = false
     await opener.click()
-    await page.getByRole('button', { name: 'Cloudflare 접기', exact: true }).waitFor()
+    await section('사용 중').waitFor()
     assert.equal(await page.getByRole('button', { name: '연결 추가', exact: true }).isEnabled(), false)
-    assert.equal(await page.getByRole('button', { name: '묶음 만들기', exact: true }).isEnabled(), false)
     assert.equal(await page.getByRole('switch', { name: 'search 사용', exact: true }).isEnabled(), true, 'members may set project usage')
-    await page.getByRole('group', { name: '설정 적용 범위', exact: true }).getByRole('button', { name: '모든 프로젝트', exact: true }).click()
-    assert.equal(await page.getByRole('switch', { name: 'search 사용', exact: true }).isEnabled(), false, 'members cannot change shared use')
+    await page.getByRole('switch', { name: 'search 사용', exact: true }).click()
+    await section('사용 안 함').getByRole('button', { name: 'search', exact: true }).waitFor()
+    assert.equal((mutations.at(-1) as { scope: string }).scope, 'project', 'members never change shared use')
     await page.getByRole('button', { name: 'search', exact: true }).click()
     await page.getByRole('region', { name: 'MCP 연결 상태', exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: '로그아웃', exact: true }).count(), 0)
-    assert.equal(await page.getByRole('combobox', { name: '묶음', exact: true }).isEnabled(), false)
+    await page.getByRole('combobox', { name: '사용할 곳', exact: true }).click()
+    assert.deepEqual(await page.getByRole('option').allInnerTexts(), ['모든 프로젝트', '이 프로젝트만 빼고'])
+    await page.keyboard.press('Escape')
+    assert.equal(await page.getByRole('button', { name: '설정 수정·삭제', exact: true }).count(), 0)
     await page.getByRole('button', { name: '닫기', exact: true }).click()
     assert.deepEqual(errors, [])
     await page.close()
   }
 })
 
-test('presets, stdio onboarding, save-and-connect, direct browser OAuth, session sync, and post-import flows work cleanly', { timeout: 90000 }, async t => {
+test('stdio onboarding, save-and-connect, direct browser OAuth, session sync, and post-import flows work cleanly', { timeout: 90000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentHarnessButtons} from '${root}/src/components/agent-harness-modal.tsx';
@@ -274,6 +251,7 @@ createRoot(document.getElementById('root')).render(
   const content = (await Promise.all([
     'src/components/agent-settings-list.tsx',
     'src/components/mcp-manager.tsx',
+    'src/components/agent-usage-select.tsx',
     'src/components/mcp-manager-fields.tsx',
     'src/components/agent-harness-modal.tsx',
     'src/components/shared-mcp-connection.tsx',
@@ -409,9 +387,7 @@ createRoot(document.getElementById('root')).render(
   assert.match((await opener.getAttribute('data-tip')) ?? '', /1/)
   await opener.click()
 
-  // 1. Tool counts, group readyCount, and session sync banner + one-click apply
-  await page.getByRole('button', { name: 'Cloudflare 접기', exact: true }).waitFor()
-  assert.match(await page.getByRole('region', { name: 'Cloudflare', exact: true }).innerText(), /1\/1 사용 · 0 준비됨/)
+  // 1. Tool counts and session sync banner + one-click apply
   assert.match(await page.getByRole('button', { name: 'search', exact: true }).innerText(), /도구 3/)
   const applyButton = page.getByRole('button', { name: '현재 대화에 적용', exact: true })
   await applyButton.waitFor()
@@ -420,8 +396,7 @@ createRoot(document.getElementById('root')).render(
   await opener.click()
 
   // 2. Direct browser OAuth + manual callback paste flow
-  await page.getByRole('button', { name: 'bindings', exact: true }).click()
-  await page.getByRole('region', { name: 'MCP 연결 상태' }).getByRole('button', { name: '로그인', exact: true }).click()
+  await page.getByRole('button', { name: 'bindings 로그인', exact: true }).click()
   const approval = page.getByRole('link', { name: '로그인 페이지 열기', exact: true })
   await approval.waitFor()
   const colors = () => approval.evaluate(el => {
@@ -445,7 +420,8 @@ createRoot(document.getElementById('root')).render(
     { path: '/api/agent/mcp/connect', body: { name: 'bindings' } },
     { path: '/api/agent/mcp/authorize-url', body: { name: 'bindings' } },
   ])
-  const callbackInput = page.getByRole('textbox', { name: '로컬 리다이렉트가 자동 완료되지 않았다면 이동된 URL을 붙여넣으세요', exact: true })
+  if (process.env.MEW_MCP_MANAGER_CAPTURE === '1') await page.screenshot({ path: '/tmp/mew-mcp-manager-review/login.png' })
+  const callbackInput = page.getByRole('textbox', { name: '그 페이지의 주소를 복사해 여기에 붙여넣으세요', exact: true })
   await callbackInput.fill('http://127.0.0.1:43210/mcp/callback/id?code=ok&state=test-state')
   await page.getByRole('button', { name: '로그인 완료', exact: true }).click()
   await page.getByText('확인된 도구 (2)', { exact: true }).click()
@@ -454,30 +430,26 @@ createRoot(document.getElementById('root')).render(
 
   // 3. Preset selection + stdio mode (0 native <select>) + Save & Connect
   await page.getByRole('button', { name: '연결 추가', exact: true }).click()
-  await page.getByRole('button', { name: 'GitHub', exact: true }).click()
-  assert.equal(await page.getByRole('textbox', { name: '연결 이름', exact: true }).inputValue(), 'github')
-  assert.match(await page.getByRole('textbox', { name: '서버 URL', exact: true }).inputValue(), /githubcopilot/)
-  await page.getByRole('combobox', { name: '연결 방식', exact: true }).click()
-  await page.getByRole('listbox', { name: '연결 방식', exact: true }).getByRole('option', { name: '로컬 명령 (stdio)', exact: true }).click()
+  await page.getByRole('button', { name: '실행 명령', exact: true }).click()
   assert.equal(await page.locator('select, datalist').count(), 0)
   await page.getByRole('textbox', { name: '연결 이름', exact: true }).fill('local-stdio')
   await page.getByRole('textbox', { name: '실행 명령', exact: true }).fill('npx')
   await page.getByRole('textbox', { name: '인수 (한 줄에 하나)', exact: true }).fill('-y\n@example/mcp-server')
   await page.getByRole('textbox', { name: '환경 변수 (한 줄에 KEY=VALUE, 선택)', exact: true }).fill('API_TOKEN=${MY_TOKEN}')
-  await page.getByRole('button', { name: '저장 후 연결', exact: true }).click()
+  await page.getByRole('button', { name: '추가하고 연결', exact: true }).click()
   await page.getByRole('heading', { name: 'local-stdio', exact: true }).waitFor()
   const created = mutations.findLast(item => item.action === 'create-server') as { content: string }
   assert.deepEqual(JSON.parse(created.content), { type: 'stdio', command: 'npx', args: ['-y', '@example/mcp-server'], env: { API_TOKEN: '${MY_TOKEN}' } })
   assert.deepEqual(connectPayloads.at(-1), { path: '/api/agent/mcp/connect', body: { name: 'local-stdio' } })
 
   // 4. Native import follow-up actions (never auto-deletes original; jumps to Mew MCP to connect)
-  await page.getByRole('button', { name: '외부 연결·고급 설정', exact: true }).click()
+  await page.getByRole('button', { name: '다른 도구에서 가져오기', exact: true }).click()
   await page.getByRole('button', { name: 'native-helper Claude', exact: true }).click()
   await page.getByRole('button', { name: 'Mew에 가져오기', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'Mew 공통으로 가져왔습니다' }).waitFor()
   assert.equal(harness.items.length, 1, 'native original is preserved after import')
-  await page.getByRole('button', { name: '원본 중복 삭제', exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Mew MCP에서 연결', exact: true }).click()
+  await page.getByRole('button', { name: '원본 삭제', exact: true }).waitFor()
+  await page.getByRole('button', { name: '지금 연결', exact: true }).click()
   await page.getByRole('heading', { name: 'native-helper', exact: true }).waitFor()
 
   // 5. Non-owner guidance on a needs_auth server

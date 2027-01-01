@@ -21,7 +21,7 @@ Native source discovery follows supported runtime environment overrides and the 
 
 ## Management and preservation
 
-`src/components/skill-library-manager.tsx` shows a searchable active inventory, scope, enablement, selected content, and source details in the [shared agent settings popup](ui-overlays.md#agent-settings-popups). Adding and importing target common or project scope. External candidates are a separate import view. Defaults can be removed and restored. Unsaved edits survive failed saves and require a discard decision before navigation.
+`src/components/skill-library-manager.tsx` shows a searchable active inventory, scope, enablement, selected content, and source details in the [shared agent settings popup](ui-overlays.md#agent-settings-popups). Usage uses the same **Use in** choice as [MCP connections](mcp-management.md#onboarding-and-session-visibility). Creating a skill, or importing one from its details, offers common or project scope; the import button in a row uses common scope. The view for restoring defaults appears only when a default has been removed. Unsaved edits survive failed saves and require a discard decision before navigation.
 
 The store validates names and content and checks revisions before changing a registered source. Import carries its supporting files and executable modes, rejects unsafe links and special files, and preserves the external source. Existing destination files are never silently overwritten. File paths supplied by clients are not trusted as source identities.
 

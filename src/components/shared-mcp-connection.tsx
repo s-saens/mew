@@ -8,6 +8,8 @@ import { mcpManagerCopy } from './mcp-manager-copy'
 
 const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
 const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface/75 px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
+/** The provider returns to the Mew host's loopback address, which another device cannot open. */
+const localBrowser = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
 const pending = (value: SharedMcpConnectionStatus | null) => value?.status === 'connecting' || value?.status === 'needs_auth' && typeof value.ownsJob === 'boolean'
 const ownsPendingJob = (value: SharedMcpConnectionStatus | null) => pending(value) && value?.ownsJob === true
 
@@ -15,7 +17,6 @@ export function SharedMcpConnection({
   name,
   canManage,
   logoutLabel,
-  effectiveEnabled,
   autoConnect,
   onAutoConnectConsumed,
   onStatusChange,
@@ -23,7 +24,6 @@ export function SharedMcpConnection({
   name: string
   canManage: boolean
   logoutLabel?: string
-  effectiveEnabled?: boolean
   autoConnect?: boolean
   onAutoConnectConsumed?: () => void
   onStatusChange?: (value: SharedMcpConnectionStatus) => void
@@ -132,7 +132,6 @@ export function SharedMcpConnection({
     })
     return () => { current = false }
   }, [name, showBrowserFlow, copy.authUrlError])
-  const enabledButNotReady = effectiveEnabled === true && !!connection && connection.status !== 'connected' && connection.status !== 'connecting'
 
   return <section aria-label={uiText('MCP 연결 상태')} className="shrink-0 border-b border-edge px-4 py-2">
     <div className="flex flex-wrap items-center gap-2">
@@ -140,31 +139,29 @@ export function SharedMcpConnection({
         <span role="status" className={`text-xs ${connection?.status === 'connected' ? 'text-success-ink' : 'text-ink-secondary'}`}>{label}</span>
         {connection?.status === 'connected' && typeof connection.toolCount === 'number' && <span className="text-[11px] text-ink-secondary tabular-nums">{copy.toolsUnit} {connection.toolCount}</span>}
       </div>
-      {canManage && (pending(connection) ? <button type="button" className={button} aria-label={uiText('연결 취소')} data-tip={uiText('연결 취소')} disabled={busy} onClick={() => void change('cancel')}><Xmark width={16} height={16} aria-hidden /></button>
-        : connection?.status === 'connected' ? <button type="button" className={button} aria-label={logoutLabel ?? uiText('연결 해제')} data-tip={logoutLabel ?? uiText('연결 해제')} disabled={busy} onClick={() => void change('disconnect')}><PlugTypeA width={16} height={16} aria-hidden /></button>
+      {canManage && (pending(connection) ? <button type="button" className={button} aria-label={uiText('연결 취소')} disabled={busy} onClick={() => void change('cancel')}><Xmark width={14} height={14} aria-hidden />{uiText('취소')}</button>
+        : connection?.status === 'connected' ? <button type="button" className={button} disabled={busy} onClick={() => void change('disconnect')}>{logoutLabel ?? uiText('연결 해제')}</button>
           : <div className="flex flex-wrap items-center gap-1">
-            <button type="button" className={button} disabled={busy || !connection && !error} onClick={() => void change('connect')}>{error || connection?.status === 'error' ? <RefreshDouble width={14} height={14} aria-hidden /> : <PlugTypeA width={14} height={14} aria-hidden />}{connection?.status === 'needs_auth' ? uiText('로그인') : connection?.status === 'error' || error ? uiText('다시 연결') : uiText('연결')}</button>
+            <button type="button" className={`${button} mew-accent-button`} disabled={busy || !connection && !error} onClick={() => void change('connect')}>{error || connection?.status === 'error' ? <RefreshDouble width={14} height={14} aria-hidden /> : <PlugTypeA width={14} height={14} aria-hidden />}{connection?.status === 'needs_auth' ? uiText('로그인') : connection?.status === 'error' || error ? uiText('다시 연결') : uiText('연결')}</button>
           </div>)}
     </div>
-    {enabledButNotReady && <p className="mt-1 text-xs text-ink-secondary">{copy.notAppliedHint}</p>}
     {!canManage && connection && connection.status !== 'connected' && <p className="mt-1 text-xs text-ink-secondary">{copy.ownerConnectHint}</p>}
     {(error || connection?.error) && <p role="alert" className="mt-1 break-words text-xs text-danger-ink">{error || connection?.error}</p>}
     {connection?.status === 'connected' && !!connection.toolNames?.length && <details className="mt-1.5 text-[11px] text-ink-secondary">
       <summary className="cursor-pointer select-none hover:text-ink">{copy.toolsListLabel} ({connection.toolCount ?? connection.toolNames.length})</summary>
       <div className="mt-1 flex flex-wrap gap-1">{connection.toolNames.map(tool => <span key={tool} className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary">{tool}</span>)}</div>
     </details>}
-    {showBrowserFlow && <div className="mt-2 space-y-2 rounded border border-edge bg-surface-raised p-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-xs text-ink-secondary">{copy.browserModeHint}</p>
-        {approvalUrl && <a className={`${button} mew-accent-button`} href={approvalUrl} target="_blank" rel="noopener noreferrer"><OpenNewWindow width={14} height={14} aria-hidden />{copy.openAuthPage}</a>}
-      </div>
-      <div className="space-y-1">
-        <label className="block text-[11px] text-ink-secondary" htmlFor={`mcp-callback-${name}`}>{copy.callbackLabel}</label>
-        <div className="flex flex-wrap gap-1.5">
-          <input id={`mcp-callback-${name}`} type="url" className={`${input} flex-1`} value={callbackUrl} disabled={busy} autoComplete="off" placeholder="http://127.0.0.1:.../callback?code=...&state=..." onChange={event => setCallbackUrl(event.target.value)} />
-          <button type="button" className={button} disabled={busy || !callbackUrl.trim()} onClick={() => void completeCallback()}>{copy.submitCallback}</button>
+    {showBrowserFlow && <div className="mt-2 space-y-2">
+      <p className="text-xs leading-relaxed text-ink-secondary">{copy.loginStep}</p>
+      {approvalUrl && <a className={`${button} mew-accent-button`} href={approvalUrl} target="_blank" rel="noopener noreferrer"><OpenNewWindow width={14} height={14} aria-hidden />{copy.openAuthPage}</a>}
+      <details open={!localBrowser} className="text-xs text-ink-secondary">
+        <summary className="cursor-pointer hover:text-ink">{copy.callbackTitle}</summary>
+        <label className="mt-1.5 block" htmlFor={`mcp-callback-${name}`}>{copy.callbackLabel}</label>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          <input id={`mcp-callback-${name}`} type="url" className={`${input} flex-1`} value={callbackUrl} disabled={busy} autoComplete="off" placeholder="http://127.0.0.1:.../callback?code=..." onChange={event => setCallbackUrl(event.target.value)} />
+          <button type="button" className={`${button} border border-edge-bright`} disabled={busy || !callbackUrl.trim()} onClick={() => void completeCallback()}>{copy.submitCallback}</button>
         </div>
-      </div>
+      </details>
     </div>}
   </section>
 }

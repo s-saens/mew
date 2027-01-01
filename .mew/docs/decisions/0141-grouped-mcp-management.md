@@ -2,9 +2,11 @@
 title: "0141 — Group MCP connections independently of credentials"
 description: "Adds service groups and common/project usage to the existing installation MCP registry while keeping authentication independent. Defines opt-in Cloudflare consolidation, safe project-only registration, and native source boundaries."
 created: "2026-11-05"
-updated: "2026-11-05"
+updated: "2027-01-01"
 status: "accepted"
 ---
+
+> [ADR 0311](0311-task-first-skill-mcp-management.md) supersedes the grouped interface and the Cloudflare helper. Stored groups, usage resolution, and the API remain.
 
 ## Context
 

@@ -225,6 +225,8 @@ export class McpManagementStore {
         catch { throw new McpManagementError('MCP 연결 설정을 확인하세요') }
         const projectOnly = input.scope === 'project'
         common.usage.servers[input.name] = projectOnly ? false : config.enabled !== false
+        // A new connection must not start behind a Cloudflare group that was turned off earlier.
+        if (isCloudflareMcp(config) && !usage(CLOUDFLARE_GROUP, common.usage.groups, project.usage.groups).enabled) common.assignments[input.name] = null
         if (projectOnly) project.usage.servers[input.name] = true
         this.saveRegistration(index, { name: input.name, config: { ...config, ...(projectOnly ? { enabled: false } : {}) } }, projectOnly)
         return this.list(input.cwd)
@@ -237,6 +239,20 @@ export class McpManagementStore {
         if (input.enabled === null) delete target[input.id]
         else target[input.id] = input.enabled
         writeCommon = input.scope === 'common'; writeProject = input.scope === 'project'
+        if (input.target === 'server' && input.enabled) {
+          const groupId = index.inventory.servers.find(server => server.name === input.id)!.groupId
+          const scoped = input.scope === 'common' ? common : project
+          const gate = groupId === null ? null : usage(groupId, common.usage.groups, project.usage.groups)
+          if (groupId !== null && gate && !(input.scope === 'common' ? gate.common : gate.enabled)) {
+            // Turning on one connection opens its group without turning on the connections that were off behind it.
+            scoped.usage.groups[groupId] = true
+            for (const sibling of index.inventory.servers) {
+              if (sibling.groupId !== groupId || sibling.name === input.id || sibling.effectiveEnabled) continue
+              scoped.usage.servers[sibling.name] = false
+              if (input.scope === 'common' && sibling.usage.project) { project.usage.servers[sibling.name] = false; writeProject = true }
+            }
+          }
+        }
         break
       }
       case 'create-group': {

@@ -46,8 +46,8 @@ test('project and group usage refreshes on ACP new/load/clear while retaining re
   const f = fixture(t)
   const created = f.mutate({ action: 'create-group', name: 'Development services', members: ['api', 'bindings'] })
   const group = created.groups.find(group => group.name === 'Development services')!
-  f.mutate({ action: 'usage', scope: 'common', target: 'group', id: group.id, enabled: false })
   f.mutate({ action: 'usage', scope: 'common', target: 'server', id: 'bindings', enabled: true })
+  f.mutate({ action: 'usage', scope: 'common', target: 'group', id: group.id, enabled: false })
   assert.deepEqual([...resolveMcpUsage(f.cwd, f.directory).enabledNames].sort(), ['independent', 'waiting'])
   f.mutate({ action: 'usage', scope: 'project', target: 'group', id: group.id, enabled: true })
   for (const name of ['api', 'bindings', 'independent']) markSharedMcpConnected(f.directory, name)
