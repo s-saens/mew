@@ -2230,6 +2230,11 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
           onOpenGuidanceFile={caps.serverFiles ? (path) => { showMobileEditor(); openExternalFile(path) } : undefined}
           onOpenProject={canOpenProjects ? (path) => { void openRootProject(path) } : undefined}
           allowAgent={caps.agent} allowTerminal={caps.terminal} allowCommands={canUseTerminal && !isGuest} agentOpen={caps.agent && agentOpen} terminalOpen={caps.terminal && terminalOpen} foregroundKind={mobileForegroundPanel}
+          onShowTerminal={() => {
+            dockRef.current?.restore()
+            openWorkspacePanel('terminal')
+            setFocusedWorkspacePanel('terminal')
+          }}
           onPanelFocus={(kind) => { activeTabbedSurfaceRef.current = kind; lastPanelRef.current = kind; bringWorkspacePanelToFront(kind) }}
           onClose={() => closeWorkspacePanel('agent')} onCloseTerminal={() => closeWorkspacePanel('terminal')}
           nextTabSignal={agentNextTabSignal} previousTabSignal={agentPreviousTabSignal}

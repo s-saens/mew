@@ -711,7 +711,14 @@ function InfoRow({ label, value, title }: { label: string; value: string; title?
 
 type OpenWorkspaceFile = (project: string, path: string, line: number | null) => void
 
-function handleMarkdownClick(e: MouseEvent<HTMLElement>, onOpenFile: OpenWorkspaceFile, resolveAgentFileLink: WorkspaceClient['resolveAgentFileLink'], onRunCommand?: (command: string) => void) {
+function handleMarkdownClick(e: MouseEvent<HTMLElement>, onOpenFile: OpenWorkspaceFile, resolveAgentFileLink: WorkspaceClient['resolveAgentFileLink'], onRunCommand?: (command: string, destination?: 'terminal') => void) {
+  const terminal = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button[data-mew-terminal]') : null
+  if (terminal) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!terminal.disabled && terminal.dataset.mewTerminal) onRunCommand?.(terminal.dataset.mewTerminal, 'terminal')
+    return
+  }
   const command = commandFromAgentMarkdownClick(e.target)
   if (command !== null) {
     e.preventDefault()
@@ -1508,7 +1515,7 @@ function RuntimePicker({ canViewSessions, orphanSlots = [], onOpenSlot, onSelect
   )
 }
 
-export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, allowCommands = allowTerminal, project, workspacePath, workingPath = workspacePath, otherProjectPaths, tree, workspaceTree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onOpenProject, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; allowCommands?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; otherProjectPaths?: string[]; tree: TreeNode[]; workspaceTree?: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onOpenProject?: (workspacePath: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
+export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, allowCommands = allowTerminal, project, workspacePath, workingPath = workspacePath, otherProjectPaths, tree, workspaceTree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onOpenProject, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onShowTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; allowCommands?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onShowTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; otherProjectPaths?: string[]; tree: TreeNode[]; workspaceTree?: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onOpenProject?: (workspacePath: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
   const api = useWorkspaceApi()
   const { resolveAgentCwd, fetchAgentTabs, fetchAgentTabWorkspaces, saveAgentTabs, stopAgentTerminal, stopAgentTabCommands, countAgentTabScheduledPrompts, cancelAgentTabScheduledPrompts, fetchWorktreePool, acquireWorktreeSlot } = api
   const [worktreePool, setWorktreePool] = useState<WorktreePoolSummary | null>(null)
@@ -2099,7 +2106,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     else showNewTabPicker(group)
   }
 
-  const addRuntimeTab = (runtime: string, preset?: AgentTab['preset'], destination = isTerminalRuntime(runtime) ? 'terminal' : 'agent', resume?: SessionInfo, isolated = false, targetWorkspace?: string | null) => {
+  const terminalDrafts = useRef(new Map<string, string>())
+  const addRuntimeTab = (runtime: string, preset?: AgentTab['preset'], destination = isTerminalRuntime(runtime) ? 'terminal' : 'agent', resume?: SessionInfo, isolated = false, targetWorkspace?: string | null, terminalDraft?: string) => {
     if (openingRuntime) return
     setOpenRuntimeError(null)
     const targetWs = destination === 'agent' ? (targetWorkspace ?? pickerWorkspace ?? workspacePath) : workspacePath
@@ -2140,6 +2148,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
           onPickerRuntimeChosen?.(runtime)
         }
         return
+      }
+      if (terminalDraft && isTerminalRuntime(runtime)) {
+        terminalDrafts.current.set(tab.id, terminalDraft)
+        onShowTerminal?.()
+        focusGroup('terminal')
       }
       if (initialDraft) writeAgentInputDraft(tab.id, initialDraft, inputScope)
       if (request) pendingRequestedTab.current = null
@@ -2946,6 +2959,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const resumeSessionId = sessionIdOf(tab, tab.runtime!, tab.cwd!) ?? null
     return (runtimeOf(tab.runtime!).surface === 'terminal' ? (
               <AgentTerminalView
+                drafts={terminalDrafts.current}
                 active={isActive}
                 runtime={tab.runtime!}
                 tabId={tab.id}
@@ -2961,6 +2975,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               workingWorkspace={isMain ? (workingPath ?? workspacePath ?? tab.cwd!) : (targetWs ?? tab.cwd!)}
               notificationFocused={notificationFocused && agentOpen && isActive}
               allowTerminal={allowTerminal}
+              onTerminalDraft={command => addRuntimeTab('shell', undefined, 'terminal', undefined, false, undefined, command)}
               tabId={tab.id}
               active={isActive}
               view={dock ? (viewOverride ?? (surface?.id === tab.id && surface.workspacePath === targetWs ? surface.mode : 'chat')) : 'chat'}
@@ -3750,6 +3765,7 @@ function AgentDockContent({ children, onClose, onAdd, onReopen }: { children: Re
 
 /** 공식 CLI TUI를 탭별 tmux에 직접 붙인다. 본문·입력·모바일 키는 일반 터미널과 같은 구현이다. */
 function AgentTerminalView({
+  drafts,
   active,
   runtime,
   tabId,
@@ -3758,6 +3774,7 @@ function AgentTerminalView({
   getSelectedText,
   renderCommandButtons,
 }: {
+  drafts: Map<string, string>
   active: boolean
   runtime: string
   tabId: string
@@ -3783,7 +3800,7 @@ function AgentTerminalView({
     return () => { alive = false }
   }, [cwd, retry, runtime, tabId, startAgentTerminal])
 
-  if (session) return <TmuxTerminal socketFactory={openSocket} sessionName={session} inputPlaceholder={t('common.textInput')} activeFilePath={activeFilePath} getSelectedText={getSelectedText} renderCommandButtons={renderCommandButtons} insertRefTarget={active ? isTerminalRuntime(runtime) ? 'terminal' : 'agent' : null} />
+  if (session) return <TmuxTerminal initialCommand={drafts.get(tabId)} onCommandInitialized={() => drafts.delete(tabId)} socketFactory={openSocket} sessionName={session} inputPlaceholder={t('common.textInput')} activeFilePath={activeFilePath} getSelectedText={getSelectedText} renderCommandButtons={renderCommandButtons} insertRefTarget={active ? isTerminalRuntime(runtime) ? 'terminal' : 'agent' : null} />
   return (
     <div className="relative flex h-full items-center justify-center bg-surface-deep text-center">
       {error ? (
@@ -3813,6 +3830,7 @@ function AgentSessionView({
   notificationWorkspace,
   workingWorkspace,
   allowTerminal,
+  onTerminalDraft,
   tabId,
   active,
   view,
@@ -3859,6 +3877,7 @@ function AgentSessionView({
   notificationWorkspace: string
   workingWorkspace: string
   allowTerminal: boolean
+  onTerminalDraft: (command: string) => void
   tabId: string
   /** 입력·단축키 포커스 대상 */
   active: boolean
@@ -5193,8 +5212,9 @@ function AgentSessionView({
   const codeRunDisabled = cliModeDisabled || !connected || !meta?.sessionId || !!loadingSession || !!historyPreview
   const codeAfterUserCount = usersBefore + items.filter(item => item.kind === 'user').length
   const submitCodeCommand = cli.submit
-  const runCodeCommand = useCallback((command: string) => {
+  const runCodeCommand = useCallback((command: string, destination?: 'terminal') => {
     if (codeRunDisabled || !command.trim()) return
+    if (destination === 'terminal') return onTerminalDraft(command)
     void submitCodeCommand(tabId, command, codeAfterUserCount).then(accepted => {
       if (!accepted) return
       setCliMode(true)
@@ -5203,7 +5223,7 @@ function AgentSessionView({
       recordAgentInputHistory(tabId, command, inputScope)
       stickRef.current = true
     })
-  }, [codeRunDisabled, submitCodeCommand, tabId, codeAfterUserCount, inputScope])
+  }, [codeRunDisabled, onTerminalDraft, submitCodeCommand, tabId, codeAfterUserCount, inputScope])
   const startQueuedEdit = (index: number, text: string) => {
     const kind = queueMeta?.queuedKinds?.[index] ?? (text === '/clear' ? 'clear' : 'prompt')
     if (!connected || !meta || editingQueued || kind !== 'prompt') return
@@ -6693,7 +6713,7 @@ function finishImageLoad(event: { target: EventTarget }) {
 
 const AgentMarkdownText = memo(function AgentMarkdownText({ text, workspacePath, onOpenFile, onRunCommand, codeRunDisabled }: {
   workspacePath?: string | null
-  text: string; onOpenFile: OpenWorkspaceFile; onRunCommand?: (command: string) => void; codeRunDisabled: boolean
+  text: string; onOpenFile: OpenWorkspaceFile; onRunCommand?: (command: string, destination?: 'terminal') => void; codeRunDisabled: boolean
 }) {
   const { resolveAgentFileLink, resourceUrl } = useWorkspaceApi()
   const locale = useUiLocale()
@@ -6734,7 +6754,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   onOpenProject?: (workspacePath: string) => void
   onOpenError: (detail: { title: string; detail: string }) => void
   readOnly: boolean
-  onRunCommand?: (command: string) => void
+  onRunCommand?: (command: string, destination?: 'terminal') => void
   codeRunDisabled: boolean
   workError?: string
   onLoadWork: (turn: Extract<Item, { kind: 'turn' }>) => void

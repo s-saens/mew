@@ -8,7 +8,7 @@ updated: "2026-10-14"
 status_hash: "5e176a299d57b0bec1327fb8a080e5dd0fa635c25be1fadb49b64e49a3afb1c7"
 files: ["src/components/agent-command-bubble.tsx", "server/agent-command-runner.ts", "server/agent-command-queue.ts"]
 commits: []
-description: "Feature contract for sending commands from agent conversations through CLI mode, the ! prefix, and response code blocks, and checking status, stopping execution, viewing output, and downloading it. Distinguishes code detection, drafts, permissions, and the shared queue from execution, output completion, and verification scope for POSIX shells and Windows PowerShell/Job Object."
+description: "Feature contract for sending commands from agent conversations through CLI mode, the ! prefix, and response code blocks, and checking status, stopping execution, viewing output, and downloading it. Covers drafts in new terminal tabs. Distinguishes code detection, drafts, permissions, and the shared queue from execution, output completion, and verification scope for POSIX shells and Windows PowerShell/Job Object."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -24,6 +24,7 @@ description: "Feature contract for sending commands from agent conversations thr
 
 - Remove `! ` at the very start of the input while switching between normal and CLI modes in either direction. The same switching restrictions as `Ctrl+Alt+M` apply.
 - Provides CLI input mode, command status, stopping execution, opening a terminal, and viewing and downloading completed output.
+- The Terminal button to the left of Run opens the Terminal panel and creates a system shell tab. It fills the editable input with the command. Use Send or Ctrl+Enter to submit it.
 - Command code blocks in responses have a triangular Run button to the left of the Copy button. Clicking it submits the content as a CLI command in the same tab, session, and working directory and displays an execution record in the conversation.
 - On Linux, applies the installed agent's aggregate OS memory limit to the shell and its descendants, stopping the active command on low memory while preserving queued commands ([protection scope](../../../../docs/operations/agent-memory.md)).
 

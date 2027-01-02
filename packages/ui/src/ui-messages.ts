@@ -1541,6 +1541,7 @@ export const uiMessages = {
   "{p0}의 저장된 기본값입니다": ["Saved defaults for {p0}","{p0} 已保存的默认值","{p0} の保存済み既定値です"],
   "현재 모델·추론 정도·권한을 {p0} 기본값으로 저장": ["Save current model, reasoning effort and permissions as defaults for {p0}","将当前模型、推理强度和权限保存为 {p0} 的默认值","現在のモデル・推論の深さ・権限を {p0} の既定値として保存"],
   "예약 메시지": ["Scheduled message","预约消息","予約メッセージ"],
+  "새 터미널에 입력": ["Insert into new terminal","输入到新终端","新しいターミナルに入力"],
   "명령 실행": ["Run command","执行命令","コマンドを実行"],
   "명령 실행 (Ctrl+Enter)": ["Run command (Ctrl+Enter)","执行命令 (Ctrl+Enter)","コマンドを実行 (Ctrl+Enter)"],
   "전송 (Ctrl+Enter)": ["Send (Ctrl+Enter)","发送 (Ctrl+Enter)","送信 (Ctrl+Enter)"],

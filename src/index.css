@@ -515,7 +515,7 @@ body {
   border-top-right-radius: 0;
 }
 .mew-agent-markdown .mew-agent-code-runnable .mew-agent-code-language {
-  padding-right: 3.75rem;
+  padding-right: 5.5rem;
 }
 .mew-agent-markdown .mew-agent-code-runnable:not(:has(.mew-agent-code-language)) pre {
   padding-top: 2.1rem;
@@ -560,6 +560,9 @@ body {
 }
 .mew-agent-markdown .mew-agent-run-button {
   right: 1.95rem;
+}
+.mew-agent-markdown .mew-agent-terminal-button {
+  right: 3.6rem;
 }
 .mew-agent-markdown .mew-agent-run-button:disabled {
   opacity: 0.4;

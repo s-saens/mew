@@ -68,7 +68,10 @@ export type AgentCodeActions = 'hidden' | 'enabled' | 'disabled'
 
 function runButton(command: string, locale: ReturnType<typeof getUiLocale>, actions: AgentCodeActions): string {
   const label = uiText('명령 실행', undefined, locale)
-  return `<button type="button" class="mew-agent-copy-button mew-agent-run-button" data-mew-run="${attr(command)}" data-tip="${label}" aria-label="${label}"${actions === 'disabled' ? ' disabled' : ''}>
+  const terminalLabel = uiText('새 터미널에 입력', undefined, locale)
+  return `<button type="button" class="mew-agent-copy-button mew-agent-run-button mew-agent-terminal-button" data-mew-terminal="${attr(command)}" data-tip="${terminalLabel}" aria-label="${terminalLabel}"${actions === 'disabled' ? ' disabled' : ''}>
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5 7 7-7 7M13 19h7"></path></svg>
+  </button><button type="button" class="mew-agent-copy-button mew-agent-run-button" data-mew-run="${attr(command)}" data-tip="${label}" aria-label="${label}"${actions === 'disabled' ? ' disabled' : ''}>
     <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
   </button>`
 }

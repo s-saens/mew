@@ -100,6 +100,8 @@ export function TmuxTerminal({
   getSelectedText,
   renderCommandButtons,
   insertRefTarget = 'tmux',
+  initialCommand,
+  onCommandInitialized,
   inputPlaceholder = uiText("텍스트 입력"),
   wsPath = '/api/tmux/ws',
   socketFactory = defaultSocketFactory,
@@ -117,6 +119,8 @@ export function TmuxTerminal({
   /** 호스트의 Ctrl+L 참조 이벤트 중 이 터미널이 받을 패널 target. */
   insertRefTarget?: 'tmux' | 'agent' | 'terminal' | null
   /** 호스트 앱의 언어 설정에 맞춘 하단 입력 힌트. */
+  initialCommand?: string
+  onCommandInitialized?: () => void
   inputPlaceholder?: string
   socketFactory?: (url: string) => WebSocket
   wsPath?: string
@@ -135,7 +139,10 @@ export function TmuxTerminal({
   const [inputFocused, setInputFocused] = useState(false)
   // 하단 입력칸은 세션별 초안을 브라우저에 저장한다 — 탭을 옮기거나(이 컴포넌트는 key={session}으로
   // 세션마다 새로 마운트된다) 닫았다 열어도, 새로고침해도 쓰던 내용이 남는다.
-  const [command, setCommand] = useState(() => readInputDraft(sessionName))
+  const [command, setCommand] = useState(() => initialCommand ?? readInputDraft(sessionName))
+  useEffect(() => {
+    if (initialCommand !== undefined) onCommandInitialized?.()
+  }, [initialCommand, onCommandInitialized])
   const historyIndexRef = useRef<number | null>(null)
   const historyDraftRef = useRef('')
   const [selectMode, setSelectMode] = useState(false)
