@@ -18,6 +18,8 @@ import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
 import { summarizeWorkDetails } from '../utils/agent-tool-format'
 import { setAgentGridLayout, useAgentGridLayout, type AgentGridLayout } from '../utils/agent-grid-layout'
+import { landingRepairBranch } from '../../shared/landing-repair'
+import { landingRepairStatus } from './landing-repair-status'
 import { lastExchange, questionText } from '../utils/agent-tab-summary'
 import { hasAgentInputDraft, subscribeAgentInputDrafts, type AgentInputDraftScope } from '../utils/agentInputDrafts'
 import { isCutName, messageName, messageWords } from '../utils/agent-history-display'
@@ -693,8 +695,9 @@ function SessionCard({ index, info, open, highlighted, dragging, layout = 'grid'
   const last = items.at(-1)
   const diff = last?.kind === 'turn' ? summarizeWorkDetails(last.children).diff : null
   const reply = plainText(answer)
-  const asked = info?.card ? question !== null : items.some(item => item.kind === 'user')
-  const answerContent = (reply || state)
+  const repairBranch = landingRepairBranch(question ?? '')
+  const asked = repairBranch === null && (info?.card ? question !== null : items.some(item => item.kind === 'user'))
+  const answerContent = repairBranch !== null ? landingRepairStatus(repairBranch, state ?? 'done') : (reply || state)
     ? (state === 'awaitingApproval' ? BUBBLE_LABEL.awaitingApproval : reply
       ? <AgentMessageTags text={answer.trimStart().slice(0, 5 * PREVIEW_CHARS)} clean={cleanText} />
       : (state === 'running' ? '…' : BUBBLE_LABEL[state ?? 'done']))

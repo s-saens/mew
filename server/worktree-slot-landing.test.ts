@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { acquireWorktreeSlot, inspectWorktreePool, withRepoLock } from './git-worktree-pool.ts'
+import { landingRepairBranch } from '../shared/landing-repair.ts'
 import { slotSessionState } from './worktree-auto-land.ts'
 import { markLikelyConflicts } from './worktree-overlap.ts'
 import { autoLandWorktreeSlot, incomingNotice, markWorktreeSlotUnfinished, syncSlotForPrompt } from './worktree-slot-landing.ts'
@@ -126,6 +127,8 @@ test('a conflict with committed work asks the agent, and its rebase lands', asyn
   const first = await land()
   assert.ok(first.status === 'blocked' && first.block.reason === 'conflict')
   assert.match(first.repairPrompt!, /- shared\.txt[\s\S]*git rebase main/)
+  assert.equal(landingRepairBranch(first.repairPrompt!), 'main')
+  assert.equal(landingRepairBranch('Your finished work conflicts with newer commits on purpose?'), null)
   assert.deepEqual(status(dir), [' M shared.txt'], 'the slot keeps the work as it was')
   assert.ok((await land() as { repairPrompt?: string }).repairPrompt)
   assert.equal((await land() as { repairPrompt?: string }).repairPrompt, undefined, 'repair turns are limited')

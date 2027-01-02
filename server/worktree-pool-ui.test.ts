@@ -5,6 +5,7 @@ import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
 import { connectTestBrowser } from './test-browser.ts'
+import { landingRepairPrompt } from '../shared/landing-repair.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -508,6 +509,35 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.deepEqual(errors, [])
         await page.close()
       }
+    }
+
+    // The server's repair request is not shown as something the user said, and its turn is a status line until opened.
+    {
+      const { page, errors } = await open({ tabs: [tab('main-tab'), { ...tab('repairing', SLOT), worktreeSlot: 'slot-1' }], pool: { slots: [{ ...slot('slot-1', 'in_use'), autoLand: true }] } })
+      const emit = (event: object) => page.evaluate(`window.sockets.repairing.emit(${JSON.stringify(event)})`)
+      const say = (role: string, text: string) => emit({ type: 'update', update: { sessionUpdate: role + '_message_chunk', content: { type: 'text', text } } })
+      const card = page.locator('[data-agent-session-card="repairing"]')
+      await card.locator('[data-agent-session-open]').press('Enter')
+      await page.waitForFunction('window.sockets.repairing?.readyState === 1')
+      await page.waitForTimeout(100)
+      await say('user', 'My question'); await emit({ type: 'turn_start', startedAt: Date.now() }); await say('agent', 'My answer')
+      await emit({ type: 'turn_end', stopReason: 'end_turn', durationMs: 1000 })
+      await page.evaluate('window.sockets.repairing.work(true)')
+      await say('user', landingRepairPrompt('main', ['src/left.ts'])); await emit({ type: 'turn_start', startedAt: Date.now() })
+      await card.getByText('main에 병합 중…').waitFor()
+      assert.equal(await card.getByText('Your finished work', { exact: false }).count(), 0)
+      const line = page.locator('[data-agent-landing-repair]')
+      await line.getByText('main에 병합 중…').waitFor()
+      assert.equal(await page.locator('[data-agent-question]').count(), 1, 'only the user\'s own question has a bubble')
+      assert.equal(await page.locator('[data-agent-turn]').count(), 1)
+      await say('agent', 'Rebased and resolved')
+      await emit({ type: 'turn_end', stopReason: 'end_turn', durationMs: 1000 })
+      await page.evaluate('window.sockets.repairing.work(false)')
+      await line.getByText('main과의 충돌 해결 완료').waitFor()
+      await line.click()
+      await page.locator('.mew-agent-markdown').getByText('Rebased and resolved').waitFor()
+      assert.deepEqual(errors, [])
+      await page.close()
     }
 
     // A slot whose session was closed sits on the grid, not in the picker. The picker does not recommend a slot that would miss uncommitted changes.

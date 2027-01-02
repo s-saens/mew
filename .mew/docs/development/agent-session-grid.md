@@ -119,7 +119,7 @@ Use the composer toggle to work with uncommitted primary edits. Turning isolatio
 - A completed turn with an empty queue lands. Running, cancelled, failed, approval-pending turns and sessions with live background tasks stay in their slots. Team runs own their slots across approval pauses. The tab sweep and tab adoption skip them, including older synthetic `team-run-` IDs. Slot reservation resolves the default base after acquiring the repository lock. A 60-second sweep retries waiting work.
 - Slot commits keep their messages and authors. Uncommitted files become one commit named after the session title. Untracked temporary files stay in the slot.
 - Uncommitted edits on `main` remain uncommitted, including edits to the same file when they merge cleanly.
-- For a conflict with commits on `main`, the slot's agent receives a repair prompt, at most twice per landing.
+- For a conflict with commits on `main`, the slot's agent receives a repair prompt, at most twice per landing. The conversation hides that prompt and shows its turn as a status line between rules (`data-agent-landing-repair`), such as **Merging into main…**; pressing the line opens the answer. The session card shows the same status. `shared/landing-repair.ts` recognizes the prompt by its text, so saved conversations look the same.
 - Any other obstacle changes neither checkout and is recorded as `blocked` on the slot.
 - Closing a session lands work from its completed turn and recycles the slot. Interrupted work stays.
 - A reopened session takes its slot back unless another open session uses it.

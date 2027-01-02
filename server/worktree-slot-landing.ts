@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { WorktreeSlotBlock } from '../shared/worktree-pool.ts'
+import { landingRepairPrompt } from '../shared/landing-repair.ts'
 import { jobFor } from './worktree-landing-store.ts'
 import {
   addIncoming,
@@ -187,16 +188,6 @@ export async function advancePrimary(primaryRoot: string, from: string, to: stri
   return files
 }
 
-function repairPromptFor(branch: string, files: string[]): string {
-  return [
-    `Your finished work conflicts with newer commits on ${branch}, so Mew could not add it there automatically:`,
-    ...files.map(file => `- ${file}`),
-    '',
-    `In this worktree, commit your work, run \`git rebase ${branch}\`, and resolve the conflicts so that both changes keep working.`,
-    'Do not change unrelated files or touch the main checkout. Mew lands the result when you finish.',
-  ].join('\n')
-}
-
 export async function primaryOperationInProgress(primaryRoot: string): Promise<boolean> {
   const gitDir = (await runGit(primaryRoot, ['rev-parse', '--absolute-git-dir'])).trim()
   return ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'index.lock']
@@ -347,7 +338,7 @@ export async function autoLandWorktreeSlot(
       const repairs = record.repairs ?? 0
       const repair = block.reason === 'conflict' && options.canRepair === true && repairs < MAX_REPAIRS
       save({ blocked: block, ...(repair ? { repairs: repairs + 1 } : {}) })
-      return { status: 'blocked', block, ...(repair ? { repairPrompt: repairPromptFor(defaultBranch!, block.files) } : {}) }
+      return { status: 'blocked', block, ...(repair ? { repairPrompt: landingRepairPrompt(defaultBranch!, block.files) } : {}) }
     }
   })
 }

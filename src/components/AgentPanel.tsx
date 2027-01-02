@@ -81,7 +81,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { ArrowLeft, Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Square, Undo } from 'iconoir-react'
+import { ArrowLeft, Flash, GitBranch, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Square, Undo } from 'iconoir-react'
 import { DEFAULT_AGENT_EXECUTION_OPTIONS, type AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
 import { AgentComposerToggles, worktreePendingLabel, type ComposerWorktreeToggle } from './agent-composer-toggles'
@@ -185,6 +185,8 @@ import { AgentTeamGlyph } from './agent-team-icons'
 import { DEFAULT_TEAM_ICON, type AgentTeamConfig, type AgentTeamRun } from '../../shared/agent-teams'
 import { CommandButtonMenu } from './CommandButtonMenu'
 import { OtherProjectAgentSync, type OtherProjectSnapshot } from './other-project-agent-sync'
+import { landingRepairBranch } from '../../shared/landing-repair'
+import { landingRepairStatus } from './landing-repair-status'
 import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
 import type { AgentChoice } from '../../shared/agent-choice'
 import { unresolvedOption, useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
@@ -4833,7 +4835,7 @@ function AgentSessionView({
     const changes = new Map<string, { runtime: boolean; model: boolean; thinking: boolean; permission: boolean }>()
     let previous: AgentMessageSettings | undefined
     for (const item of displayItems) {
-      if (item.kind !== 'user') continue
+      if (item.kind !== 'user' || landingRepairBranch(item.text) !== null) continue
       const next = item.settings
       if (next) {
         // '—'는 아직 모르는 값(연결 전 대기 메시지)이라 바뀐 것으로 치지 않고 앞의 값을 이어 쓴다
@@ -4856,6 +4858,16 @@ function AgentSessionView({
     }
     return changes
   }, [displayItems, runtime])
+  /** Turns that answer the server's own repair request instead of the user, with the branch they merge into. */
+  const repairTurns = useMemo(() => {
+    const turns = new Map<string, string>()
+    let branch: string | null = null
+    for (const item of displayItems) {
+      if (item.kind === 'user') branch = landingRepairBranch(item.text)
+      else if (item.kind === 'turn' && branch !== null) turns.set(item.key, branch)
+    }
+    return turns
+  }, [displayItems])
 
   // 돌고 있는 턴의 걸린 시간을 1초마다 흘린다 — 끝난 턴은 서버가 새긴 durationMs로 고정이다
   const anyTurnRunning = items.some((item) => item.kind === 'turn' && !item.done)
@@ -6047,7 +6059,7 @@ function AgentSessionView({
             </div>
           )
         )}
-        {timeline.map(item => item.kind === 'command'
+        {timeline.map(item => item.kind === 'user' && landingRepairBranch(item.text) !== null ? null : item.kind === 'command'
           ? <AgentCommandBubble key={item.key} command={item.command} onOpen={() => setCommandPopupId(item.command.id)} />
           : (() => {
             const bubbleId = agentBubbleId(item)
@@ -6067,7 +6079,7 @@ function AgentSessionView({
               data-agent-message-kind={bubbleId ? item.kind : undefined} tabIndex={highlighted ? -1 : undefined}
               data-agent-message-highlighted={highlighted ? '' : undefined}
               className={highlighted ? 'rounded-lg ring-2 ring-accent' : undefined}
-            ><AgentConversationItem item={item} expanded={expanded} showSettings={settingsChanges.get(item.key)} runtime={runtime}
+            ><AgentConversationItem item={item} expanded={expanded} showSettings={settingsChanges.get(item.key)} repairBranch={repairTurns.get(item.key)} runtime={runtime}
             workError={workErrors[item.key]} onLoadWork={loadWorkDetails}
             project={project} workspacePath={fileWorkspace || cwd} readOnly={!!historyPreview || !!targetView} loadingActive={visible} busy={item.key === pendingReplyKey ? null : !historyPreview && !targetView && item.kind === 'turn' && !item.done ? meta?.activeTask === 'cli' ? false : meta?.busy ?? null : false}
             now={item.kind === 'turn' && !item.done ? now : 0} toggle={toggle} send={send} onOpenFile={onOpenFile} onOpenProject={onOpenProject} onOpenError={setErrorDetail}
@@ -6737,11 +6749,13 @@ function FastModeIcon({ mode }: { mode: FastMode }) {
     style={mode === 'ultrafast' ? { filter: 'drop-shadow(0 0 3px currentColor) drop-shadow(0 0 1px currentColor)' } : undefined} />
 }
 
-const AgentConversationItem = memo(function AgentConversationItem({ item, expanded, showSettings, runtime, project, workspacePath, busy, now, loadingActive,
+const AgentConversationItem = memo(function AgentConversationItem({ item, expanded, showSettings, repairBranch, runtime, project, workspacePath, busy, now, loadingActive,
   toggle, send, onOpenFile, onOpenProject, onOpenError, readOnly, onRunCommand, codeRunDisabled, workError, onLoadWork, onReply, onJumpToReply }: {
   item: Item
   expanded: Set<string>
   showSettings?: { runtime: boolean; model: boolean; thinking: boolean; permission: boolean }
+  /** Set when this turn repairs a merge for the server. Folded, it shows a status line instead of an answer bubble. */
+  repairBranch?: string
   runtime: string
   project: string
   workspacePath?: string | null
@@ -6934,6 +6948,15 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         {hasAnswer && <CopyButton text={answerText} label={uiText("이 답변 복사")} className={actionSize} />}
         {replyButton}
       </div>
+    )
+    if (repairBranch !== undefined && !open && !collapsing) return (
+      <button type="button" data-agent-landing-repair={state} aria-expanded={false} onClick={toggleBubble}
+        className="flex w-full min-w-0 items-center gap-2 rounded py-1 text-[11px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+        <span className="h-px flex-1 bg-edge" />
+        {state === 'running' ? <span aria-hidden="true" className="agent-work-spinner" /> : <GitBranch width={12} height={12} className="shrink-0" aria-hidden="true" />}
+        <span role="status" className="min-w-0 truncate">{landingRepairStatus(repairBranch, state)}</span>
+        <span className="h-px flex-1 bg-edge" />
+      </button>
     )
     const workDetailsNode = (
       <AgentWorkDetails
