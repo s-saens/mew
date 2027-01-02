@@ -2,6 +2,16 @@ name: Windows native runtime check
 
 on:
   workflow_dispatch:
+  # Checks the experimental ARM64 runtime without holding up releases, which build x64 themselves.
+  push:
+    branches: [main]
+    paths:
+      - 'native/windows/**'
+      - 'server/platform/**'
+      - 'server/release-*.ts'
+      - 'server/windows-native.test.ts'
+      - 'package-lock.json'
+      - '.github/workflows/windows-native-check.yml'
   workflow_call:
     inputs:
       x64_only:
@@ -18,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.x64_only && '["x64"]' || '["x64", "arm64"]') }}
+        arch: ${{ fromJSON(inputs.x64_only && '["x64"]' || github.event_name == 'push' && '["arm64"]' || '["x64", "arm64"]') }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4

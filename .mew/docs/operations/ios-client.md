@@ -31,7 +31,7 @@ xcodebuild test -project apps/ios/Mew.xcodeproj -scheme Mew \
   -destination 'platform=iOS Simulator,id=<available-simulator-UUID>' CODE_SIGNING_ALLOWED=NO
 ```
 
-The [iOS verification workflow](../../../.github/workflows/ios-client.yml) uses Xcode 26.3 and the newest available iPhone simulator on a macOS runner and runs the same build/tests. It runs on matching pull requests or manual dispatch after publication of the commit. Adding this workflow locally does not mean it has executed; inspect its actual result before claiming native acceptance.
+The [iOS verification workflow](../../../.github/workflows/ios-client.yml) uses Xcode 26.3 and the newest available iPhone simulator on a macOS runner and runs the same build/tests. It runs on pull requests and pushes to `main` that change `apps/ios` or the workflow, and on manual dispatch after publication of the commit. It does not hold up a [Mew release](cli-release.md#automated-releases). Adding this workflow locally does not mean it has executed; inspect its actual result before claiming native acceptance.
 
 ## Connect and inspect retained code
 

@@ -1,9 +1,15 @@
 name: mew CLI release
 
 on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: After every check passes, wait for approval and publish this build as a release
+        type: boolean
+        default: false
+  # Fallback: a tag pushed by hand rebuilds and publishes the same way.
   push:
     tags: ['v*']
-  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -20,21 +26,32 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       minor: ${{ steps.version.outputs.minor }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - id: version
+        env:
+          PUBLISH: ${{ inputs.publish }}
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
           const {version} = JSON.parse(fs.readFileSync('apps/cli/package.json', 'utf8'));
           const tag = `v${version}`;
           if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== tag) throw new Error(`Tag must be ${tag}`);
+          const publish = process.env.GITHUB_REF_TYPE === 'tag' || process.env.PUBLISH === 'true';
+          if (publish && process.env.GITHUB_REF_TYPE !== 'tag') {
+            if (process.env.GITHUB_REF !== 'refs/heads/main') throw new Error('Publish from main');
+            // Stop before the builds when this version is taken. The peeled commit of an annotated tag comes last.
+            const existing = execFileSync('git', ['ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], { encoding: 'utf8' }).trim().split('\n').at(-1).split('\t')[0];
+            if (existing && existing !== process.env.GITHUB_SHA) throw new Error(`${tag} already points to ${existing}. Bump the CLI version.`);
+          }
           const [major, minor] = version.split('.');
           const prerelease = version.includes('-') ? 'true' : 'false';
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\nversion=${version}\nminor=${major}.${minor}\nprerelease=${prerelease}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\nversion=${version}\nminor=${major}.${minor}\nprerelease=${prerelease}\npublish=${publish}\n`);
           JS
 
   runtime:
@@ -102,7 +119,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag' && needs.metadata.result == 'success' && needs.runtime.result == 'success' && needs.windows-native.result == 'success' && needs.standalone.result == 'success'
+    if: needs.metadata.outputs.publish == 'true' && needs.metadata.result == 'success' && needs.runtime.result == 'success' && needs.windows-native.result == 'success' && needs.standalone.result == 'success'
     needs: [metadata, runtime, windows-native, standalone]
     runs-on: ubuntu-22.04
     environment: cli-release
@@ -117,6 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
         run: |
           mkdir -p artifacts
@@ -154,7 +172,7 @@ jobs:
             verify_assets published
             cmp SHA256SUMS published/SHA256SUMS || { echo 'This release version already contains different asset bytes. Bump the CLI version.' >&2; exit 1; }
           else
-            gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --verify-tag --latest --title "Mew ${RELEASE_TAG#v}" --generate-notes "${assets[@]}" SHA256SUMS
+            gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --target "$RELEASE_SHA" --latest --title "Mew ${RELEASE_TAG#v}" --generate-notes "${assets[@]}" SHA256SUMS
           fi
 
   container-smoke:
@@ -183,8 +201,6 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: mew-smoke:test
-          cache-from: type=gha,scope=container-amd64
-          cache-to: type=gha,mode=max,scope=container-amd64
           build-args: |
             MEW_VERSION=${{ needs.metadata.outputs.version }}
             OCI_REVISION=${{ github.sha }}
@@ -245,7 +261,7 @@ jobs:
           docker logs mew-smoke-bind | grep -F '#setup=' || { echo "Missing setup link in mew-smoke-bind logs:" >&2; docker logs mew-smoke-bind >&2; exit 1; }
 
   container:
-    if: always() && needs.metadata.result == 'success' && needs.runtime.result == 'success' && needs.container-smoke.result == 'success' && (github.ref_type != 'tag' || needs.release.result == 'success')
+    if: always() && needs.metadata.result == 'success' && needs.runtime.result == 'success' && needs.container-smoke.result == 'success' && (needs.metadata.outputs.publish != 'true' || needs.release.result == 'success')
     needs: [metadata, runtime, container-smoke, release]
     runs-on: ubuntu-22.04
     permissions:
@@ -289,7 +305,7 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - name: Log in to GitHub Container Registry
-        if: github.ref_type == 'tag'
+        if: needs.metadata.outputs.publish == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -301,12 +317,8 @@ jobs:
           context: .
           target: release
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.ref_type == 'tag' }}
+          push: ${{ needs.metadata.outputs.publish == 'true' }}
           tags: ${{ steps.tags.outputs.tags }}
-          cache-from: |
-            type=gha,scope=container-amd64
-            type=gha,scope=container-multiarch
-          cache-to: type=gha,mode=max,scope=container-multiarch
           build-args: |
             MEW_VERSION=${{ needs.metadata.outputs.version }}
             OCI_REVISION=${{ github.sha }}

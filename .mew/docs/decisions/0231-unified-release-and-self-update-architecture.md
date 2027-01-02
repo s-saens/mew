@@ -3,12 +3,14 @@ title: "0231 — Unify release tags, launcher self-updates, native Windows daemo
 description: "Unifies GitHub release tags to vX.Y.Z for latest-based shell and PowerShell installers, plans launcher-supervised GUI one-click updates and native Windows daemon parity, and establishes a Docker/Podman OCI image strategy with separated Postgres."
 status: accepted
 created: "2026-12-02"
-updated: "2026-12-02"
+updated: "2027-01-02"
 partiallySupersedes:
   - 0212-installation-channel-updates.md
 extends:
   - 0219-windows-native-cli-preview.md
   - 0220-windows-powershell-bootstrap.md
+extendedBy:
+  - 0317-publish-the-verified-build.md
 revisits:
   - ../history/decisions/0111-mew-native-deployment-and-supervisor.md
 ---
@@ -66,4 +68,5 @@ Adopt a three-stage distribution and update architecture tracked in the [unified
 
 - Partially supersedes: [ADR 0212](0212-installation-channel-updates.md) (unified `vX.Y.Z` release tags and planned launcher-supervised GUI self-updates for packaged installs)
 - Extends: [ADR 0219](0219-windows-native-cli-preview.md) and [ADR 0220](0220-windows-powershell-bootstrap.md) (unified `vX.Y.Z` tags and planned native Windows background daemon, login autostart, and GUI self-update parity)
+- Extended by: [ADR 0317](0317-publish-the-verified-build.md) (a dispatched run on `main` creates the tag and publishes its own verified files)
 - Revisits: [Historical ADR 0111](../history/decisions/0111-mew-native-deployment-and-supervisor.md) (satisfies the ADR requirement for reintroducing an official container image with validated boundaries)

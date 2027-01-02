@@ -60,6 +60,7 @@ test('cli-release.yml builds, smoke-tests, and publishes multi-arch GHCR contain
   assert.match(workflow, /mew-runtime-linux-arm64\.tar\.gz\.sha256/)
   assert.match(workflow, /Smoke-test container startup/)
   assert.doesNotMatch(workflow, /chmod 777/)
+  assert.doesNotMatch(workflow, /cache-to:/, 'the revision argument invalidates every image layer per commit, so a stored cache is never reused')
   assert.match(workflow, /mew-smoke-data:\/data/)
   assert.match(workflow, /mew-smoke-workspace:\/workspace/)
   assert.match(workflow, /--user "\$\(id -u\):\$\(id -g\)"/)

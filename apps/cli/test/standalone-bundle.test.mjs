@@ -186,11 +186,12 @@ esac
       await fs.writeFile(path.join(output, `${file}.sha256`), `${createHash('sha256').update(bytes).digest('hex')}  ${file}\n`)
     }
     await change?.(output)
-    return promisify(execFile)('bash', ['-e', '-o', 'pipefail', '-c', script], { cwd: directory, env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, PUBLISHED_ASSETS: published, RELEASE_EXISTS: String(releaseExists), RELEASE_TAG: 'v1.2.3', REPOSITORY: 'fixture/mew', GH_TOKEN: '' } })
+    return promisify(execFile)('bash', ['-e', '-o', 'pipefail', '-c', script], { cwd: directory, env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, PUBLISHED_ASSETS: published, RELEASE_EXISTS: String(releaseExists), RELEASE_TAG: 'v1.2.3', RELEASE_SHA: 'a'.repeat(40), REPOSITORY: 'fixture/mew', GH_TOKEN: '' } })
   }
   await execute('first-publication', output => fs.writeFile(path.join(output, 'mew-runtime-win32-arm64.tar.gz'), 'native diagnostic'), false)
   const createdArgs = (await fs.readFile(path.join(root, 'first-publication', 'created-args'), 'utf8')).trim().split('\n')
   assert.ok(createdArgs.includes('--latest'))
+  assert.equal(createdArgs[createdArgs.indexOf('--target') + 1], 'a'.repeat(40))
   assert.ok(createdArgs.includes('Mew 1.2.3'))
   const created = await fs.readFile(path.join(root, 'first-publication', 'created-assets'), 'utf8')
   assert.deepEqual(created.trim().split('\n').sort(), [...assets, 'SHA256SUMS'].sort())

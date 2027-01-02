@@ -3,8 +3,10 @@ title: "0219: Offer a native Windows x64 CLI preview"
 description: "Adds an opt-in Windows x64 foreground runtime to CLI releases, with Windows CI as a publication gate. Keeps WSL as the default Windows installation and retains manual ARM64 verification."
 status: accepted
 created: "2026-11-26"
+updated: "2027-01-02"
 extendedBy:
   - 0231-unified-release-and-self-update-architecture.md
+  - 0317-publish-the-verified-build.md
 ---
 
 # Offer a native Windows x64 CLI preview
@@ -28,3 +30,4 @@ An x64 build or verification failure now blocks a new CLI release. ARM64 remains
 ## Decision notes
 
 - Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans native Windows background daemon, login autostart, and GUI self-update parity)
+- Extended by: [ADR 0317](0317-publish-the-verified-build.md) (also checks ARM64 on relevant pushes to `main`, still outside the release gate)

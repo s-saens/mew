@@ -101,3 +101,7 @@ This record tracks the three-stage implementation of [ADR 0231](../decisions/023
   - A dispatched run on `main` before tagging exposed two blockers: runtime packaging included a build-only Vite plugin, and a CLI test assumed `PATH` casing on Windows. Both were fixed before the tag, so no version was abandoned.
   - Windows ARM64 packaging, which is outside the release, now uses the x64 herdr-core. Packaging waits for its parallel steps before cleanup, so the original error stays visible.
   - The [tag run](https://github.com/s-saens/mew/actions/runs/53168910001) passed every POSIX and Windows x64 job and published the release. Clean-host installation and in-app updating were not exercised.
+- 2027-01-02 (publish from one verified run):
+  - Implemented [ADR 0317](../decisions/0317-publish-the-verified-build.md) after measuring the v0.1.19 release: 28 minutes of checks on `main`, then 29 minutes for the tag run, including 8 minutes 28 seconds of cache upload after the image was public.
+  - `server/release-runtime.test.ts` runs the version step against a real Git remote: publishing from another branch, an unused version, the same commit, and a taken version. The workflow, container, and release asset tests and `actionlint` 1.7.12 pass.
+  - Not yet run on GitHub. The `cli-release` environment still allows only tags, so a maintainer must allow `main` first.

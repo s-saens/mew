@@ -186,7 +186,7 @@ test('repository source graph stages without missing imports or optional helper 
   await assert.rejects(fs.access(path.join(output, 'server/browser-dependencies.js')), { code: 'ENOENT' })
 }))
 
-test('CLI releases require the verified Windows x64 runtime and retain manual ARM64 checks', async () => {
+test('CLI releases require the verified Windows x64 runtime and check ARM64 outside the release', async () => {
   const workflows = path.join(repository, '.github/workflows')
   const release = parseYaml(await fs.readFile(path.join(workflows, 'cli-release.yml'), 'utf8'))
   const matrix = release.jobs.runtime.strategy.matrix.include as { platform: string; arch: string }[]
@@ -196,17 +196,52 @@ test('CLI releases require the verified Windows x64 runtime and retain manual AR
   assert.ok(release.jobs.release.needs.includes('windows-native'))
   assert.match(release.jobs.release.if, /needs\.windows-native\.result == 'success'/)
   const native = parseYaml(await fs.readFile(path.join(workflows, 'windows-native-check.yml'), 'utf8'))
-  assert.deepEqual(Object.keys(native.on), ['workflow_dispatch', 'workflow_call'])
+  assert.deepEqual(Object.keys(native.on), ['workflow_dispatch', 'push', 'workflow_call'])
   assert.equal(native.on.workflow_call.inputs.x64_only.default, false)
   assert.deepEqual(native.permissions, { contents: 'read' })
   const job = native.jobs.native
-  assert.match(job.strategy.matrix.arch, /inputs\.x64_only && '\["x64"\]' \|\| '\["x64", "arm64"\]'/)
+  // A reusable workflow sees its caller's event, so a release from a pushed tag must select x64 before the push case.
+  assert.match(job.strategy.matrix.arch, /inputs\.x64_only && '\["x64"\]' \|\| github\.event_name == 'push' && '\["arm64"\]' \|\| '\["x64", "arm64"\]'/)
   const bootstrapTest = job.steps.findIndex((step: { run?: string }) => step.run?.includes('install-windows.test.ps1'))
   const verify = job.steps.findIndex((step: { run?: string }) => step.run?.includes('release-windows-verify.ts'))
   const upload = job.steps.findIndex((step: { uses?: string }) => step.uses?.startsWith('actions/upload-artifact@'))
   assert.ok(bootstrapTest >= 0 && verify > bootstrapTest && upload > verify)
   assert.equal(job.steps[bootstrapTest].shell, 'powershell')
 })
+
+test('a dispatched release publishes only an unused version from main', async () => fixture(async (_root, output) => {
+  const workflow = parseYaml(await fs.readFile(path.join(repository, '.github/workflows/cli-release.yml'), 'utf8'))
+  assert.equal(workflow.on.workflow_dispatch.inputs.publish.default, false)
+  assert.match(workflow.jobs.release.if, /^needs\.metadata\.outputs\.publish == 'true' && /)
+  assert.equal(workflow.jobs.release.environment, 'cli-release')
+  const push = workflow.jobs.container.steps.find((step: { with?: { push?: string } }) => step.with?.push)
+  assert.equal(push.with.push, "${{ needs.metadata.outputs.publish == 'true' }}")
+
+  const origin = path.join(output, 'origin'), checkout = path.join(output, 'checkout'), outputs = path.join(output, 'outputs')
+  const git = async (cwd: string, ...args: string[]) => (await exec('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd })).stdout.trim()
+  await write(origin, 'apps/cli/package.json', '{"version":"1.2.3"}')
+  await git(origin, 'init', '-q', '-b', 'main')
+  await git(origin, 'add', '.')
+  await git(origin, 'commit', '-qm', 'one')
+  const first = await git(origin, 'rev-parse', 'HEAD')
+  await git(origin, 'commit', '-qm', 'two', '--allow-empty')
+  const second = await git(origin, 'rev-parse', 'HEAD')
+  await git(output, 'clone', '-q', origin, checkout)
+  const script = workflow.jobs.metadata.steps.find((step: { id?: string }) => step.id === 'version').run
+  const run = async (env: Record<string, string>) => {
+    await fs.writeFile(outputs, '')
+    await exec('/bin/bash', ['-e', '-c', script], { cwd: checkout, env: { ...process.env, GITHUB_OUTPUT: outputs, GITHUB_REF_TYPE: 'branch', GITHUB_REF: 'refs/heads/main', GITHUB_REF_NAME: 'main', GITHUB_SHA: second, PUBLISH: 'true', ...env } })
+    return fs.readFile(outputs, 'utf8')
+  }
+  assert.match(await run({}), /^publish=true$/m)
+  assert.match(await run({ PUBLISH: 'false', GITHUB_REF: 'refs/heads/topic' }), /^publish=false$/m)
+  await assert.rejects(run({ GITHUB_REF: 'refs/heads/topic' }), /Publish from main/)
+  await git(origin, 'tag', '-a', 'v1.2.3', '-m', 'release', second)
+  assert.match(await run({}), /^publish=true$/m)
+  await assert.rejects(run({ GITHUB_SHA: first }), /already points to/)
+  assert.match(await run({ PUBLISH: '', GITHUB_REF_TYPE: 'tag', GITHUB_REF: 'refs/tags/v1.2.3', GITHUB_REF_NAME: 'v1.2.3' }), /^publish=true$/m)
+  await assert.rejects(run({ GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v1.2.4' }), /Tag must be v1\.2\.3/)
+}))
 
 test('unified release workflow publishes all ten assets without npm publishing and rejects incomplete releases', async () => fixture(async (root, output) => {
   const workflow = parseYaml(await fs.readFile(path.join(repository, '.github/workflows/cli-release.yml'), 'utf8'))
